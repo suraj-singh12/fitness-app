@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant U as User
+  participant A as MainActivity
+  participant S as RecordingService
+  participant M as StateMachine
+  participant D as SQLite
+  participant C as Calculator
+  U->>A: Start recording
+  A->>S: ACTION_START
+  S->>M: Start(type,time)
+  loop location updates
+    S->>M: Sample(GeoPoint)
+    S->>D: checkpoint snapshot
+  end
+  U->>A: Stop
+  A->>S: ACTION_STOP
+  S->>M: Stop(time)
+  S->>C: calculate(samples)
+  S->>D: transaction(summary+samples)
+  S->>D: clear checkpoint

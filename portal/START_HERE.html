@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>START_HERE.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br></nav><main><h1>START HERE — independent fitness application</h1>
+<h2>Current truth</h2>
+<p>This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application. It is not a clone of the reference package, does not use the reference identity, and does not claim proprietary functional equivalence.</p>
+<p>Implemented now:</p>
+<ul>
+<li>Multi-module Kotlin architecture with committed Gradle wrapper and reproducible debug build.</li>
+<li>Authoritative foreground recording service, pure recording state machine, GPS/network location acquisition, quality filtering, pause/resume/discard controls and interruption recovery.</li>
+<li>Incremental SQLite recording persistence, transactional activity storage, explicit migrations through schema v8, metadata editing, deletion, goals and saved routes.</li>
+<li>Sport-aware distance, speed, pace, moving/active time, elevation, noise rejection, antimeridian-safe haversine, interpolated/partial splits and deterministic benchmarks.</li>
+<li>Functional navigation shell covering dashboard, recording, history, detail, files/sync, progress, routes, sensors and settings with adaptive light/dark coloring.</li>
+<li>osmdroid/OpenStreetMap track rendering, camera fitting and geometry fallback.</li>
+<li>GPX import/export with validation, diagnostics, deterministic duplicate IDs and sharing; TCX import/export.</li>
+<li>Android BLE heart-rate transport, Bluetooth SIG parser, sensor persistence and measured heart-rate zone summaries.</li>
+<li>User-controlled Health Connect exercise/distance/heart-rate export using official AndroidX APIs.</li>
+<li>Owner-controlled local reference synchronization server, PBKDF2 authentication, bearer tokens, idempotent upload, conflict detection, export/delete methods and offline retry queue.</li>
+<li>JVM, Robolectric and prepared instrumented tests plus deterministic calculation/import/persistence benchmarks.</li>
+</ul>
+<p>Not production accepted: visual design polish, accessibility/device audits, hardware BLE/Health Connect validation, curated offline map packaging, FIT support, production backend deployment, long-duration field accuracy and release signing.</p>
+<h2>Build and test</h2>
+<p>Requirements: Java 17, Android SDK platform 36, and <code>ANDROID_HOME</code> pointing to the SDK.</p>
+<pre><code>
+./gradlew --no-daemon :app:assembleDebug \
+  :app:testDebugUnitTest :core-recording:test :core-export:test \
+  :core-sensors:test :core-sync:test :core-maps:test \
+  :reference-server:build :benchmarks:build
+</code></pre>
+<p>Debug APK: <code>app/build/outputs/apk/debug/app-debug.apk</code>.</p>
+<p>Benchmark evidence: <code>benchmarks/results/</code>.</p>
+<p>Instrumented test artifact: <code>:app:assembleDebugAndroidTest</code>; execution requires a compatible responsive Android runtime.</p>
+<h2>Repository map</h2>
+<ul>
+<li><code>app/</code>: Android UI, foreground service, database, BLE, maps, Health Connect, SAF/share integration.</li>
+<li><code>core-domain/</code>: platform-independent validated domain models.</li>
+<li><code>core-recording/</code>: recording state, calculations, ingestion policy, analytics.</li>
+<li><code>core-export/</code>: GPX/TCX codecs and import validation.</li>
+<li><code>core-sensors/</code>: heart-rate parsing and analytics.</li>
+<li><code>core-sync/</code>: sync contracts, retry queue, reference-service client.</li>
+<li><code>core-maps/</code>: bounds and simplification.</li>
+<li><code>reference-server/</code>: locally runnable owner-controlled contract-test server.</li>
+<li><code>benchmarks/</code>: deterministic benchmark harness and recorded results.</li>
+<li><code>docs/</code>: architecture, algorithms, interoperability, security, testing and verification.</li>
+<li><code>tools/generate_portal.py</code>: reproducible offline documentation portal generator.</li>
+</ul>
+<h2>Mandatory boundary rules</h2>
+<p>Do not copy proprietary implementation, assets, credentials or access-control mechanisms. Do not contact proprietary backends or use real user data. Do not claim equivalence. Keep original observations immutable unless the user explicitly deletes an activity.</p></main></body></html>

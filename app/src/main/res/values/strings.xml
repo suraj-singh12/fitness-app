@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Recovered Fitness</string>
+    <string name="notification_channel_recording">Activity recording</string>
+    <string name="notification_recording">Recording activity</string>
+</resources>

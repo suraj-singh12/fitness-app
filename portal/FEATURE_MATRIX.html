@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FEATURE_MATRIX.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a></nav><main><h1>Feature matrix</h1>
+<p>This matrix tracks the independent engineering application only. Status categories are explicit: **implemented+automatically verified**, **implemented+runtime verified**, **implemented awaiting hardware/runtime**, **partial**, **externally blocked**, **outside scope**, or **not implemented**.</p>
+<table>
+<tr><td>Capability</td><td>Evidence</td><td>Status</td></tr>
+<tr><td>Independent application identity `com.recoveredfitness.app`</td><td>Gradle manifest; debug APK builds</td><td>implemented+automatically verified</td></tr>
+<tr><td>Portable multi-module reproducible build</td><td>committed wrapper; fresh-copy build evidence</td><td>implemented+automatically verified</td></tr>
+<tr><td>Domain validation</td><td>finite/range checks through module tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Recording state machine</td><td>JVM transition and interruption tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Authoritative service-to-UI state</td><td>`RecordingStateCenter`; compile and UI source evidence</td><td>implemented awaiting runtime</td></tr>
+<tr><td>Foreground recording service</td><td>service/notification implementation</td><td>implemented awaiting runtime</td></tr>
+<tr><td>GPS/network provider fallback</td><td>service implementation</td><td>implemented awaiting runtime</td></tr>
+<tr><td>Location stale/future/accuracy ingestion gate</td><td>JVM tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Permission contextual UX</td><td>source implementation; no automated runtime proof</td><td>implemented awaiting runtime</td></tr>
+<tr><td>Monotonic pause duration</td><td>JVM wall-clock regression test</td><td>implemented+automatically verified</td></tr>
+<tr><td>Pause-aware geographic boundaries</td><td>JVM calculator tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Incremental recording persistence</td><td>Robolectric tests and benchmark</td><td>implemented+automatically verified</td></tr>
+<tr><td>Crash/interruption recovery</td><td>Robolectric plus prepared instrumented test</td><td>partial; runtime acceptance outstanding</td></tr>
+<tr><td>Finished activity transactional/idempotent save</td><td>Robolectric tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Database migrations through v8</td><td>v1 fixture Robolectric test</td><td>implemented+automatically verified; broader fixtures pending</td></tr>
+<tr><td>Activity history/detail/delete/edit</td><td>persistence tests plus functional UI</td><td>implemented+automatically verified at data layer; runtime UX outstanding</td></tr>
+<tr><td>Distance/speed/pace/moving/active duration</td><td>synthetic JVM tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Sport-specific plausibility/moving policies</td><td>JVM tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Antimeridian-safe distance</td><td>implementation/test coverage</td><td>implemented+automatically verified</td></tr>
+<tr><td>Elevation noise filtering</td><td>JVM tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Interpolated complete/partial splits</td><td>JVM tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Functional navigation shell</td><td>source and build evidence</td><td>implemented awaiting runtime; production visual acceptance partial</td></tr>
+<tr><td>Adaptive light/dark colors</td><td>implementation evidence</td><td>partial; accessibility audit pending</td></tr>
+<tr><td>osmdroid map tile rendering</td><td>dependency/integration compile evidence</td><td>implemented awaiting runtime</td></tr>
+<tr><td>Offline track geometry fallback</td><td>geometry tests and renderer implementation</td><td>implemented+automatically verified</td></tr>
+<tr><td>Curated offline map package</td><td>none</td><td>not implemented</td></tr>
+<tr><td>GPX export/import</td><td>round-trip, namespace, XXE and diagnostic tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>TCX export/import</td><td>round-trip tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Rich TCX extension preservation</td><td>documented data-loss limitation</td><td>partial</td></tr>
+<tr><td>FIT</td><td>precise licensing/specification blocker documented</td><td>externally blocked</td></tr>
+<tr><td>BLE heart-rate parser</td><td>byte-level JVM tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Android BLE scan/connect/GATT transport</td><td>compile-tested implementation</td><td>implemented awaiting hardware</td></tr>
+<tr><td>Sensor persistence/session association</td><td>schema/application collector implementation</td><td>implemented awaiting hardware</td></tr>
+<tr><td>Heart-rate zones/average/max</td><td>JVM test; explicit non-medical reference max</td><td>implemented+automatically verified</td></tr>
+<tr><td>Health Connect exercise/distance/HR export</td><td>official client integration and mapping test</td><td>implemented awaiting hardware/provider runtime</td></tr>
+<tr><td>Historical statistics/personal records/trends</td><td>JVM analytics tests plus UI integration</td><td>implemented+automatically verified</td></tr>
+<tr><td>Weekly distance goals</td><td>Robolectric persistence test and UI</td><td>implemented+automatically verified</td></tr>
+<tr><td>Saved reusable routes</td><td>Robolectric persistence test and map UI</td><td>implemented+automatically verified at data layer</td></tr>
+<tr><td>Offline retry queue/backoff</td><td>JVM tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Owner-controlled reference authentication</td><td>PBKDF2/token integration test</td><td>implemented+automatically verified</td></tr>
+<tr><td>Reference activity upload/idempotency/conflict</td><td>integration tests</td><td>implemented+automatically verified</td></tr>
+<tr><td>Reference export/deletion methods</td><td>implementation/compile verification</td><td>partial; additional integration coverage pending</td></tr>
+<tr><td>Production synchronization/accounts</td><td>owner deployment/security review absent</td><td>externally blocked</td></tr>
+<tr><td>Social/clubs/challenges/community features</td><td>would require backend/community data; not faked</td><td>outside current scope</td></tr>
+<tr><td>Route planning/navigation guidance</td><td>only saved route display exists</td><td>partial/not implemented</td></tr>
+<tr><td>Notifications beyond recording controls</td><td>none</td><td>not implemented</td></tr>
+<tr><td>Security/privacy hardening</td><td>backup/cleartext disabled, scoped permissions, docs</td><td>implemented+automatically verified where static</td></tr>
+<tr><td>Dependency vulnerability/license review</td><td>dependency inventory/documentation only</td><td>partial</td></tr>
+<tr><td>Release signing/distribution</td><td>guide only; no owner key authorized</td><td>externally blocked</td></tr>
+<tr><td>Runtime emulator/device acceptance</td><td>bounded emulator attempt failed environmentally; no runtime evidence exists</td><td>implemented awaiting runtime</td></tr>
+<tr><td>Long-duration battery/field accuracy</td><td>no hardware measurement</td><td>implemented awaiting hardware / not accepted</td></tr>
+</table></main></body></html>

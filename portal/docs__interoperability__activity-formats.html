@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/interoperability/activity-formats.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a><a href="docs__architecture__mechanism-catalogue.html">docs/architecture/mechanism-catalogue.md</a><a href="docs__architecture__security-architecture.html">docs/architecture/security-architecture.md</a><a href="docs__architecture__system-architecture.html">docs/architecture/system-architecture.md</a><a href="docs__development__build-and-development.html">docs/development/build-and-development.md</a><a href="docs__development__dependencies.html">docs/development/dependencies.md</a></nav><main><h1>Activity interoperability</h1>
+<h2>Implemented</h2>
+<h3>GPX</h3>
+<ul>
+<li>Export writes GPX 1.1 track points with latitude, longitude, optional elevation, and UTC timestamps.</li>
+<li>Import accepts GPX 1.0 and 1.1 namespaces, multiple track segments, and route points when no track points are available.</li>
+<li>Import validates XML with DTDs, external entities, XInclude, and entity expansion disabled.</li>
+<li>Documents over 30 MB are rejected by a resource-safety limit.</li>
+<li>Points without usable timestamps or with invalid coordinates are omitted from the decoded activity and surfaced as explicit warnings rather than silently dropped.</li>
+<li>Imported activities receive deterministic SHA-256 content-derived identifiers so importing the identical file twice does not create duplicate activities.</li>
+<li>Position, timestamp, elevation, sport selection, calculated metrics, and splits are preserved or recalculated as documented.</li>
+</ul>
+<h3>TCX</h3>
+<ul>
+<li>Export writes Training Center Database XML with sport, elapsed time, distance, timestamps, positions, and optional altitude.</li>
+<li>Import reads positions, timestamps, and altitude.</li>
+<li>Documents over 30 MB are rejected.</li>
+<li>Extensions, heart-rate, cadence, power, laps, calories, and creator metadata are not yet preserved and remain documented data-loss limitations.</li>
+</ul>
+<h2>FIT status</h2>
+<p>FIT is **not implemented**. The blocker is licensing/specification review, not XML engineering difficulty. The official FIT SDK and documentation are controlled by Garmin licensing terms. This project does not embed an unreviewed proprietary SDK, redistribute licensed material, or claim compatibility based on copied implementation. Owner-authorized review of the current public FIT SDK license is required before choosing one of these lawful paths:</p>
+<p>1. use the official SDK under confirmed terms;</p>
+<p>2. use an independently maintained library with a compatible open-source license; or</p>
+<p>3. implement the public binary format independently after confirming specification use rights.</p>
+<p>Until that decision is recorded in an architecture decision record, GPX and TCX are the supported interchange formats.</p>
+<h2>Sharing and duplicate handling</h2>
+<p>Android sharing uses a non-exported FileProvider and read permission grants only when the user explicitly shares a GPX file. SAF import never writes to the source document. Deterministic content IDs provide idempotent local import behavior.</p></main></body></html>

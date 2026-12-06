@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RECONSTRUCTION_DECISIONS.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a></nav><main><h1>Engineering decisions</h1>
+<table>
+<tr><td>Decision</td><td>Rationale</td><td>Consequence/status</td></tr>
+<tr><td>Independent identity `com.recoveredfitness.app`</td><td>Avoid impersonation and package/signature collision</td><td>intentional incompatibility with reference accounts/deep links</td></tr>
+<tr><td>Kotlin multi-module architecture</td><td>Maintainable native Android plus pure JVM verification</td><td>implemented</td></tr>
+<tr><td>Programmatic Views rather than immediate Compose migration</td><td>Prioritize correctness mechanisms and avoid broad UI rewrite during schema stabilization</td><td>functional UI; production design remains partial</td></tr>
+<tr><td>SQLiteOpenHelper rather than immediate Room migration</td><td>Explicit transactions/migrations during rapid schema evolution</td><td>schema v8 implemented; Room remains future candidate</td></tr>
+<tr><td>Incremental recording rows</td><td>Eliminate whole-session JSON write amplification</td><td>implemented/tested/benchmarked</td></tr>
+<tr><td>Dual wall/monotonic time</td><td>Wall time for user timestamps, monotonic elapsed realtime for pause arithmetic</td><td>implemented/tested</td></tr>
+<tr><td>Sport-specific calculation policies</td><td>One threshold is inappropriate for walk/run/ride</td><td>implemented; field calibration pending</td></tr>
+<tr><td>Platform `LocationManager`</td><td>No proprietary SDK/credential dependency</td><td>accuracy differs from fused commercial implementations; runtime validation pending</td></tr>
+<tr><td>osmdroid/OpenStreetMap</td><td>Maintained open renderer without proprietary map SDK credentials</td><td>implemented; online tiles disabled by default for privacy; offline packaging pending</td></tr>
+<tr><td>GPX/TCX first, FIT deferred</td><td>XML formats implementable now; FIT requires licensing/specification review</td><td>FIT externally blocked pending owner ADR</td></tr>
+<tr><td>Official BLE/Health Connect APIs</td><td>Standards-based integration without proprietary backend access</td><td>implemented; hardware/provider acceptance pending</td></tr>
+<tr><td>Owner-controlled reference sync only</td><td>Offline-first privacy and no proprietary backend contact</td><td>local contract service/tests implemented; production sync externally blocked</td></tr>
+<tr><td>Disable backup and cleartext</td><td>Precise location/health data are sensitive</td><td>static hardening implemented</td></tr>
+<tr><td>No analytics/social/community fakes</td><td>Backend-dependent features must not be misrepresented</td><td>social/clubs/challenges outside current scope</td></tr>
+</table></main></body></html>

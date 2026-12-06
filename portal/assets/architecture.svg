@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="444" viewBox="0 0 1100 444">
+<rect width="100%" height="100%" fill="#f8fafc"/>
+<text x="30" y="38" font-family="sans-serif" font-size="24" fill="#123c63">Independent fitness application architecture</text>
+<rect x="30" y="51" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="75" font-family="sans-serif" font-size="17" fill="#17202a">Android Views UI → intents and StateFlow observation → RecordingService</text>
+<rect x="30" y="103" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="127" font-family="sans-serif" font-size="17" fill="#17202a">RecordingService → pure state machine, LocationManager, incremental SQLite schema v8</text>
+<rect x="30" y="155" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="179" font-family="sans-serif" font-size="17" fill="#17202a">UI → osmdroid maps, BLE heart-rate client, Health Connect manager, manual reference sync</text>
+<rect x="30" y="207" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="231" font-family="sans-serif" font-size="17" fill="#17202a">core-recording calculations → transactional completed activities in SQLite</text>
+<rect x="30" y="259" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="283" font-family="sans-serif" font-size="17" fill="#17202a">BLE notifications → pure Bluetooth SIG parser → sensor_samples</text>
+<rect x="30" y="311" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="335" font-family="sans-serif" font-size="17" fill="#17202a">Manual sync → retry queue → owner-controlled local reference server</text>
+<rect x="30" y="363" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="387" font-family="sans-serif" font-size="17" fill="#17202a">GPX/TCX codecs → explicit import/export/share, validation, duplicate protection</text>
+</svg>

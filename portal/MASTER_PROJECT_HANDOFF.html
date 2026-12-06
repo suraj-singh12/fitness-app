@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MASTER_PROJECT_HANDOFF.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a></nav><main><h1>Master project handoff</h1>
+<h2>Canonical repository and baseline</h2>
+<p>Canonical development repository: <code>https://github.com/suraj-singh12/fitness-app</code></p>
+<p>Default branch: <code>main</code></p>
+<p>Baseline tag: <code>engineering-baseline-1</code> — engineering baseline only, not a production release.</p>
+<p>The published repository uses a sanitized publication history because earlier private engineering history contained reference-derived proprietary carousel assets and package-path material that must not be published. Content baseline before sanitation was private revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code>. The private unsanitized repository/bundle remains outside GitHub in the owner&#x27;s private archive; do not push it.</p>
+<h2>Verified implementation baseline</h2>
+<p>Before sanitization, a fresh clone of private revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code> completed the full build with 50 automated tests and 0 failures/errors. Sanitization removed reference forensic material and machine-specific raw runtime logs; it did not intentionally change application source behavior. Re-run the full verification command on the published baseline before new feature work.</p>
+<h2>What exists</h2>
+<p>A multi-module offline-first fitness application with foreground recording, incremental crash-recovery persistence, sport-aware metrics, osmdroid rendering, GPX/TCX interoperability, BLE heart-rate implementation, Health Connect export integration, analytics, goals, saved routes, owner-controlled reference sync, privacy hardening, tests, benchmarks, documentation portal and engineering handoff documentation.</p>
+<h2>Runtime truth</h2>
+<p>No application runtime video exists. A prior emulator attempt failed environmentally because the nested Apple VM had no hardware acceleration and Android never completed boot. Physical-device or accelerated-emulator acceptance remains mandatory.</p>
+<h2>Recommended development sequence</h2>
+<p>1. Comprehensive Android runtime acceptance and defect triage.</p>
+<p>2. Recording lifecycle/reliability verification on physical hardware.</p>
+<p>3. GPS field accuracy and long-duration battery/thermal/database measurement.</p>
+<p>4. Production UI/UX and accessibility hardening.</p>
+<p>5. Map renderer evaluation, offline packaging and attribution/tile-policy review.</p>
+<p>6. BLE hardware and Health Connect provider acceptance.</p>
+<p>7. Interoperability expansion and FIT licensing decision.</p>
+<p>8. Backend authentication/synchronization production design.</p>
+<p>9. Security/privacy/dependency review.</p>
+<p>10. Release signing/deployment readiness only after the above evidence exists.</p>
+<h2>Architectural invariants</h2>
+<ul>
+<li><code>RecordingService</code> is authoritative for active recording state.</li>
+<li>UI observes <code>RecordingStateCenter</code> rather than owning contradictory recording state.</li>
+<li>Recording samples are append-only rows; no whole-session rewrite amplification.</li>
+<li>Finished activity writes are transactional and idempotent through stable IDs.</li>
+<li>Original observations are immutable; metadata edits do not alter samples.</li>
+<li>Schema changes require explicit migrations and fixture tests.</li>
+<li>Health/location data leaves the device only through explicit user action.</li>
+<li>Online map tiles are opt-in and disabled by default.</li>
+<li>FIT remains unimplemented until licensing review.</li>
+<li>Reference sync is local contract-test infrastructure, not production deployment.</li>
+</ul>
+<h2>Required workflow</h2>
+<p>Use one focused branch per GitHub issue and one scoped pull request back to <code>main</code>. Do not commit uncontrolled feature work directly to <code>main</code>. Do not merge without explicit owner approval. Update docs, feature matrix, issue register and generated portal with behavior changes. Avoid unnecessary CI runs and paid services.</p>
+<h2>Documentation entry points</h2>
+<ul>
+<li>Overview/build: <code>README.md</code> and <code>START_HERE.md</code></li>
+<li>Feature truth: <code>FEATURE_MATRIX.md</code></li>
+<li>Outstanding work: <code>OUTSTANDING_ISSUES.md</code></li>
+<li>Architecture: <code>docs/architecture/system-architecture.md</code></li>
+<li>Mechanisms/workflows: <code>docs/architecture/mechanism-catalogue.md</code></li>
+<li>Data/schema: <code>docs/architecture/data-architecture.md</code></li>
+<li>Algorithms: <code>docs/algorithms/activity-calculations.md</code></li>
+<li>Security/privacy/release: <code>docs/security/privacy-and-release.md</code></li>
+<li>Testing/acceptance: <code>docs/testing/testing-guide.md</code></li>
+<li>Dependencies/licensing: <code>docs/development/dependencies.md</code></li>
+<li>Offline portal: <code>portal/index.html</code> after running <code>python3 tools/generate_portal.py</code></li>
+</ul></main></body></html>

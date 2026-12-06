@@ -1,0 +1,5 @@
+benchmark=calculation points=100000 accepted=100000 rejected=0 elapsedMs=47 memoryDeltaMb=6.00
+benchmark=gpx-export points=100000 bytes=12512477 elapsedMs=140
+benchmark=gpx-import points=100000 elapsedMs=502
+environment=jvm-17.0.20.1 host-utc-2026-12-06T09:37:30.655702Z deterministic-synthetic
+benchmark=incremental-persistence samples=1000 elapsedMs=1355 restored=1000 environment=robolectric-sdk34-jvm17 transaction-per-sample

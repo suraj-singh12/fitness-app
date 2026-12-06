@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant U as User
+  participant A as Android app
+  participant Q as UploadQueue
+  participant S as Reference server
+  U->>A: authenticate manual test session
+  A->>S: register/token over loopback
+  S-->>A: bearer token
+  U->>A: upload activity once
+  A->>Q: enqueue
+  Q->>S: POST activity + clientActivityId
+  S-->>Q: accepted / idempotent replay / 409 conflict
+  Q-->>A: uploaded or retry/failure state

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="392" viewBox="0 0 1100 392">
+<rect width="100%" height="100%" fill="#f8fafc"/>
+<text x="30" y="38" font-family="sans-serif" font-size="24" fill="#123c63">Recording state machine</text>
+<rect x="30" y="51" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="75" font-family="sans-serif" font-size="17" fill="#17202a">IDLE --Start(type)--> RECORDING</text>
+<rect x="30" y="103" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="127" font-family="sans-serif" font-size="17" fill="#17202a">RECORDING --Pause(wall, monotonic)--> PAUSED</text>
+<rect x="30" y="155" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="179" font-family="sans-serif" font-size="17" fill="#17202a">PAUSED --Resume(wall, monotonic)--> RECORDING; next sample index becomes pause boundary</text>
+<rect x="30" y="207" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="231" font-family="sans-serif" font-size="17" fill="#17202a">RECORDING --accepted location sample--> RECORDING; one durable incremental row per sample</text>
+<rect x="30" y="259" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="283" font-family="sans-serif" font-size="17" fill="#17202a">RECORDING or PAUSED --Stop--> STOPPED; finalize-save or discard</text>
+<rect x="30" y="311" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="335" font-family="sans-serif" font-size="17" fill="#17202a">Process death while active/paused → restored from SQLite and marked recoverable</text>
+</svg>

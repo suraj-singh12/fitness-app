@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/architecture/data-architecture.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a></nav><main><h1>Data architecture</h1>
+<h2>Storage ownership</h2>
+<p>All primary user data is stored locally in the app-private SQLite database <code>recovered-fitness.db</code>. <code>RecoveredFitnessDatabase</code> is the single schema owner. Foreign-key enforcement is enabled in <code>onConfigure</code>; nested writes use explicit transactions. Business rules remain outside SQLite so they can be tested on the JVM.</p>
+<h2>Schema version 8</h2>
+<h3>Completed activity tables</h3>
+<p><code>activities</code></p>
+<ul>
+<li><code>id</code> primary key. Recording-origin activities use the stable recording session ID; imported activities use a deterministic SHA-256 content-derived ID.</li>
+<li><code>type</code>, <code>started_at</code>, <code>ended_at</code>.</li>
+<li>calculated metrics: <code>elapsed_ms</code>, <code>moving_ms</code>, <code>distance_m</code>, elevation gain/loss, average/maximum speed.</li>
+<li>editable metadata: <code>name</code>, <code>notes</code>, <code>edited_at</code>.</li>
+</ul>
+<p><code>activity_points</code></p>
+<ul>
+<li>primary key <code>(activity_id, sequence)</code> and foreign key to <code>activities</code> with cascade.</li>
+<li>ordered original observations: timestamp, latitude, longitude, optional altitude, horizontal accuracy, sensor speed.</li>
+<li>Editing metadata does not alter this observation table.</li>
+</ul>
+<p><code>integration_exports</code></p>
+<ul>
+<li>primary key <code>(activity_id, target)</code>.</li>
+<li>records user-controlled export completion, currently Health Connect, to prevent repeated local exports.</li>
+</ul>
+<h3>Active recording recovery tables</h3>
+<p><code>recording_sessions</code></p>
+<ul>
+<li>one row per active/interrupted recording session.</li>
+<li>state, sport, wall-clock start/end, accumulated pause duration, wall/monotonic pause-start timestamps, pause-boundary sample indices, update time.</li>
+<li>monotonic pause timing protects duration arithmetic from wall-clock changes; wall time remains the user-visible timestamp.</li>
+</ul>
+<p><code>recording_samples</code></p>
+<ul>
+<li>primary key <code>(session_id, sequence)</code> and foreign key to <code>recording_sessions</code> with cascade.</li>
+<li>one insert per accepted location sample.</li>
+<li>This replaces the former whole-session JSON checkpoint and avoids write amplification.</li>
+</ul>
+<p>The legacy <code>recording_checkpoint</code> table may remain in upgraded databases for evidence/migration safety, but new runtime code does not use it.</p>
+<h3>Sensor, goals and routes</h3>
+<p><code>sensor_samples</code></p>
+<ul>
+<li>timestamped sensor measurements, currently heart rate in bpm, optional recording-session association and RR metadata.</li>
+</ul>
+<p><code>goals</code></p>
+<ul>
+<li>user-configured goal rows; currently the weekly distance goal.</li>
+</ul>
+<p><code>routes</code> and <code>route_points</code></p>
+<ul>
+<li>reusable route geometry saved from completed activities.</li>
+<li>route geometry intentionally has no timestamps, social data or backend dependency.</li>
+</ul>
+<h2>Transactions and idempotency</h2>
+<ul>
+<li>Finished activity summary and all activity points are written in one transaction.</li>
+<li>Activity insertion uses conflict-ignore semantics with stable IDs so retrying finalization does not duplicate a completed activity.</li>
+<li>Recording sample append and session-state upsert occur in one transaction; the parent session is upserted before the child sample to preserve foreign-key integrity.</li>
+<li>Session metadata updates use insert-ignore followed by update rather than SQLite <code>REPLACE</code>, because <code>REPLACE</code> would delete the parent row and cascade-delete samples.</li>
+<li>Route insertion is transactional.</li>
+</ul>
+<h2>Migration policy</h2>
+<p>Schema migrations are explicit, additive where possible, and fail-closed when a defect is found. The current helper migrates legacy v1 checkpoint databases through v8. A Robolectric fixture creates a real v1 schema and verifies migration reaches the current tables. New migrations require fixture tests and must not silently drop completed activities or original observations.</p>
+<h2>Privacy and deletion</h2>
+<p>Cloud/device backup is disabled because precise location history is sensitive. Activity deletion cascades observations. Route deletion cascades route points. Health Connect export happens only through explicit user action and is recorded locally. GPX/TCX files are created only when requested in app-specific storage and are shareable only through user-initiated FileProvider grants.</p></main></body></html>

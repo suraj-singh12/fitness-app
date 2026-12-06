@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> IDLE
+  IDLE --> RECORDING: Start(type)
+  STOPPED --> RECORDING: Start(type)
+  RECORDING --> PAUSED: Pause(wall, monotonic)
+  PAUSED --> RECORDING: Resume(wall, monotonic)
+  RECORDING --> STOPPED: Stop finalizes or discard
+  PAUSED --> STOPPED: Stop finalizes or discard
+  RECORDING --> RECORDING: Accepted location sample
+  STOPPED --> [*]

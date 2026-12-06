@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="392" viewBox="0 0 1100 392">
+<rect width="100%" height="100%" fill="#f8fafc"/>
+<text x="30" y="38" font-family="sans-serif" font-size="24" fill="#123c63">SQLite schema v8 relationships</text>
+<rect x="30" y="51" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="75" font-family="sans-serif" font-size="17" fill="#17202a">ACTIVITIES 1───many ACTIVITY_POINTS; original observations cascade with completed activity</text>
+<rect x="30" y="103" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="127" font-family="sans-serif" font-size="17" fill="#17202a">RECORDING_SESSIONS 1───many RECORDING_SAMPLES; active recovery state is incremental</text>
+<rect x="30" y="155" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="179" font-family="sans-serif" font-size="17" fill="#17202a">RECORDING_SESSIONS 1───many SENSOR_SAMPLES when measurements occur during recording</text>
+<rect x="30" y="207" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="231" font-family="sans-serif" font-size="17" fill="#17202a">ROUTES 1───many ROUTE_POINTS; reusable timeless route geometry</text>
+<rect x="30" y="259" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="283" font-family="sans-serif" font-size="17" fill="#17202a">ACTIVITIES 1───many INTEGRATION_EXPORTS; user-controlled export markers</text>
+<rect x="30" y="311" rx="8" width="1040" height="38" fill="#e8f1f8" stroke="#8fb3cf"/>
+<text x="48" y="335" font-family="sans-serif" font-size="17" fill="#17202a">GOALS stores user-configured weekly distance target independently</text>
+</svg>
