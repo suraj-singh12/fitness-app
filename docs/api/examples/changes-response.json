@@ -1,0 +1,102 @@
+{
+  "nextRevision": 13,
+  "schemaVersion": 1,
+  "hasMore": false,
+  "changes": [
+    {
+      "deleted": false,
+      "activity": {
+        "summary": {
+          "distanceMeters": 6.7,
+          "elevationLossMeters": 0,
+          "activeMillis": 2000,
+          "elevationGainMeters": 0,
+          "elapsedMillis": 2000,
+          "movingMillis": 2000
+        },
+        "editedAtMillis": 1700000100000,
+        "endedAtMillis": 1700000002000,
+        "notes": null,
+        "timing": {
+          "pauses": [],
+          "discontinuities": [],
+          "segments": [{
+            "endedAtMillis": 1700000002000,
+            "activeMillis": 2000,
+            "index": 0,
+            "startedAtMillis": 1700000000000
+          }]
+        },
+        "streams": [
+          {
+            "unit": "deg",
+            "kind": "LATITUDE",
+            "values": [
+              47,
+              47.00003,
+              47.00006
+            ],
+            "tMillis": [
+              1700000000000,
+              1700000001000,
+              1700000002000
+            ],
+            "source": "gps:fused"
+          },
+          {
+            "unit": "deg",
+            "kind": "LONGITUDE",
+            "values": [
+              8,
+              8,
+              8
+            ],
+            "tMillis": [
+              1700000000000,
+              1700000001000,
+              1700000002000
+            ],
+            "source": "gps:fused"
+          },
+          {
+            "unit": "bpm",
+            "kind": "HEART_RATE",
+            "values": [
+              121,
+              null,
+              124
+            ],
+            "tMillis": [
+              1700000000000,
+              1700000001000,
+              1700000002000
+            ],
+            "source": "ble:chest-strap"
+          }
+        ],
+        "type": "RUN",
+        "deviceId": "pixel-7-a1b2",
+        "contentHash": "327b6f993c19c8673fec961f2252e70278ae5b7c5f70e6cce933a318ceaea878",
+        "provenance": {
+          "inputHash": "example-input-hash",
+          "methodVersion": "activity-calc/2",
+          "parameters": {"activityType": "RUN"}
+        },
+        "name": "Morning run",
+        "id": "3f2b7c1e-5d4a-4b8e-9c10-0a1b2c3d4e5f",
+        "zoneOffsetSeconds": 3600,
+        "startedAtMillis": 1700000000000
+      },
+      "id": "3f2b7c1e-5d4a-4b8e-9c10-0a1b2c3d4e5f",
+      "version": 1,
+      "revision": 11
+    },
+    {
+      "deleted": true,
+      "deletedAtMillis": 1700000300000,
+      "id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "version": 4,
+      "revision": 13
+    }
+  ]
+}

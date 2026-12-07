@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "changes": [
+    {
+      "deleted": false,
+      "activity": {
+        "summary": {
+          "distanceMeters": 6.7,
+          "elevationLossMeters": 0,
+          "activeMillis": 2000,
+          "elevationGainMeters": 0,
+          "elapsedMillis": 2000,
+          "movingMillis": 2000
+        },
+        "editedAtMillis": 1700000200000,
+        "endedAtMillis": 1700000002000,
+        "notes": null,
+        "timing": {
+          "pauses": [],
+          "discontinuities": [],
+          "segments": [{
+            "endedAtMillis": 1700000002000,
+            "activeMillis": 2000,
+            "index": 0,
+            "startedAtMillis": 1700000000000
+          }]
+        },
+        "type": "RUN",
+        "deviceId": "tablet-9f",
+        "contentHash": "327b6f993c19c8673fec961f2252e70278ae5b7c5f70e6cce933a318ceaea878",
+        "provenance": {
+          "inputHash": "example-input-hash",
+          "methodVersion": "activity-calc/2",
+          "parameters": {"activityType": "RUN"}
+        },
+        "name": "Easy run",
+        "id": "3f2b7c1e-5d4a-4b8e-9c10-0a1b2c3d4e5f",
+        "zoneOffsetSeconds": 3600,
+        "startedAtMillis": 1700000000000
+      },
+      "baseVersion": 1,
+      "id": "3f2b7c1e-5d4a-4b8e-9c10-0a1b2c3d4e5f",
+      "deviceId": "tablet-9f",
+      "version": 2
+    },
+    {
+      "deleted": true,
+      "baseVersion": 2,
+      "deletedAtMillis": 1700000300000,
+      "id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "deviceId": "tablet-9f",
+      "version": 3
+    }
+  ],
+  "deviceId": "tablet-9f"
+}

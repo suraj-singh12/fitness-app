@@ -15,4 +15,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = 'independent-fitness-recovery'
-include ':app', ':core-domain', ':core-recording', ':core-export', ':core-sensors', ':core-sync', ':core-maps', ':reference-server', ':benchmarks'
+include ':app', ':core-domain', ':core-recording', ':core-export', ':core-sensors', ':core-sync', ':core-analytics', ':core-maps', ':reference-server', ':benchmarks'
