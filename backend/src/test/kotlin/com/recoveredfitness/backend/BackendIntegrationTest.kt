@@ -323,11 +323,11 @@ class BackendIntegrationTest {
 
     @Test fun migrationsApplyOnceAndAreRepeatable() {
         DriverManager.getConnection(jdbc, Pg.user, Pg.password).use { c -> c.createStatement().use { s ->
-            s.executeQuery("SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL").use { rs -> rs.next(); assertEquals("1", rs.getString(1)); assertTrue(rs.getBoolean(2)); assertFalse(rs.next()) }
+            s.executeQuery("SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL").use { rs -> rs.next(); assertEquals("1", rs.getString(1)); assertTrue(rs.getBoolean(2)); rs.next(); assertEquals("2", rs.getString(1)); assertTrue(rs.getBoolean(2)); assertFalse(rs.next()) }
         } }
         server.close(); boot()
         DriverManager.getConnection(jdbc, Pg.user, Pg.password).use { c -> c.createStatement().use { s ->
-            s.executeQuery("SELECT count(*) FROM flyway_schema_history").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) }
+            s.executeQuery("SELECT count(*) FROM flyway_schema_history").use { rs -> rs.next(); assertEquals(2, rs.getInt(1)) }
         } }
         // Schema invariants enforced by the database itself, independent of application code.
         DriverManager.getConnection(jdbc, Pg.user, Pg.password).use { c ->

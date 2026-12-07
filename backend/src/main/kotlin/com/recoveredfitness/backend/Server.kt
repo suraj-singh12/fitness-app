@@ -177,6 +177,11 @@ class BackendServer(private val config: AppConfig, private val clock: Clock = Cl
                 call.reply(200, blocking { sync.changes(p.userId, call.longQ("since") ?: 0, call.intQ("limit", 50)) })
             }
 
+            get("/api/v1/sync/documents") {
+                val p = call.principal()
+                call.reply(200, blocking { docs.changes(p.userId, call.longQ("since") ?: 0, call.intQ("limit", 50)) })
+            }
+
             // ---- activities ----
             get("/api/v1/activities") {
                 val p = call.principal()
