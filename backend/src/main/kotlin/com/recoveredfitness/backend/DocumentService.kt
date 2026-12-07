@@ -1,0 +1,122 @@
+package com.recoveredfitness.backend
+
+import java.sql.ResultSet
+import java.time.Clock
+import java.time.OffsetDateTime
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/** Goals, workouts and plans: named JSON documents scoped to one user. */
+class DocumentService(private val db: Db, private val config: AppConfig, private val clock: Clock) {
+    companion object { val KINDS = mapOf("goals" to "goal", "workouts" to "workout", "plans" to "plan") }
+
+    private fun now(): OffsetDateTime = OffsetDateTime.now(clock)
+
+    private fun toJson(rs: ResultSet) = JSONObject().put("id", rs.getString("id")).put("kind", rs.getString("kind")).put("name", rs.getString("name"))
+        .put("data", JSONObject(rs.getString("data"))).put("version", rs.getInt("version"))
+        .put("createdAt", rs.getObject("created_at", OffsetDateTime::class.java).toString()).put("updatedAt", rs.getObject("updated_at", OffsetDateTime::class.java).toString())
+
+    private fun parse(body: JSONObject): Pair<String, JSONObject> {
+        val name = body.opt("name") as? String ?: throw badRequest("name is required")
+        if (name.isBlank() || name.length > 200) throw badRequest("name must be 1 to 200 characters")
+        val data = if (body.has("data")) (body.opt("data") as? JSONObject ?: throw badRequest("data must be an object")) else JSONObject()
+        return name to data
+    }
+
+    fun create(userId: UUID, kind: String, body: JSONObject): JSONObject {
+        val (name, data) = parse(body)
+        val id = body.optString("id", "").takeIf { it.isNotEmpty() }?.let { try { UUID.fromString(it) } catch (e: IllegalArgumentException) { throw badRequest("id must be a UUID") } } ?: UUID.randomUUID()
+        return db.tx { c ->
+            val count = c.prepareStatement("SELECT count(*) FROM user_documents WHERE user_id = ? AND kind = ?").use { it.setObject(1, userId); it.setString(2, kind); it.executeQuery().use { rs -> rs.next(); rs.getInt(1) } }
+            if (count >= config.maxDocumentsPerKind) throw ApiException(409, "quota_exceeded", "limit of ${config.maxDocumentsPerKind} ${kind}s reached")
+            val t = now()
+            val inserted = c.prepareStatement("INSERT INTO user_documents (user_id, kind, id, name, data, version, created_at, updated_at) VALUES (?,?,?,?,?::jsonb,1,?,?) ON CONFLICT DO NOTHING").use {
+                it.setObject(1, userId); it.setString(2, kind); it.setObject(3, id); it.setString(4, name); it.setString(5, data.toString()); it.setObject(6, t); it.setObject(7, t); it.executeUpdate()
+            }
+            if (inserted == 0) throw ApiException(409, "exists", "a $kind with this id already exists")
+            fetch(c, userId, kind, id)!!
+        }
+    }
+
+    private fun fetch(c: java.sql.Connection, userId: UUID, kind: String, id: UUID): JSONObject? =
+        c.prepareStatement("SELECT * FROM user_documents WHERE user_id = ? AND kind = ? AND id = ?").use { ps ->
+            ps.setObject(1, userId); ps.setString(2, kind); ps.setObject(3, id)
+            ps.executeQuery().use { rs -> if (rs.next()) toJson(rs) else null }
+        }
+
+    fun get(userId: UUID, kind: String, id: UUID): JSONObject = db.tx { c -> fetch(c, userId, kind, id) ?: throw notFound("$kind not found") }
+
+    fun update(userId: UUID, kind: String, id: UUID, body: JSONObject): JSONObject {
+        val (name, data) = parse(body)
+        val ifVersion = if (body.has("ifVersion")) body.optInt("ifVersion", -1).also { if (it < 1) throw badRequest("ifVersion must be a positive integer") } else null
+        return db.tx { c ->
+            val n = c.prepareStatement("UPDATE user_documents SET name = ?, data = ?::jsonb, version = version + 1, updated_at = ? WHERE user_id = ? AND kind = ? AND id = ? AND (?::int IS NULL OR version = ?::int)").use {
+                it.setString(1, name); it.setString(2, data.toString()); it.setObject(3, now()); it.setObject(4, userId); it.setString(5, kind); it.setObject(6, id)
+                it.setObject(7, ifVersion, java.sql.Types.INTEGER); it.setObject(8, ifVersion, java.sql.Types.INTEGER); it.executeUpdate()
+            }
+            if (n == 0) { if (fetch(c, userId, kind, id) == null) throw notFound("$kind not found") else throw ApiException(409, "version_conflict", "ifVersion does not match the stored version") }
+            fetch(c, userId, kind, id)!!
+        }
+    }
+
+    fun delete(userId: UUID, kind: String, id: UUID) {
+        val n = db.tx { c -> c.prepareStatement("DELETE FROM user_documents WHERE user_id = ? AND kind = ? AND id = ?").use { it.setObject(1, userId); it.setString(2, kind); it.setObject(3, id); it.executeUpdate() } }
+        if (n == 0) throw notFound("$kind not found")
+    }
+
+    fun list(userId: UUID, kind: String, limit: Int, cursor: String?, q: String?, updatedSinceMillis: Long?): JSONObject {
+        if (limit !in 1..100) throw badRequest("limit must be between 1 and 100")
+        val after = cursor?.let { Paging.decodeDoc(it) }
+        return db.tx { c ->
+            val sql = StringBuilder("SELECT * FROM user_documents WHERE user_id = ? AND kind = ?")
+            val args = ArrayList<Any>().apply { add(userId); add(kind) }
+            if (!q.isNullOrBlank()) { sql.append(" AND name ILIKE ? ESCAPE '\\'"); args.add("%" + Paging.escapeLike(q) + "%") }
+            if (updatedSinceMillis != null) { sql.append(" AND updated_at >= ?"); args.add(OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(updatedSinceMillis), java.time.ZoneOffset.UTC)) }
+            if (after != null) { sql.append(" AND (created_at, id) > (?, ?)"); args.add(after.first); args.add(after.second) }
+            sql.append(" ORDER BY created_at, id LIMIT ?"); args.add(limit + 1)
+            val rows = c.prepareStatement(sql.toString()).use { ps ->
+                args.forEachIndexed { i, a -> ps.setObject(i + 1, a) }
+                ps.executeQuery().use { rs -> val l = ArrayList<JSONObject>(); while (rs.next()) l.add(toJson(rs)); l }
+            }
+            val page = rows.take(limit)
+            JSONObject().put("items", JSONArray(page)).put("nextCursor", if (rows.size > limit) page.last().let { Paging.encodeDoc(it.getString("createdAt"), it.getString("id")) } else JSONObject.NULL)
+        }
+    }
+
+    // ---- profile ----
+
+    private val profileFields: Map<String, (Any?) -> Unit> = mapOf(
+        "displayName" to { v -> if (v !is String || v.isBlank() || v.length > 100) throw badRequest("displayName must be 1 to 100 characters") },
+        "birthYear" to { v -> if (v !is Int || v !in 1900..OffsetDateTime.now(clock).year) throw badRequest("birthYear out of range") },
+        "weightKg" to range(20.0, 400.0), "heightCm" to range(50.0, 260.0),
+        "restingHeartRate" to range(20.0, 120.0), "maxHeartRate" to range(100.0, 250.0),
+        "preferredUnits" to { v -> if (v != "METRIC" && v != "IMPERIAL") throw badRequest("preferredUnits must be METRIC or IMPERIAL") }
+    )
+
+    private fun range(lo: Double, hi: Double): (Any?) -> Unit = { v -> if (v !is Number || v.toDouble() < lo || v.toDouble() > hi) throw badRequest("value must be between $lo and $hi") }
+
+    fun getProfile(userId: UUID): JSONObject = db.tx { c ->
+        c.prepareStatement("SELECT data, version, updated_at FROM profiles WHERE user_id = ?").use { ps ->
+            ps.setObject(1, userId)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) JSONObject().put("profile", JSONObject(rs.getString(1))).put("version", rs.getInt(2)).put("updatedAt", rs.getObject(3, OffsetDateTime::class.java).toString())
+                else JSONObject().put("profile", JSONObject()).put("version", 0).put("updatedAt", JSONObject.NULL)
+            }
+        }
+    }
+
+    fun putProfile(userId: UUID, body: JSONObject): JSONObject {
+        for (k in body.keySet()) {
+            val check = profileFields[k] ?: throw badRequest("unknown profile field $k")
+            check(body.get(k))
+        }
+        db.tx { c ->
+            c.prepareStatement("INSERT INTO profiles (user_id, data, version, updated_at) VALUES (?, ?::jsonb, 1, ?) ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, version = profiles.version + 1, updated_at = EXCLUDED.updated_at").use {
+                it.setObject(1, userId); it.setString(2, body.toString()); it.setObject(3, now()); it.executeUpdate()
+            }
+        }
+        return getProfile(userId)
+    }
+}

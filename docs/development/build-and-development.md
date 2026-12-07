@@ -17,7 +17,7 @@ Use Java 17 and Android SDK platform 36. Set `ANDROID_HOME`; do not commit `loca
   :app:assembleRelease :app:assembleDebugAndroidTest \
   :app:testDebugUnitTest :core-recording:test :core-export:test \
   :core-sensors:test :core-sync:test :core-maps:test \
-  :reference-server:build :benchmarks:build
+  :reference-server:build :backend:build :benchmarks:build
 ```
 
 Run focused tests first for small changes. Run the full command before opening a pull request that affects architecture, persistence, interoperability, security or multiple modules.

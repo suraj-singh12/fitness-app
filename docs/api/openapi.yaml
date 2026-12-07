@@ -62,23 +62,194 @@ paths:
           description: Changes page
           content: { application/json: { schema: { $ref: '#/components/schemas/ChangesResponse' } } }
         '401': { description: Missing or invalid token }
+  # ---- Backend (backend/ module). Auth, account, activities REST, profile, goals, workouts, plans. ----
+  /api/v1/auth/register:
+    post:
+      summary: Create an account (backend)
+      description: Rate limited per client address. Password 10 characters minimum and 72 bytes maximum.
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EmailCredentials' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [userId], properties: { userId: { type: string, format: uuid } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { description: Email already registered, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/login:
+    post:
+      summary: Start a session (backend)
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/EmailCredentials' }, { type: object, properties: { deviceLabel: { type: string, maxLength: 100 } } } ] } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate tokens (backend)
+      description: Returns a new access and refresh token. The old refresh token is invalid afterwards. Presenting an already rotated refresh token revokes the session.
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke the current session
+      responses: { '200': { description: Revoked }, '401': { $ref: '#/components/responses/Error' } }
+  /api/v1/auth/revoke:
+    post:
+      summary: Revoke another session of the caller, or all others
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { sessionId: { type: string, format: uuid }, allOthers: { type: boolean } } } } } }
+      responses: { '200': { description: Number revoked }, '404': { description: Not a session of the caller, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/v1/auth/sessions:
+    get:
+      summary: List the caller's active sessions
+      responses: { '200': { description: Sessions } }
+  /api/v1/account:
+    get:
+      summary: Current account
+      responses: { '200': { description: Account }, '401': { $ref: '#/components/responses/Error' } }
+    delete:
+      summary: Permanently delete the account and all of its data
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
+      responses: { '200': { description: Deleted }, '403': { description: Password does not match, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/v1/profile:
+    get:
+      summary: Read the profile (empty with version 0 when never set)
+      responses: { '200': { description: Profile } }
+    put:
+      summary: Replace the profile
+      description: 'Allowed fields: displayName, birthYear, weightKg, heightCm, restingHeartRate, maxHeartRate, preferredUnits (METRIC or IMPERIAL). Unknown fields are rejected.'
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Saved }, '400': { $ref: '#/components/responses/Error' } }
+  /health/live:
+    get: { summary: Liveness, security: [], responses: { '200': { description: Process is up } } }
+  /health/ready:
+    get: { summary: Readiness (database reachable), security: [], responses: { '200': { description: Ready }, '503': { description: Database unreachable } } }
+  /api/v1/goals:
+    get:
+      summary: List goals (backend)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive name contains }
+        - { name: updatedSince, in: query, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } } }
+    post:
+      summary: Create (goals, backend)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '409': { description: Id exists or quota reached } }
+  /api/v1/goals/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get: { summary: Read one, responses: { '200': { description: Document }, '404': { $ref: '#/components/responses/Error' } } }
+    put:
+      summary: Replace one; optional ifVersion gives optimistic locking
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
+    delete: { summary: Delete one, responses: { '200': { description: Deleted }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/workouts:
+    get:
+      summary: List workouts (backend)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive name contains }
+        - { name: updatedSince, in: query, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } } }
+    post:
+      summary: Create (workouts, backend)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '409': { description: Id exists or quota reached } }
+  /api/v1/workouts/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get: { summary: Read one, responses: { '200': { description: Document }, '404': { $ref: '#/components/responses/Error' } } }
+    put:
+      summary: Replace one; optional ifVersion gives optimistic locking
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
+    delete: { summary: Delete one, responses: { '200': { description: Deleted }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/plans:
+    get:
+      summary: List plans (backend)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive name contains }
+        - { name: updatedSince, in: query, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } } }
+    post:
+      summary: Create (plans, backend)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '409': { description: Id exists or quota reached } }
+  /api/v1/plans/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get: { summary: Read one, responses: { '200': { description: Document }, '404': { $ref: '#/components/responses/Error' } } }
+    put:
+      summary: Replace one; optional ifVersion gives optimistic locking
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
+    delete: { summary: Delete one, responses: { '200': { description: Deleted }, '404': { $ref: '#/components/responses/Error' } } }
   /api/v1/activities:
     get:
-      summary: Legacy export of stored activities (reference server)
+      summary: Legacy export of stored activities (reference server).
+      description: 'Backend: query limit (1-100), cursor, type, from, to, q (name contains). Returns items and nextCursor. Reference server: map of all activities.'
       responses: { '200': { description: Activity list, content: { application/json: { schema: { type: object } } } } }
     post:
-      summary: Legacy single activity upload (reference server)
+      summary: Legacy single activity upload (reference server). The backend instead accepts one Activity object with streams here (201 accepted, 200 duplicate, 422 rejected) and returns a ChangeResult
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses: { '200': { description: Accepted }, '400': { description: Rejected } }
   /api/v1/activities/{id}:
+    get:
+      summary: Backend only. Read one activity as a feed entry; includeStreams=false omits streams
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } }, { name: includeStreams, in: query, schema: { type: boolean, default: true } } ]
+      responses: { '200': { description: Feed entry }, '404': { $ref: '#/components/responses/Error' } }
+    patch:
+      summary: Backend only. Edit name or notes with optimistic base version; conflicts follow ADR 0008
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [baseVersion, deviceId], properties: { baseVersion: { type: integer, minimum: 1 }, deviceId: { type: string }, name: { type: string, nullable: true }, notes: { type: string, nullable: true }, editedAtMillis: { type: integer, format: int64 } } } } } }
+      responses: { '200': { description: ChangeResult }, '404': { $ref: '#/components/responses/Error' }, '422': { description: Rejected } }
     delete:
-      summary: Legacy delete (reference server)
+      summary: Legacy delete (reference server). The backend writes a tombstone and returns a ChangeResult; 404 for unknown or foreign ids
       parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
       responses: { '200': { description: Deleted }, '404': { description: Unknown id } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
+  responses:
+    Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    RateLimited: { description: Too many requests, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } } }
+    EmailCredentials:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, maxLength: 254 }, password: { type: string, minLength: 10 } }
+    TokenPair:
+      type: object
+      required: [tokenType, accessToken, refreshToken, expiresInSeconds, sessionId, userId]
+      properties:
+        tokenType: { type: string, enum: [Bearer] }
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresInSeconds: { type: integer }
+        sessionId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+    DocumentInput:
+      type: object
+      required: [name]
+      properties:
+        id: { type: string, format: uuid, description: Optional on create }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        data: { type: object }
+        ifVersion: { type: integer, minimum: 1, description: Only on update }
+    DocumentPage:
+      type: object
+      required: [items, nextCursor]
+      properties: { items: { type: array, items: { type: object } }, nextCursor: { type: string, nullable: true } }
     Credentials:
       type: object
       required: [userId, password]
