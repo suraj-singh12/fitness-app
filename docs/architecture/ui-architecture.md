@@ -11,7 +11,7 @@ Package `com.recoveredfitness.app.ui`.
 | Screens (`ui/screens`) | Stateless composables that take UI state and callbacks. |
 | `ChartSeriesBuilder` | Turns track points and heart-rate samples into aligned series (same index per point), so a chart cursor maps to a map position. |
 | `core-domain/Training.kt` | Pure workout, plan, adherence and step-guidance logic. No Android types. |
-| `TrainingStore` | Workouts and plans as JSON documents in `training_docs` (schema v11), the same shape as the backend document endpoints. `AthleteProfileStore` holds the profile. |
+| `TrainingStore` | Workouts and plans as JSON documents in `training_docs` (schema v11, sync state v13), the same shape as the backend document endpoints. `AthleteProfileStore` holds the profile. |
 
 ## Rules
 
@@ -26,3 +26,7 @@ Package `com.recoveredfitness.app.ui`.
 `ShellComposeTest` (Compose on Robolectric), `YouViewModelTest` (sync sign-in against a mock HTTP server, profile, backup and restore), `ChartSeriesTest`, `TrainingStoreTest`, `TrainingTest` (core-domain). `ShellInstrumentedTest` compiles with `assembleDebugAndroidTest` and runs only on a device.
 
 The test JVM heap is set to 3 GB in `app/build.gradle` because Compose with Robolectric text layout exhausts the default.
+
+## Screens added by FEAT-008
+
+Insights (opened from Training) and the analysis block on the activity detail read stored activities through `InsightsRepository` into `core-analytics` (`docs/algorithms/training-analytics.md`, section Insights). The month calendar is a view of the Training plan (`PlanCalendarSection`). Manual entry opens from Activities. Sensors, saved routes and file import open from You, under Devices and files, through `Tool`; the shell, not a separate activity, owns them. `SensorsAccess` and `HealthGateway` are small interfaces so these screens run in tests without Bluetooth or Health Connect. The recording notification's Discard action opens `AppActivity` with an extra; the shell then opens Record and asks the user to confirm.

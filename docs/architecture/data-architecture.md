@@ -90,3 +90,11 @@ Cloud/device backup is disabled because precise location history is sensitive. A
 ### Schema v11 (training)
 
 `training_docs(kind workout|plan, id, name, data JSON, version, updated_at, deleted, dirty)` stores workouts and plans in the shape the backend keeps in `user_documents`. `version` is the last server version seen (0 means never synced). `dirty=1` marks changes the server has not accepted. Deleting a document the server knows about sets `deleted=1` (a tombstone); deleting one it never saw removes the row. A plan holds its dated entries inside `data`, so a plan and its schedule change atomically. `athlete_profile` is a single row (`id=1`) with optional max and resting heart rate, FTP, threshold pace, sex and birth year. Adherence is derived from activities at read time and is not stored.
+
+## Schema version 12 (sport taxonomy, RPE, laps)
+
+`activities` gains `session_rpe` (1 to 10, checked by the database) and `manual` (0 or 1). `activity_laps(activity_id, idx, active_ms, distance_m)` cascades with its activity. `recording_laps(session_id, idx, active_ms, distance_m)` holds laps while a recording is in progress and cascades with `recording_sessions`; finalization copies them into `activity_laps` in the same transaction. Sport names are stored as before, with seven new values (`docs/algorithms/sport-taxonomy.md`).
+
+## Schema version 13 (document sync state)
+
+`goals` and `athlete_profile` gain `version` (last server version seen, 0 = never) and `dirty`, with the same meaning as in `training_docs`. Existing rows start dirty, so the first sync uploads them. The document change feed cursor is `sync_state` key `doc_cursor`. A plan document may carry `skipped` on entries and a `recoveryWeeks` list (`docs/algorithms/plan-calendar.md`). See ADR 0014 for the feed and the conflict rule.

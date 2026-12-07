@@ -10,7 +10,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Screens (`ui/screens`)</td><td>Stateless composables that take UI state and callbacks.</td></tr>
 <tr><td>`ChartSeriesBuilder`</td><td>Turns track points and heart-rate samples into aligned series (same index per point), so a chart cursor maps to a map position.</td></tr>
 <tr><td>`core-domain/Training.kt`</td><td>Pure workout, plan, adherence and step-guidance logic. No Android types.</td></tr>
-<tr><td>`TrainingStore`</td><td>Workouts and plans as JSON documents in `training_docs` (schema v11), the same shape as the backend document endpoints. `AthleteProfileStore` holds the profile.</td></tr>
+<tr><td>`TrainingStore`</td><td>Workouts and plans as JSON documents in `training_docs` (schema v11, sync state v13), the same shape as the backend document endpoints. `AthleteProfileStore` holds the profile.</td></tr>
 </table>
 <h2>Rules</h2>
 <ul>
@@ -22,4 +22,6 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 </ul>
 <h2>Tests</h2>
 <p><code>ShellComposeTest</code> (Compose on Robolectric), <code>YouViewModelTest</code> (sync sign-in against a mock HTTP server, profile, backup and restore), <code>ChartSeriesTest</code>, <code>TrainingStoreTest</code>, <code>TrainingTest</code> (core-domain). <code>ShellInstrumentedTest</code> compiles with <code>assembleDebugAndroidTest</code> and runs only on a device.</p>
-<p>The test JVM heap is set to 3 GB in <code>app/build.gradle</code> because Compose with Robolectric text layout exhausts the default.</p></main></body></html>
+<p>The test JVM heap is set to 3 GB in <code>app/build.gradle</code> because Compose with Robolectric text layout exhausts the default.</p>
+<h2>Screens added by FEAT-008</h2>
+<p>Insights (opened from Training) and the analysis block on the activity detail read stored activities through <code>InsightsRepository</code> into <code>core-analytics</code> (<code>docs/algorithms/training-analytics.md</code>, section Insights). The month calendar is a view of the Training plan (<code>PlanCalendarSection</code>). Manual entry opens from Activities. Sensors, saved routes and file import open from You, under Devices and files, through <code>Tool</code>; the shell, not a separate activity, owns them. <code>SensorsAccess</code> and <code>HealthGateway</code> are small interfaces so these screens run in tests without Bluetooth or Health Connect. The recording notification&#x27;s Discard action opens <code>AppActivity</code> with an extra; the shell then opens Record and asks the user to confirm.</p></main></body></html>
