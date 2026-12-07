@@ -21,7 +21,8 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import com.recoveredfitness.app.data.ActivityStore
-import com.recoveredfitness.app.maps.OsmTrackMapView
+import com.recoveredfitness.app.maps.TrackMapView
+import com.recoveredfitness.app.maps.TrackMaps
 import com.recoveredfitness.app.data.RecoveredFitnessDatabase
 import com.recoveredfitness.app.data.SensorSampleStore
 import com.recoveredfitness.app.data.IntegrationExportStore
@@ -93,7 +94,7 @@ class MainActivity : Activity() {
     private var lastMapUpdateMillis = 0L
     private var lastMapSampleCount = -1
     private var liveStatusView: TextView? = null
-    private var liveMap: OsmTrackMapView? = null
+    private var liveMap: TrackMapView? = null
     private var heartRateView: TextView? = null
     private lateinit var exportCoordinator: HealthExportCoordinator
     private lateinit var diagnosticsStore: RecoveryDiagnosticsStore
@@ -254,9 +255,9 @@ class MainActivity : Activity() {
             !gpsEnabled -> "GPS provider disabled"
             else -> "GPS provider available; quality depends on live fixes"
         })
-        val map = OsmTrackMapView(this)
+        val map = TrackMaps.create(this)
         liveMap = map
-        box.addView(map, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 620))
+        box.addView(map.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 620))
         box += title(when (snapshot.state) { RecordingState.RECORDING -> "Recording active"; RecordingState.PAUSED -> "Paused"; RecordingState.STOPPED -> "Stopped"; RecordingState.IDLE -> "Idle" })
         val status = text("")
         liveStatusView = status
@@ -340,8 +341,8 @@ class MainActivity : Activity() {
         box += title(a.name ?: a.type.name.lowercase().replaceFirstChar { it.uppercase() })
         box += text("Start: ${dateFormat.format(Date(a.startedAtMillis))}\nDistance: %.2f km\nElapsed: %s\nMoving: %s\nAverage moving pace: %s\nElevation gain/loss: %.0f m / %.0f m\nMax speed: %.1f km/h\nObserved points: ${activity.points.size}".format(
             a.metrics.distanceMeters / 1000.0, duration(a.metrics.elapsedMillis), duration(a.metrics.movingMillis), pace(a.metrics.averagePaceSecondsPerKilometer), a.metrics.elevationGainMeters, a.metrics.elevationLossMeters, a.metrics.maxSpeedMetersPerSecond * 3.6))
-        val trackMap = OsmTrackMapView(this).apply { setTrack(activity.points) }
-        box.addView(trackMap, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 620))
+        val trackMap = TrackMaps.create(this).apply { setTrack(activity.points) }
+        box.addView(trackMap.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 620))
         box += text(timingText(activity))
         box += title("Splits")
         box += text(if (a.splits.isEmpty()) "No complete split data." else a.splits.joinToString("\n") { "Split ${it.index}: %.2f km in %s%s".format(it.distanceMeters / 1000.0, duration(it.durationMillis), if (it.complete) "" else " (partial)") })
@@ -481,8 +482,8 @@ class MainActivity : Activity() {
         val selected = selectedRouteId?.let { routeStore.loadRoute(it) }
         if (selected != null) {
             box += title(selected.name)
-            val routeMap = OsmTrackMapView(this).apply { setTrack(selected.points) }
-            box.addView(routeMap, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 620))
+            val routeMap = TrackMaps.create(this).apply { setTrack(selected.points) }
+            box.addView(routeMap.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 620))
             box += text("Points: ${selected.points.size}\nCreated: ${dateFormat.format(Date(selected.createdAtMillis))}\nRoutes are reusable geometry without timestamps, social data, or backend dependency.")
             box += button("Back to route list") { selectedRouteId = null; render() }
             box += button("Delete route") {

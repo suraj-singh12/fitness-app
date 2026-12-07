@@ -72,14 +72,14 @@ class MainActivityBehaviorTest {
         RecordingStateCenter.publish(active, LiveRecording(ActivityMetrics(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0), 0, 0))
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val statusBefore = find(a.window.decorView) { it is TextView && it.text.startsWith("Samples:") }.single()
-        val mapBefore = find(a.window.decorView) { it.javaClass.simpleName == "OsmTrackMapView" }.single()
+        val mapBefore = find(a.window.decorView) { it.javaClass.simpleName in setOf("MapLibreTrackMapView", "TrackCanvasView") }.single()
         for (i in 1..5) {
             val pts = (0 until i).map { GeoPoint(2_000L + it * 1000, 51.5 + it * 0.0001, 0.0) }
             RecordingStateCenter.publish(active.copy(points = pts), LiveRecording(ActivityMetrics(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0), 0, i))
             shadowOf(android.os.Looper.getMainLooper()).idle()
         }
         val statusAfter = find(a.window.decorView) { it is TextView && it.text.startsWith("Samples:") }.single()
-        val mapAfter = find(a.window.decorView) { it.javaClass.simpleName == "OsmTrackMapView" }.single()
+        val mapAfter = find(a.window.decorView) { it.javaClass.simpleName in setOf("MapLibreTrackMapView", "TrackCanvasView") }.single()
         assertSame("status view must be reused", statusBefore, statusAfter)
         assertSame("map view must be reused", mapBefore, mapAfter)
         assertTrue((statusAfter as TextView).text.startsWith("Samples: 5"))
