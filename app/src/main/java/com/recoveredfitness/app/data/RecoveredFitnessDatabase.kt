@@ -288,6 +288,22 @@ class SensorSampleStore(private val database: RecoveredFitnessDatabase) {
             put("metadata", if (rrIntervals.isEmpty()) null else rrIntervals.joinToString(","))
         })
     }
+    /** Stores the quantities a live reading carries as separate append-only rows owned by the session. Returns how many rows were written. */
+    fun saveLiveReading(reading: com.recoveredfitness.core.sensors.LiveSensorReading, recordingSessionId: String): Int {
+        val rows = listOfNotNull(
+            reading.cadence?.let { Triple("cadence", it, if (reading.source == "rsc") "spm" else "rpm") },
+            reading.powerWatts?.let { Triple("power", it.toDouble(), "W") },
+            reading.speedMetersPerSecond?.let { Triple("sensor_speed", it, "m/s") }
+        )
+        rows.forEach { (type, value, unit) ->
+            database.writableDatabase.insertOrThrow("sensor_samples", null, ContentValues().apply {
+                put("recording_session_id", recordingSessionId); put("timestamp_ms", reading.timestampMillis)
+                put("sensor_type", type); put("value", value); put("unit", unit)
+            })
+        }
+        return rows.size
+    }
+
     /** Every stored sample of a recording or activity in the export representation, ordered by time, type then insertion. */
     fun samplesFor(recordingSessionId: String): List<ExportedSensorSample> {
         val out = mutableListOf<ExportedSensorSample>()

@@ -18,6 +18,8 @@ import android.os.Looper
 import android.os.ParcelUuid
 import com.recoveredfitness.core.sensors.HeartRateMeasurement
 import com.recoveredfitness.core.sensors.HeartRateMeasurementParser
+import com.recoveredfitness.core.sensors.LiveSensorHub
+import com.recoveredfitness.core.sensors.LiveSensorReading
 import com.recoveredfitness.core.sensors.ReconnectPolicy
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,17 @@ class BleHeartRateClient(private val context: Context) {
         val HEART_RATE_SERVICE: UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
         val HEART_RATE_MEASUREMENT: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
         val CCC_DESCRIPTOR: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        val CSC_SERVICE: UUID = UUID.fromString("00001816-0000-1000-8000-00805f9b34fb")
+        val CSC_MEASUREMENT: UUID = UUID.fromString("00002a5b-0000-1000-8000-00805f9b34fb")
+        val POWER_SERVICE: UUID = UUID.fromString("00001818-0000-1000-8000-00805f9b34fb")
+        val POWER_MEASUREMENT: UUID = UUID.fromString("00002a63-0000-1000-8000-00805f9b34fb")
+        val RSC_SERVICE: UUID = UUID.fromString("00001814-0000-1000-8000-00805f9b34fb")
+        val RSC_MEASUREMENT: UUID = UUID.fromString("00002a53-0000-1000-8000-00805f9b34fb")
+        /** Services this client can subscribe to, with the notifying characteristic of each. */
+        val SUBSCRIPTIONS: List<Pair<UUID, UUID>> = listOf(
+            HEART_RATE_SERVICE to HEART_RATE_MEASUREMENT, CSC_SERVICE to CSC_MEASUREMENT,
+            POWER_SERVICE to POWER_MEASUREMENT, RSC_SERVICE to RSC_MEASUREMENT
+        )
     }
 
     private val bluetoothManager get() = context.getSystemService(BluetoothManager::class.java)
@@ -48,11 +61,16 @@ class BleHeartRateClient(private val context: Context) {
     private val mutableStatus = MutableStateFlow(BleSensorStatus("DISCONNECTED"))
     private val mutableMeasurement = MutableStateFlow<TimestampedHeartRate?>(null)
     private val mutableCandidates = MutableStateFlow<List<BleCandidate>>(emptyList())
+    private val mutableLive = MutableStateFlow<LiveSensorReading?>(null)
+    private val hub = LiveSensorHub()
+    private val pendingSubscriptions = ArrayDeque<BluetoothGattCharacteristic>()
+    /** Latest cadence, power or speed reading from CSC, cycling power or RSC sensors. Each emission is one new sample. */
+    val live: StateFlow<LiveSensorReading?> = mutableLive
     val status: StateFlow<BleSensorStatus> = mutableStatus
     val measurement: StateFlow<TimestampedHeartRate?> = mutableMeasurement
     val candidates: StateFlow<List<BleCandidate>> = mutableCandidates
 
-    private val scanTimeout = Runnable { stopScan(); if (mutableStatus.value.state == "SCANNING") mutableStatus.value = BleSensorStatus("DISCONNECTED", message = "Scan finished: ${mutableCandidates.value.size} heart-rate device(s) found") }
+    private val scanTimeout = Runnable { stopScan(); if (mutableStatus.value.state == "SCANNING") mutableStatus.value = BleSensorStatus("DISCONNECTED", message = "Scan finished: ${mutableCandidates.value.size} sensor(s) found") }
     private val connectTimeout = Runnable { failConnection("connection timed out") }
     private val reconnect = Runnable { targetAddress?.let { openGatt(it) } }
 
@@ -84,27 +102,23 @@ class BleHeartRateClient(private val context: Context) {
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-            val characteristic = gatt.getService(HEART_RATE_SERVICE)?.getCharacteristic(HEART_RATE_MEASUREMENT)
-            if (status != BluetoothGatt.GATT_SUCCESS || characteristic == null) {
-                handler.post { failConnection("heart-rate service or measurement characteristic unavailable") }
+            val found = SUBSCRIPTIONS.mapNotNull { (service, characteristic) -> gatt.getService(service)?.getCharacteristic(characteristic) }
+            if (status != BluetoothGatt.GATT_SUCCESS || found.isEmpty()) {
+                handler.post { failConnection("no supported sensor service (heart rate, cadence, power or running) found") }
                 return
             }
-            gatt.setCharacteristicNotification(characteristic, true)
-            val descriptor = characteristic.getDescriptor(CCC_DESCRIPTOR)
-            if (descriptor != null) {
-                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                gatt.writeDescriptor(descriptor)
-            }
+            handler.post { pendingSubscriptions.clear(); pendingSubscriptions.addAll(found); subscribeNext(gatt) }
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             handler.post {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
+                    if (pendingSubscriptions.isNotEmpty()) { subscribeNext(gatt); return@post }
                     handler.removeCallbacks(connectTimeout)
                     notificationsEnabled = true
                     reconnectPolicy.onConnected()
-                    mutableStatus.value = BleSensorStatus("CONNECTED", gatt.device.name, "heart-rate notifications enabled")
-                } else failConnection("could not enable heart-rate notifications (status $status)")
+                    mutableStatus.value = BleSensorStatus("CONNECTED", gatt.device.name, "sensor notifications enabled")
+                } else failConnection("could not enable sensor notifications (status $status)")
             }
         }
 
@@ -118,10 +132,26 @@ class BleHeartRateClient(private val context: Context) {
         }
 
         private fun publish(uuid: UUID, value: ByteArray?) {
-            if (uuid != HEART_RATE_MEASUREMENT || value == null) return
-            val parsed = runCatching { HeartRateMeasurementParser.parse(value) }.getOrNull()
-            if (parsed != null) mutableMeasurement.value = TimestampedHeartRate(System.currentTimeMillis(), parsed)
+            if (value == null) return
+            val now = System.currentTimeMillis()
+            when (uuid) {
+                HEART_RATE_MEASUREMENT -> runCatching { HeartRateMeasurementParser.parse(value) }.getOrNull()
+                    ?.let { mutableMeasurement.value = TimestampedHeartRate(now, it) }
+                CSC_MEASUREMENT -> hub.onCsc(now, value)?.let { mutableLive.value = it }
+                POWER_MEASUREMENT -> hub.onPower(now, value)?.let { mutableLive.value = it }
+                RSC_MEASUREMENT -> hub.onRunning(now, value)?.let { mutableLive.value = it }
+            }
         }
+    }
+
+    /** Enables notifications one characteristic at a time: Android allows a single outstanding descriptor write. */
+    private fun subscribeNext(gatt: BluetoothGatt) {
+        val characteristic = pendingSubscriptions.removeFirstOrNull() ?: return
+        gatt.setCharacteristicNotification(characteristic, true)
+        val descriptor = characteristic.getDescriptor(CCC_DESCRIPTOR)
+        if (descriptor == null) { subscribeNext(gatt); return }
+        descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        gatt.writeDescriptor(descriptor)
     }
 
     /** Scans for heart-rate devices and lists them. It never connects by itself. */
@@ -140,9 +170,9 @@ class BleHeartRateClient(private val context: Context) {
         mutableCandidates.value = emptyList()
         scanning = true
         mutableStatus.value = BleSensorStatus("SCANNING", message = "Select a device from the list")
-        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(HEART_RATE_SERVICE)).build()
+        val filters = SUBSCRIPTIONS.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it.first)).build() }
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter), settings, scanCallback)
+        scanner.startScan(filters, settings, scanCallback)
         handler.postDelayed(scanTimeout, ReconnectPolicy.SCAN_TIMEOUT_MILLIS)
     }
 
@@ -182,7 +212,7 @@ class BleHeartRateClient(private val context: Context) {
         handler.removeCallbacks(connectTimeout)
         lost.close()
         gatt = null
-        mutableMeasurement.value = null
+        mutableMeasurement.value = null; mutableLive.value = null
         if (userRequestedDisconnect) return
         val delay = reconnectPolicy.nextDelayMillis()
         if (delay == null || targetAddress == null) {
@@ -196,7 +226,7 @@ class BleHeartRateClient(private val context: Context) {
     private fun failConnection(message: String) {
         cancelPending()
         gatt?.disconnect(); gatt?.close(); gatt = null
-        mutableMeasurement.value = null
+        mutableMeasurement.value = null; mutableLive.value = null
         mutableStatus.value = BleSensorStatus("FAILED", message = message)
     }
 
@@ -214,7 +244,7 @@ class BleHeartRateClient(private val context: Context) {
         gatt?.disconnect()
         gatt?.close()
         gatt = null
-        mutableMeasurement.value = null
+        mutableMeasurement.value = null; mutableLive.value = null
         mutableStatus.value = BleSensorStatus("DISCONNECTED")
     }
 

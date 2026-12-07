@@ -55,7 +55,7 @@ fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit,
             Text("Heart-rate straps, Health Connect export, saved routes and file import are in the classic tools screen.")
             OutlinedButton(onClick = host::openClassicTools) { Text("Open sensors, routes and Health Connect") }
         }
-        UnavailableNote("Live cadence and power in the recording screen", "The app can decode cadence and power sensors, but the live subscription is not connected yet, so no such value is shown.")
+        AppCard { Text("Heart-rate, cadence (CSC), cycling power and running speed sensors are listed and connected from the classic tools screen. Their values appear on Record once connected. Not verified with real sensors.", style = MaterialTheme.typography.bodySmall) }
         SectionTitle("Privacy")
         AppCard {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

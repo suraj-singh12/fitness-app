@@ -34,6 +34,15 @@ class RecoveredFitnessApplication : Application() {
                 }
             }
         }
+        applicationScope.launch {
+            sensorClient.live.collect { reading ->
+                val sessionId = HeartRateSessionBinding.sessionIdFor(RecordingStateCenter.snapshot.value)
+                if (reading != null && sessionId != null) {
+                    runCatching { sensorStore.saveLiveReading(reading, sessionId) }
+                        .onFailure { RecordingStateCenter.postNotice("Sensor sample could not be saved: ${it.message}") }
+                }
+            }
+        }
     }
 
     override fun onTerminate() {

@@ -42,8 +42,8 @@ class ShellComposeTest {
 
     @After fun tearDown() { RecordingStateCenter.publish(RecordingSnapshot(RecordingState.IDLE), UiTestSupport.idleLive) }
 
-    private fun show(container: AppContainer = UiTestSupport.freshContainer(), dark: Boolean = false, tab: Tab = Tab.TODAY): AppContainer {
-        rule.setContent { AppShell(container, host, null, dark, tab, ticking = false) }
+    private fun show(container: AppContainer = UiTestSupport.freshContainer(), dark: Boolean = false, tab: Tab = Tab.TODAY, sensors: com.recoveredfitness.app.ui.screens.LiveCadencePower? = null): AppContainer {
+        rule.setContent { AppShell(container, host, null, dark, tab, ticking = false, sensors = sensors) }
         return container
     }
 
@@ -128,6 +128,20 @@ class ShellComposeTest {
         assertEquals(listOf("start:RIDE:null", "pause", "stop"), host.calls)
     }
 
+    @Test fun `record shows live cadence and power only when fresh`() {
+        val now = System.currentTimeMillis()
+        show(tab = Tab.RECORD, sensors = com.recoveredfitness.app.ui.screens.LiveCadencePower(88, now, 245, now))
+        RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RIDE, 1_000, sessionId = "s1"), UiTestSupport.idleLive)
+        rule.waitForIdle()
+        rule.onNodeWithText("88").assertExists(); rule.onNodeWithText("245").assertExists()
+    }
+
+    @Test fun `stale cadence and power are not shown`() {
+        val old = System.currentTimeMillis() - 60_000
+        val s = com.recoveredfitness.app.ui.screens.LiveCadencePower(88, old, 245, old)
+        assertNull(s.cadenceNow(System.currentTimeMillis())); assertNull(s.powerNow(System.currentTimeMillis()))
+    }
+
     @Test fun `discard needs confirmation before anything is sent`() {
         show(tab = Tab.RECORD)
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "s1"), UiTestSupport.idleLive)
@@ -200,9 +214,9 @@ class ShellComposeTest {
         assertTrue(!c.syncSettings.enabled)
     }
 
-    @Test fun `unavailable capabilities are labelled and backup requests go to the host`() {
+    @Test fun `backup requests go to the host`() {
         show(tab = Tab.YOU)
-        rule.onNodeWithText("Live cadence and power in the recording screen: unavailable").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Not verified with real sensors", substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Backup passphrase (8 or more characters)").performScrollTo().performTextInput("correct horse")
         rule.onNodeWithText("Create encrypted backup").performScrollTo().performClick()
         rule.onNodeWithText("Export all data as JSON").performScrollTo().performClick()

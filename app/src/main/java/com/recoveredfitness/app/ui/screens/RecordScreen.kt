@@ -59,9 +59,15 @@ interface RecordActions {
 }
 
 data class LiveHr(val bpm: Int, val timestampMillis: Long)
+/** Latest cadence and power from paired sensors. Values older than the stale window are shown as no data. */
+data class LiveCadencePower(val cadence: Int?, val cadenceAtMillis: Long, val powerWatts: Int?, val powerAtMillis: Long) {
+    companion object { const val STALE_MILLIS = 5_000L }
+    fun cadenceNow(now: Long): Int? = cadence?.takeIf { now - cadenceAtMillis <= STALE_MILLIS }
+    fun powerNow(now: Long): Int? = powerWatts?.takeIf { now - powerAtMillis <= STALE_MILLIS }
+}
 
 @Composable
-fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?, ticking: Boolean = true) {
+fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?, ticking: Boolean = true, sensors: LiveCadencePower? = null) {
     val snapshot by RecordingStateCenter.snapshot.collectAsState()
     val live by RecordingStateCenter.live.collectAsState()
     val type by vm.selectedType.collectAsState()
@@ -110,6 +116,11 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
                 StatTile("Heart rate", if (heartRate == null || stale) Fmt.NONE else "${heartRate.bpm}", "bpm")
                 StatTile("Climb", Fmt.metres(live.metrics.elevationGainMeters), "m")
                 StatTile("Samples", "${live.sampleCount}")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val nowWall = System.currentTimeMillis().also { tick }
+                StatTile("Cadence", sensors?.cadenceNow(nowWall)?.toString() ?: Fmt.NONE, "rpm")
+                StatTile("Power", sensors?.powerNow(nowWall)?.toString() ?: Fmt.NONE, "W")
             }
             if (snapshot.interruptionRecoverable) Text("Recording was interrupted and can continue", color = MaterialTheme.colorScheme.error)
         }

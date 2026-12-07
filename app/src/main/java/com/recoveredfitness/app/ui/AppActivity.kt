@@ -16,7 +16,9 @@ import androidx.lifecycle.lifecycleScope
 import com.recoveredfitness.app.MainActivity
 import com.recoveredfitness.app.RecoveredFitnessApplication
 import com.recoveredfitness.app.recording.RecordingService
+import com.recoveredfitness.app.ui.screens.LiveCadencePower
 import com.recoveredfitness.app.ui.screens.LiveHr
+import kotlinx.coroutines.flow.scan
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.export.GpxCodec
 import com.recoveredfitness.core.export.TcxCodec
@@ -46,7 +48,12 @@ class AppActivity : ComponentActivity(), ShellHost {
         val app = application as RecoveredFitnessApplication
         container = app.container
         val hr = app.sensorClient.measurement.map { m -> m?.let { LiveHr(it.measurement.heartRateBpm, it.timestampMillis) } }.stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
-        setContent { val live by hr.collectAsState(); AppShell(container, this, live) }
+        val cadencePower = app.sensorClient.live.scan(LiveCadencePower(null, 0, null, 0)) { acc, r ->
+            if (r == null) LiveCadencePower(null, 0, null, 0) else acc.copy(
+                cadence = r.cadence?.let { c -> c.toInt() } ?: acc.cadence, cadenceAtMillis = if (r.cadence != null) r.timestampMillis else acc.cadenceAtMillis,
+                powerWatts = r.powerWatts ?: acc.powerWatts, powerAtMillis = if (r.powerWatts != null) r.timestampMillis else acc.powerAtMillis)
+        }.stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
+        setContent { val live by hr.collectAsState(); val cp by cadencePower.collectAsState(); AppShell(container, this, live, sensors = cp) }
     }
 
     override fun onStop() { (application as RecoveredFitnessApplication).sensorClient.onUiStopped(); super.onStop() }
