@@ -27,9 +27,9 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Health Connect export</td><td>awaiting device</td><td>mapping and duplicate tests</td><td>D-15</td><td>#12</td></tr>
 <tr><td>Training load, insights, critical speed, drift</td><td>automated only</td><td>golden tests against an independent Python generator. Formulas need domain review (OI-124)</td><td>domain review</td><td>#2</td></tr>
 <tr><td>Workouts, plans, calendar, adherence</td><td>automated only</td><td>JVM and Robolectric</td><td>D-03</td><td>#3</td></tr>
-<tr><td>Backend (accounts, sync, REST)</td><td>automated only</td><td>30 integration tests on real PostgreSQL 16</td><td>TLS deployment, pentest</td><td>#13</td></tr>
+<tr><td>Backend (accounts, sync, REST)</td><td>automated only</td><td>45 integration tests on real PostgreSQL 16, including refresh races, invalid-token limits, account quotas and concurrent pushes</td><td>TLS deployment, pentest</td><td>#13</td></tr>
 <tr><td>Backend Docker image and compose</td><td>awaiting owner</td><td>never built (no container daemon)</td><td>run once</td><td>#13</td></tr>
-<tr><td>Android sync client, WorkManager, Keystore token vault</td><td>awaiting device</td><td>engine and HTTP transport tested against the real backend on the JVM</td><td>D-16, D-17</td><td>#13, #10</td></tr>
+<tr><td>Android sync client, WorkManager, Keystore token vault</td><td>awaiting device</td><td>engine and HTTP transport tested against the real backend on the JVM; sign-out revocation, account switch reset, single-flight refresh and the server address policy tested on the JVM and Robolectric</td><td>D-16, D-17</td><td>#13, #10</td></tr>
 <tr><td>Encrypted backup and restore</td><td>automated only</td><td>`BackupTest`, `AppBackupTest`</td><td>D-19</td><td>#3</td></tr>
 <tr><td>Battery, memory, thermal, database growth</td><td>awaiting device</td><td>JVM benchmark only</td><td>D-21</td><td>#9</td></tr>
 <tr><td>Security and privacy</td><td>automated only (static audit)</td><td>`docs/security/security-privacy-audit.md`</td><td>scan, owner decisions</td><td>#10</td></tr>

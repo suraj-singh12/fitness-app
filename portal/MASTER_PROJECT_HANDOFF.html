@@ -8,7 +8,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>The published history is sanitized. Private pre-publication revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code> stays outside GitHub in the owner&#x27;s archive. Do not push it.</li>
 </ul>
 <h2>Exact revisions</h2>
-<p>Verified code revision: <code>a7878d60ae54a92059df58c76dfa5081e3d29574</code> (<code>a7878d6</code>). The FEAT-007 commits after it change only documentation, diagrams, generated portal, <code>tools/</code> scripts and <code>benchmarks/results/</code>. List them with <code>git log a7878d6..HEAD --oneline</code>. Full verification of that code is recorded in <code>docs/verification/final-verification.md</code>: 409 tests, 0 failures (app 168, backend 32 on real PostgreSQL 16, core-recording 51, core-sync 43, core-analytics 33, core-export 30, core-sensors 23, core-domain 19, core-maps 10), plus assembleDebug, assembleRelease (unsigned), assembleDebugAndroidTest, reference-server and benchmarks builds.</p>
+<p>Verified code revision: <code>e7853de</code> (the review follow-up, which fixed the 2026-12-07 review findings; see <code>OUTSTANDING_ISSUES.md</code>, section Review follow-up). The commits after it change only documentation, diagrams, generated portal and verification records. List them with <code>git log e7853de..HEAD --oneline</code>. The earlier FEAT-007 verification was at <code>a7878d6</code>. Full verification of that code is recorded in <code>docs/verification/final-verification.md</code>: 447 tests, 0 failures (app 179, backend 45 on real PostgreSQL 16, core-recording 51, core-sync 49, core-analytics 35, core-export 36, core-sensors 23, core-domain 19, core-maps 10), plus assembleDebug, assembleRelease (unsigned), assembleDebugAndroidTest, reference-server and benchmarks builds.</p>
 <table>
 <tr><td>Commit</td><td>Feature</td></tr>
 <tr><td>`98f079f`</td><td>sanitized publication baseline</td></tr>
@@ -19,7 +19,9 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>`a90f77f`, `d74ab29`, `de04ed1`, `7ee516a`, `59786ec`</td><td>FEAT-005 interoperability (FIT subset ADR 0011, backup ADR 0012), MapLibre (ADR 0013), sync engine, outbox, Keystore token vault</td></tr>
 <tr><td>`fa0218b`, `61d6e20`, `490883d`</td><td>FEAT-006 Compose UI, training domain, sync, backup and profile screens, reference study, design system</td></tr>
 <tr><td>`2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6`</td><td>FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v13), calendar, remaining Compose screens</td></tr>
-<tr><td>after `a7878d6`</td><td>FEAT-007 integration hardening and documentation (this refresh)</td></tr>
+<tr><td>after `a7878d6`</td><td>FEAT-007 integration hardening and documentation</td></tr>
+<tr><td>`e7853de`</td><td>Review follow-up (2026-12-07): server logout on sign-out, sync reset on account or server change, single-flight refresh with server grace period, one server-address policy, invalid-token and quota limits, parser-independent DOCTYPE guard, backup iteration ceiling, indoor power decoupling, controller serialization</td></tr>
+<tr><td>after `e7853de`</td><td>verification records, handoff and portal refresh for the review follow-up</td></tr>
 </table>
 <p>Feature numbering FEAT-001 to FEAT-008 is the orchestrator&#x27;s task plan (<code>.agents/tasks/task-product-delivery/</code>).</p>
 <h2>What exists</h2>

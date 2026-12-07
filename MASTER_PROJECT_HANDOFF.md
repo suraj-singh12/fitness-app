@@ -10,7 +10,7 @@ This is the current-state entry point. Read it after `README.md` and `START_HERE
 
 ## Exact revisions
 
-Verified code revision: `a7878d60ae54a92059df58c76dfa5081e3d29574` (`a7878d6`). The FEAT-007 commits after it change only documentation, diagrams, generated portal, `tools/` scripts and `benchmarks/results/`. List them with `git log a7878d6..HEAD --oneline`. Full verification of that code is recorded in `docs/verification/final-verification.md`: 409 tests, 0 failures (app 168, backend 32 on real PostgreSQL 16, core-recording 51, core-sync 43, core-analytics 33, core-export 30, core-sensors 23, core-domain 19, core-maps 10), plus assembleDebug, assembleRelease (unsigned), assembleDebugAndroidTest, reference-server and benchmarks builds.
+Verified code revision: `e7853de` (the review follow-up, which fixed the 2026-12-07 review findings; see `OUTSTANDING_ISSUES.md`, section Review follow-up). The commits after it change only documentation, diagrams, generated portal and verification records. List them with `git log e7853de..HEAD --oneline`. The earlier FEAT-007 verification was at `a7878d6`. Full verification of that code is recorded in `docs/verification/final-verification.md`: 447 tests, 0 failures (app 179, backend 45 on real PostgreSQL 16, core-recording 51, core-sync 49, core-analytics 35, core-export 36, core-sensors 23, core-domain 19, core-maps 10), plus assembleDebug, assembleRelease (unsigned), assembleDebugAndroidTest, reference-server and benchmarks builds.
 
 | Commit | Feature |
 |---|---|
@@ -22,7 +22,9 @@ Verified code revision: `a7878d60ae54a92059df58c76dfa5081e3d29574` (`a7878d6`). 
 | `a90f77f`, `d74ab29`, `de04ed1`, `7ee516a`, `59786ec` | FEAT-005 interoperability (FIT subset ADR 0011, backup ADR 0012), MapLibre (ADR 0013), sync engine, outbox, Keystore token vault |
 | `fa0218b`, `61d6e20`, `490883d` | FEAT-006 Compose UI, training domain, sync, backup and profile screens, reference study, design system |
 | `2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6` | FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v13), calendar, remaining Compose screens |
-| after `a7878d6` | FEAT-007 integration hardening and documentation (this refresh) |
+| after `a7878d6` | FEAT-007 integration hardening and documentation |
+| `e7853de` | Review follow-up (2026-12-07): server logout on sign-out, sync reset on account or server change, single-flight refresh with server grace period, one server-address policy, invalid-token and quota limits, parser-independent DOCTYPE guard, backup iteration ceiling, indoor power decoupling, controller serialization |
+| after `e7853de` | verification records, handoff and portal refresh for the review follow-up |
 
 Feature numbering FEAT-001 to FEAT-008 is the orchestrator's task plan (`.agents/tasks/task-product-delivery/`).
 

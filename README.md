@@ -20,7 +20,7 @@ This repository is an engineering baseline, not a production release. It does no
 
 ## Current acceptance status
 
-Automated verification passes (409 JVM, Robolectric and backend tests, 0 failures; see `docs/verification/final-verification.md`). Nothing that depends on a device has been accepted. No Android device or accelerated emulator was available, so recording on real hardware, permissions, BLE sensors, Health Connect, rendering, accessibility, field accuracy, battery and thermal behaviour, Keystore and WorkManager behaviour, release signing and production backend deployment are all unverified. The per-area table is `docs/verification/acceptance-status.md`, the device procedure is `docs/testing/physical-device-acceptance.md`.
+Automated verification passes (447 JVM, Robolectric and backend tests, 0 failures; see `docs/verification/final-verification.md`). Nothing that depends on a device has been accepted. No Android device or accelerated emulator was available, so recording on real hardware, permissions, BLE sensors, Health Connect, rendering, accessibility, field accuracy, battery and thermal behaviour, Keystore and WorkManager behaviour, release signing and production backend deployment are all unverified. The per-area table is `docs/verification/acceptance-status.md`, the device procedure is `docs/testing/physical-device-acceptance.md`.
 
 No runtime video is claimed. Prior emulator verification failed environmentally; a sanitized summary is in `evidence/runtime/README.md`.
 

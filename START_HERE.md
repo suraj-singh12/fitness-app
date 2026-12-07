@@ -4,7 +4,7 @@
 
 This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application with its own backend. It is not a clone of any reference package, does not use a reference identity, and does not claim proprietary functional equivalence.
 
-Implemented and verified by automated tests (409 tests, 0 failures, see `docs/verification/final-verification.md`):
+Implemented and verified by automated tests (447 tests, 0 failures, see `docs/verification/final-verification.md`):
 
 - Multi-module Kotlin build with committed Gradle wrapper.
 - Authoritative foreground recording service, pure state machine, quality gate, pause, auto-pause, laps, interruption recovery, twelve sports, manual entry and session RPE.

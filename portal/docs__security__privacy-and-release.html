@@ -5,7 +5,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>Independent package identity <code>com.recoveredfitness.app</code>.</li>
 <li>No embedded production endpoints, API keys, analytics SDKs or extracted credentials.</li>
 <li>Runtime permissions are requested in context: location/notification when recording; Bluetooth permissions when scanning; Health Connect permissions when exporting.</li>
-<li>XML parsing disables doctype, external entities, XInclude and entity expansion.</li>
+<li>XML parsing refuses any document that declares a DOCTYPE or an entity (a byte-level guard, <code>DoctypeGuardInputStream</code>, that does not depend on parser features, which Android&#x27;s parser may ignore), refuses UTF-16/32 documents, and also sets the parser feature switches where supported.</li>
 <li>Cloud backup and cleartext traffic are disabled.</li>
 <li>Only the launcher activity is exported; recording service is not exported.</li>
 <li>Online map tiles are disabled by default because tile requests can expose coarse viewport areas. Users can explicitly opt in.</li>
@@ -22,7 +22,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>BLE privacy assessment, including device-name/address display and retention.</li>
 <li>Health Connect permission minimization and runtime revocation testing.</li>
 <li>Dependency vulnerability and license review automation before release.</li>
-<li>Tile-provider terms, attribution and offline-map packaging review.</li>
+<li>Tile-provider terms, attribution and offline-map packaging review. Release gate: the public OpenStreetMap tile servers do not permit a distributed app to use them as its default backend (their usage policy forbids heavy use and requires a valid identifying User-Agent and attribution). Before any distribution, choose a commercial or self-hosted tile provider, or ship with online tiles unavailable (OI-106).</li>
 </ul>
 <h2>Release boundary</h2>
 <p>The unsigned release APK is a build artifact only and must not be distributed. Production release requires physical-device acceptance, accessibility audit, security review, signing/deployment design and explicit owner approval.</p></main></body></html>
