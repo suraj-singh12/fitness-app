@@ -1,0 +1,63 @@
+package com.recoveredfitness.core.sync
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import org.json.JSONException
+import org.json.JSONObject
+
+/** Where the transport keeps the session tokens. The app implements this with Keystore-encrypted storage. */
+interface TokenStore {
+    var accessToken: String?
+    var refreshToken: String?
+}
+
+/** HTTP implementation of [SyncTransport] for the backend described in docs/api/openapi.yaml. No endpoint or credential is built in. */
+class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private val connectTimeoutMillis: Int = 10_000, private val readTimeoutMillis: Int = 30_000) : SyncTransport {
+    private val base = baseUrl.trimEnd('/')
+
+    override fun push(request: PushRequest): TransportResult<PushResponse> =
+        call("POST", "/api/v1/sync/push", SyncContractJson.toJson(request).toString(), true) { SyncContractJson.pushResponse(JSONObject(it)) }
+
+    override fun changes(sinceRevision: Long, limit: Int): TransportResult<ChangesResponse> =
+        call("GET", "/api/v1/sync/changes?since=$sinceRevision&limit=$limit", null, true) { SyncContractJson.changesResponse(JSONObject(it)) }
+
+    override fun refreshSession(): Boolean {
+        val refresh = tokens.refreshToken ?: return false
+        val r = call("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", refresh).toString(), false) { JSONObject(it) }
+        if (r !is TransportResult.Ok) {
+            if (r is TransportResult.Fatal || r is TransportResult.Unauthorized) { tokens.accessToken = null; tokens.refreshToken = null }
+            return false
+        }
+        tokens.accessToken = r.value.getString("accessToken"); tokens.refreshToken = r.value.getString("refreshToken")
+        return true
+    }
+
+    /** Signs in and stores the tokens. Returns null on success or a message. */
+    fun login(email: String, password: String, deviceLabel: String? = null): String? {
+        val body = JSONObject().put("email", email).put("password", password).putOpt("deviceLabel", deviceLabel)
+        return when (val r = call("POST", "/api/v1/auth/login", body.toString(), false) { JSONObject(it) }) {
+            is TransportResult.Ok -> { tokens.accessToken = r.value.getString("accessToken"); tokens.refreshToken = r.value.getString("refreshToken"); null }
+            is TransportResult.Unauthorized -> "email or password rejected"
+            is TransportResult.Retry -> r.reason
+            is TransportResult.Fatal -> r.reason
+        }
+    }
+
+    private fun <T> call(method: String, path: String, body: String?, authorized: Boolean, parse: (String) -> T): TransportResult<T> {
+        val connection = try { URI("$base$path").toURL().openConnection() as HttpURLConnection } catch (e: Exception) { return TransportResult.Fatal("invalid server address") }
+        return try {
+            connection.requestMethod = method; connection.connectTimeout = connectTimeoutMillis; connection.readTimeout = readTimeoutMillis
+            if (authorized) { val token = tokens.accessToken ?: return TransportResult.Unauthorized; connection.setRequestProperty("Authorization", "Bearer $token") }
+            if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
+            val code = connection.responseCode
+            when {
+                code in 200..299 -> try { TransportResult.Ok(parse(connection.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))) } catch (e: JSONException) { TransportResult.Fatal("unreadable server response") }
+                code == 401 -> TransportResult.Unauthorized
+                code == 429 -> TransportResult.Retry("rate limited", connection.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000))
+                code >= 500 -> TransportResult.Retry("server error HTTP $code")
+                else -> TransportResult.Fatal("server rejected request with HTTP $code")
+            }
+        } catch (e: IOException) { TransportResult.Retry("network unavailable: ${e.javaClass.simpleName}") } finally { connection.disconnect() }
+    }
+}

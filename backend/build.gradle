@@ -21,6 +21,8 @@ dependencies {
     implementation 'org.json:json:20240303'
     runtimeOnly 'org.slf4j:slf4j-simple:2.0.16'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation project(':core-domain')
+    testImplementation project(':core-export')
 }
 
 tasks.withType(Test).configureEach {
