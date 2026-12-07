@@ -36,6 +36,7 @@ class AppContainer(
     val training = TrainingStore(database)
     val profile = AthleteProfileStore(database)
     val exporter = AppDataExporter(database)
+    val insights by lazy { InsightsRepository(this) }
     val syncSettings = SyncSettings(context)
     val sync = SyncCoordinator(database, syncSettings, tokens, scheduler)
 }

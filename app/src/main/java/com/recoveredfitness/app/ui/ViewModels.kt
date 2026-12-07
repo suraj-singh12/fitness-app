@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.recoveredfitness.app.data.AthleteProfile
 import com.recoveredfitness.app.sync.SyncSettings
+import com.recoveredfitness.core.analytics.Insights
 import com.recoveredfitness.core.analytics.ZoneModel
 import com.recoveredfitness.core.domain.ActivitySummary
 import com.recoveredfitness.core.domain.ActivityType
@@ -77,7 +78,8 @@ class ActivitiesViewModel(private val c: AppContainer) : ViewModel() {
     fun setSort(s: SortOrder) = mutable.update { it.copy(sort = s) }
 }
 
-data class DetailUi(val loaded: Boolean = false, val activity: RecordedActivity? = null, val charts: ActivityCharts? = null, val cursor: Int? = null, val message: String? = null, val deleted: Boolean = false)
+data class DetailUi(val loaded: Boolean = false, val activity: RecordedActivity? = null, val charts: ActivityCharts? = null, val cursor: Int? = null, val message: String? = null, val deleted: Boolean = false,
+                    val analysis: AnalysisUi? = null)
 
 class ActivityDetailViewModel(private val c: AppContainer, private val id: String) : ViewModel() {
     private val mutable = MutableStateFlow(DetailUi())
@@ -89,6 +91,12 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
             a to a?.let { ChartSeriesBuilder.build(it.points, c.sensors.heartRatesForSession(id).map { s -> s.timestampMillis to s.beatsPerMinute }) }
         }
         mutable.update { it.copy(loaded = true, activity = activity, charts = charts) }
+        if (activity == null) return@launch
+        // Analysis reads the track and sensors again and the record check reads every other track, so the summary is shown first.
+        val insight = withContext(c.io) { c.insights.input(id)?.let { Insights.activityInsight(it) } }
+        if (insight != null) mutable.update { it.copy(analysis = AnalysisUi(insight)) }
+        val records = withContext(c.io) { runCatching { Insights.recordsFor(c.insights.board(), id) }.getOrNull() }
+        if (insight != null && records != null) mutable.update { it.copy(analysis = AnalysisUi(insight, records)) }
     }
 
     fun setCursor(index: Int?) = mutable.update { it.copy(cursor = index) }

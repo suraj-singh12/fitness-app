@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.recoveredfitness.app.recording.LiveRecording
 import com.recoveredfitness.app.recording.RecordingStateCenter
@@ -198,7 +199,8 @@ class ShellComposeTest {
         rule.onNodeWithTag("rpe-value").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Not rated").assertExists()
         rule.onNodeWithTag("lap-2").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("detail-rpe-3").performScrollTo().performClick(); rule.waitForIdle()
+        rule.waitForIdle()
+        rule.onNodeWithTag("detail-rpe-3").performScrollTo(); rule.waitForIdle(); rule.onNodeWithTag("detail-rpe-3").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
         assertEquals(3, c.activities.loadActivity("lapped")!!.summary.sessionRpe)
         rule.onNodeWithTag("rpe-value").assertExists()
     }

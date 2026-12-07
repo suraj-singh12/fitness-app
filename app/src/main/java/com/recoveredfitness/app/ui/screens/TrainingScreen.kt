@@ -69,13 +69,14 @@ object WorkoutForm {
 
 @Composable
 fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) -> Unit, onDeleteWorkout: (String) -> Unit, onSchedule: (String, LocalDate) -> Unit,
-                   onUnschedule: (String, String) -> Unit, onGoal: (Double?) -> Unit, onStartWorkout: (Workout) -> Unit) {
+                   onUnschedule: (String, String) -> Unit, onGoal: (Double?) -> Unit, onStartWorkout: (Workout) -> Unit, onInsights: (() -> Unit)? = null) {
     var building by rememberSaveable { mutableStateOf(false) }
     var scheduling by remember { mutableStateOf<Workout?>(null) }
     var deleting by remember { mutableStateOf<Workout?>(null) }
     if (building) { WorkoutBuilder(onCancel = { building = false }, onSave = { building = false; onSaveWorkout(it) }); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("training"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Training", style = MaterialTheme.typography.headlineMedium)
+        if (onInsights != null) OutlinedButton(onClick = onInsights, modifier = Modifier.testTag("open-insights")) { Text("Insights: load, personal bests, critical speed") }
         ui.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
         SectionTitle("Weekly distance goal")

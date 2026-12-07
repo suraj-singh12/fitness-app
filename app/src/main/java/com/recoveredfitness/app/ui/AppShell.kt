@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.recoveredfitness.app.recording.RecordingStateCenter
 import com.recoveredfitness.app.ui.screens.ActivitiesScreen
 import com.recoveredfitness.app.ui.screens.ActivityDetailScreen
+import com.recoveredfitness.app.ui.screens.InsightsScreen
 import com.recoveredfitness.app.ui.screens.LiveHr
 import com.recoveredfitness.app.ui.screens.ManualEntryScreen
 import com.recoveredfitness.app.ui.screens.RecordActions
@@ -55,21 +56,23 @@ fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark:
         var tab by rememberSaveable { mutableStateOf(initialTab) }
         var openActivity by rememberSaveable { mutableStateOf<String?>(null) }
         var manualEntry by rememberSaveable { mutableStateOf(false) }
+        var insightsOpen by rememberSaveable { mutableStateOf(false) }
         val recording by RecordingStateCenter.snapshot.collectAsState()
         val today: TodayViewModel = viewModel(factory = factory { TodayViewModel(container) })
         val activities: ActivitiesViewModel = viewModel(factory = factory { ActivitiesViewModel(container) })
         val record: RecordViewModel = viewModel(factory = factory { RecordViewModel(container) })
         val training: TrainingViewModel = viewModel(factory = factory { TrainingViewModel(container) })
         val you: YouViewModel = viewModel(factory = factory { YouViewModel(container) })
+        val insights: InsightsViewModel = viewModel(factory = factory { InsightsViewModel(container) })
         val manual: ManualEntryViewModel = viewModel(factory = factory { ManualEntryViewModel(container) })
         // Lists reload when the tab changes and when a recording finishes, so a new activity is visible without a restart.
         LaunchedEffect(tab, recording.state, openActivity) { today.refresh(); activities.refresh(); record.refresh(); training.refresh(); you.refresh() }
-        BackHandler(enabled = openActivity != null || manualEntry) { if (openActivity != null) openActivity = null else manualEntry = false }
+        BackHandler(enabled = openActivity != null || manualEntry || insightsOpen) { if (openActivity != null) openActivity = null else if (manualEntry) manualEntry = false else insightsOpen = false }
 
         Scaffold(bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
-                    NavigationBarItem(selected = tab == t && openActivity == null, onClick = { tab = t; openActivity = null; manualEntry = false }, icon = { Icon(t.icon, contentDescription = null) },
+                    NavigationBarItem(selected = tab == t && openActivity == null, onClick = { tab = t; openActivity = null; manualEntry = false; insightsOpen = false }, icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label) }, modifier = Modifier.testTag("tab-${t.name.lowercase()}"))
                 }
             }
@@ -87,12 +90,15 @@ fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark:
                 } else if (manualEntry) {
                     val ui by manual.state.collectAsState()
                     ManualEntryScreen(remember { manual.starting() }, ui, manual::save) { manual.clear(); manualEntry = false }
+                } else if (insightsOpen && tab == Tab.TRAINING) {
+                    LaunchedEffect(Unit) { insights.refresh() }
+                    InsightsScreen(insights.state.collectAsState().value, { insightsOpen = false }) { openActivity = it }
                 } else when (tab) {
                     Tab.TODAY -> TodayScreen(today.state.collectAsState().value, recording, { tab = Tab.RECORD }, { openActivity = it; }, { tab = Tab.TRAINING })
                     Tab.ACTIVITIES -> ActivitiesScreen(activities.state.collectAsState().value, activities::setFilter, activities::setQuery, activities::setSort, { openActivity = it }, { manual.clear(); manualEntry = true })
                     Tab.RECORD -> RecordScreen(record, host, heartRate, ticking, sensors)
                     Tab.TRAINING -> TrainingScreen(training.state.collectAsState().value, LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
-                        { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm) { w -> record.selectWorkout(w.id); tab = Tab.RECORD }
+                        { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, { w -> record.selectWorkout(w.id); tab = Tab.RECORD }, { insightsOpen = true })
                     Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, { u, e, p, r -> you.signIn(u, e, p, r) }, you::syncNow, you::signOut)
                 }
             }

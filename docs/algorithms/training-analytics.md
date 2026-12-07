@@ -74,6 +74,19 @@ Critical speed (2-parameter distance-time model): d = CS x t + D', ordinary leas
 
 Not implemented. A validated model (for example Minetti et al. 2002 energy cost of gradient running) would be needed with its citation, and the quality of barometric or GPS grade is not yet characterised. Tracked in OUTSTANDING_ISSUES.md.
 
+## Insights (what the screens compute)
+
+`Insights` (core-analytics, `insights/1`) joins stored activities to the metrics above. It is pure Kotlin; the app reads activities, heart rate and power through `InsightsRepository` and hands them over as `InsightInput`, with track and samples behind lambdas so they are read only when a metric needs them.
+
+- **Activity load**: the session RPE when the athlete gave one (`TrainingLoad.sessionRpe`), otherwise Edwards TRIMP when a maximum heart rate is set and at least 80% of active time has heart rate, otherwise no load and the reason. Banister TRIMP is not used by the screens.
+- **ATL, CTL, balance**: `LoadTrends.ewma` with tau 7 and 42 days over the last 120 days. A day is Load when it has an activity with known load. A day after the first activity with no activity at all is Rest (load 0). A day whose only activities have no load, and any day before the first activity, is unknown and carries the state forward flagged, never as zero. The Rest rule assumes the athlete records everything, so an unrecorded workout understates load. The screen says so. Balance is chronic minus acute and is a descriptive number, not a readiness score.
+- **Monotony and strain**: `LoadTrends.monotonyStrain`, insufficient when any of the last 7 days is unknown or has no variance.
+- **Best efforts and personal bests**: for running, walking and hiking with a track. `distanceSeries` replays the track through the recording accumulator with pause intervals as breaks, then `BestEfforts.fastestForDistance` runs for the standard distances. The board takes the fastest time per distance over all activities. An activity gets a record mark when its time beats the best of every other activity (`PersonalRecords.detect`); a distance no other activity covers is marked as a first effort, not an improvement. Manual activities and activities without a track are skipped and counted.
+- **Drift, efficiency, decoupling**: `Physiology` over the whole activity with pauses excluded and the 10 minute warm-up and 20 minute minimum from `SteadyWindow`. Output is power when it covers at least half the activity, otherwise speed derived from consecutive fixes that pass the accuracy and plausible speed gates. Insufficient when there is no heart rate, no output, too short a window, or coverage under 80% of a half. The numbers assume steady effort and are not terrain corrected.
+- **Critical speed**: `CriticalModels.criticalSpeed` over the board's best efforts at 1 km, 1 mile, 3 km and 5 km whose duration is 2 to 20 minutes. Insufficient with fewer than three, durations too close, or an implausible fit. Best-effort times are taken as maximal efforts, which they may not be; the fit quality is shown.
+
+Evidence: `InsightsTest` (16 JVM tests with synthetic tracks and hand-computed EWMA) and `InsightsComposeTest` (Robolectric, real stores). No device run.
+
 ## References
 
 - Banister EW (1991). Modeling elite athletic performance. In: Physiological Testing of Elite Athletes.
