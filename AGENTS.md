@@ -60,7 +60,7 @@ Use Java 17 and Android SDK platform 36.
 ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease \
   :app:assembleDebugAndroidTest :app:testDebugUnitTest \
   :core-recording:test :core-export:test :core-sensors:test \
-  :core-sync:test :core-maps:test :reference-server:build :benchmarks:build
+  :core-sync:test :core-analytics:test :core-maps:test :reference-server:build :benchmarks:build
 ```
 
 Physical-device evidence must follow `docs/testing/testing-guide.md` and record revision, APK hash, device/OS, date and limitations.

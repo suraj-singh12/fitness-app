@@ -65,3 +65,7 @@ Use one focused branch per GitHub issue and one scoped pull request back to `mai
 - Testing/acceptance: `docs/testing/testing-guide.md`
 - Dependencies/licensing: `docs/development/dependencies.md`
 - Offline portal: `portal/index.html` after running `python3 tools/generate_portal.py`
+
+## Stage 1 and Stage 5 contracts and analytics (FEAT-003)
+
+`core-analytics` holds the pure training-intelligence engine (ADR 0007, `docs/algorithms/training-analytics.md`). The sync contract (OpenAPI in `docs/api/openapi.yaml`, DTOs and `ConflictResolver` in `core-sync`, ADR 0008 and 0009, `docs/architecture/canonical-data-model.md`) is ready for the backend. Neither is wired into the app yet (OI-123). Regenerate golden fixtures with `python3 tools/golden/generate_analytics_fixtures.py`; validate the API with `PYTHONPATH=<dir with openapi-spec-validator, jsonschema, pyyaml> python3 tools/validate_openapi.py`.
