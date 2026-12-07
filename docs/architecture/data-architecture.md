@@ -2,16 +2,19 @@
 
 ## Storage ownership
 
-All primary user data is stored locally in the app-private SQLite database `recovered-fitness.db`. `RecoveredFitnessDatabase` is the single schema owner. Foreign-key enforcement is enabled in `onConfigure`; nested writes use explicit transactions. Business rules remain outside SQLite so they can be tested on the JVM.
+All primary user data is stored locally in the app-private SQLite database `recovered-fitness.db`. `SchemaMigrations` is the single, versioned definition of the schema and `RecoveredFitnessDatabase` applies it. Foreign-key enforcement is enabled in `onConfigure`; nested writes use explicit transactions. Business rules remain outside SQLite so they can be tested on the JVM.
 
-## Schema version 8
+## Schema version 9
+
+Version 9 is the Stage 0 revision. The additions below are marked (v9).
 
 ### Completed activity tables
 
 `activities`
 - `id` primary key. Recording-origin activities use the stable recording session ID; imported activities use a deterministic SHA-256 content-derived ID.
 - `type`, `started_at`, `ended_at`.
-- calculated metrics: `elapsed_ms`, `moving_ms`, `distance_m`, elevation gain/loss, average/maximum speed.
+- calculated metrics: `elapsed_ms`, `moving_ms`, `active_ms` (v9), `distance_m`, elevation gain/loss, average/maximum speed.
+- index `activities_started_at` (v9) serves the history list ordered by start time. List queries read summary columns only, never points or samples.
 - editable metadata: `name`, `notes`, `edited_at`.
 
 `activity_points`
@@ -19,8 +22,13 @@ All primary user data is stored locally in the app-private SQLite database `reco
 - ordered original observations: timestamp, latitude, longitude, optional altitude, horizontal accuracy, sensor speed.
 - Editing metadata does not alter this observation table.
 
+`activity_splits`, `activity_segments`, `activity_pause_intervals`, `activity_discontinuities`, `activity_provenance` (v9)
+- all keyed by `activity_id` with a foreign key to `activities` and `ON DELETE CASCADE`.
+- splits are stored (previously they were recomputed or empty), segments hold active time per advancing period, pause intervals are typed `MANUAL`, `AUTO` or `SYSTEM`, discontinuities record process restarts and reboots, provenance holds method version, parameters and an input hash. See ADR 0006.
+- these tables are derived data; `activity_points` stays the immutable observation record.
+
 `integration_exports`
-- primary key `(activity_id, target)`.
+- primary key `(activity_id, target)`; foreign key to `activities` with cascade (v9, through a table rebuild).
 - records user-controlled export completion, currently Health Connect, to prevent repeated local exports.
 
 ### Active recording recovery tables
@@ -28,7 +36,9 @@ All primary user data is stored locally in the app-private SQLite database `reco
 `recording_sessions`
 - one row per active/interrupted recording session.
 - state, sport, wall-clock start/end, accumulated pause duration, wall/monotonic pause-start timestamps, pause-boundary sample indices, update time.
-- monotonic pause timing protects duration arithmetic from wall-clock changes; wall time remains the user-visible timestamp.
+- `timing` (v9): JSON with boot id, last anchor, segments, pause intervals and discontinuities.
+- state `QUARANTINED` marks a session that could not be read at recovery. It is kept, not loaded again, and described in `recovery_diagnostics`.
+- monotonic timing protects duration arithmetic from wall-clock changes; wall time remains the user-visible timestamp.
 
 `recording_samples`
 - primary key `(session_id, sequence)` and foreign key to `recording_sessions` with cascade.
@@ -37,10 +47,15 @@ All primary user data is stored locally in the app-private SQLite database `reco
 
 The legacy `recording_checkpoint` table may remain in upgraded databases for evidence/migration safety, but new runtime code does not use it.
 
-### Sensor, goals and routes
+### Sensor, diagnostics, goals and routes
 
 `sensor_samples`
-- timestamped sensor measurements, currently heart rate in bpm, optional recording-session association and RR metadata.
+- timestamped sensor measurements, currently heart rate in bpm, and RR metadata.
+- `recording_session_id` is the session id, which is also the activity id after finalization. Heart-rate is stored only while a recording is in state RECORDING.
+- A sample is written before its activity exists, so a foreign key is not possible. The trigger `activities_delete_cleanup` (v9) deletes a deleted activity's samples. Index `sensor_samples_session` (v9) serves per-session reads.
+
+`recovery_diagnostics` (v9)
+- append-only log of recovery problems: quarantined sessions, failed legacy checkpoint import, recordings dropped for too few samples, import failures, and orphan cleanup counts.
 
 `goals`
 - user-configured goal rows; currently the weekly distance goal.
@@ -51,16 +66,19 @@ The legacy `recording_checkpoint` table may remain in upgraded databases for evi
 
 ## Transactions and idempotency
 
-- Finished activity summary and all activity points are written in one transaction.
-- Activity insertion uses conflict-ignore semantics with stable IDs so retrying finalization does not duplicate a completed activity.
+- Finalization (`ActivityStore.finalizeRecording`) writes the activity, points, splits, segments, pauses, discontinuities and provenance and deletes the in-progress recording in one transaction. A failure leaves the recording intact and the call can be repeated.
+- Activity insertion uses conflict-ignore semantics with stable IDs; if the activity row already exists nothing else is written, so retrying finalization does not duplicate or alter a completed activity.
+- Bulk activity deletion is one transaction (`deleteActivities`).
 - Recording sample append and session-state upsert occur in one transaction; the parent session is upserted before the child sample to preserve foreign-key integrity.
 - Session metadata updates use insert-ignore followed by update rather than SQLite `REPLACE`, because `REPLACE` would delete the parent row and cascade-delete samples.
 - Route insertion is transactional.
 
 ## Migration policy
 
-Schema migrations are explicit, additive where possible, and fail-closed when a defect is found. The current helper migrates legacy v1 checkpoint databases through v8. A Robolectric fixture creates a real v1 schema and verifies migration reaches the current tables. New migrations require fixture tests and must not silently drop completed activities or original observations.
+Schema migrations are one ordered list in `SchemaMigrations`. A fresh install runs the list from version 0, and an upgrade runs the steps after the stored version, so both paths use the same statements. `SchemaMigrationTest` builds real SQLite files for every historical version from v1 to v8, plus the exact baseline fresh-install v8 shape, migrates each with `RecoveredFitnessDatabase`, and compares `sqlite_master` and table structure with a fresh install. The historical DDL is reconstructed from the baseline upgrade code, not from shipped builds.
+
+Version 9 adds the tables and index above, rebuilds `integration_exports` with a foreign key (creating it first for baseline v8 installs that never had it), backfills `active_ms` from `elapsed_ms`, and removes sensor samples that belong to no activity and no recording. The number removed is written to `recovery_diagnostics`. A legacy v1 checkpoint that cannot be imported stays untouched and is reported there too. New migrations require fixture tests and must not silently drop completed activities or original observations.
 
 ## Privacy and deletion
 
-Cloud/device backup is disabled because precise location history is sensitive. Activity deletion cascades observations. Route deletion cascades route points. Health Connect export happens only through explicit user action and is recorded locally. GPX/TCX files are created only when requested in app-specific storage and are shareable only through user-initiated FileProvider grants.
+Cloud/device backup is disabled because precise location history is sensitive. Activity deletion cascades observations, derived rows, export markers and sensor samples. Route deletion cascades route points. Health Connect export happens only through explicit user action and is recorded locally. GPX/TCX files are created only when requested in app-specific storage and are shareable only through user-initiated FileProvider grants.

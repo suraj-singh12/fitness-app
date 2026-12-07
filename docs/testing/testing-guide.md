@@ -55,3 +55,13 @@ Recorded on the `product/integration` baseline, Java 17:
 - `:app:testDebugUnitTest` uses Robolectric 4.14.1. `app/build.gradle` resolves the `android-all-instrumented` jars for SDK 34 and 35 through Gradle (configuration `robolectricAndroidAll`) into `app/build/robolectric-deps` and runs Robolectric offline against that directory. This avoids Robolectric's own resolver writing to `~/.m2`, which fails when the Maven home is read-only.
 - Test counts: core-recording 19, core-export 9, core-maps 6, core-sensors 4, core-sync 4, app 8; 50 in total, 0 failures. `core-domain` and `reference-server` have no tests at this revision.
 - Emulator probe (bounded): `/dev/kvm` does not exist and `/proc/cpuinfo` shows no `vmx` or `svm` flags, so hardware-accelerated emulation is unavailable in this environment. Software (TCG) emulation was not retried, per OI-102. Connected tests (`:app:connectedDebugAndroidTest`) were therefore not run and no runtime evidence exists from this environment.
+
+## Stage 0 test map
+
+The register `docs/verification/stage0-defect-register.md` names the test for each defect. The new suites are:
+
+- `core-recording`: `Stage0CalculationDefectsTest` (golden fixtures, pause rules, incremental equals batch), `RecordingTimeSemanticsTest` (synthetic clock, restart and reboot).
+- `core-sensors`: `ReconnectPolicyTest`.
+- `app` (Robolectric): `SchemaMigrationTest` (real SQLite files for v1 to v8), `ActivityStoreStage0Test` (cascade, index, fault injection), `RecordingLifecycleTest`, `RecordingServiceRestartTest`, `HealthExportCoordinatorTest`, `BoundedTextReaderTest`, `MainActivityBehaviorTest`.
+
+None of these run on a device. Items the register marks "needs hardware" still require the physical-device procedure above.

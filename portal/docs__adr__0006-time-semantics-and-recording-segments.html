@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/adr/0006-time-semantics-and-recording-segments.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a></nav><main><h1>ADR 0006: Time semantics and recording segments</h1>
+<h2>Status</h2>
+<p>Accepted</p>
+<h2>Context</h2>
+<p>The baseline derived elapsed time from wall-clock timestamps and kept a single accumulated pause counter. A clock change distorted durations. After a process restart or reboot the stored monotonic pause start was compared with a different boot&#x27;s monotonic clock. Pauses, interruptions and splits could not be inspected afterwards.</p>
+<h2>Decision</h2>
+<p>1. Durations are measured on the monotonic clock (<code>SystemClock.elapsedRealtime</code>) inside one boot. Wall-clock time is kept as an anchor for display and for the start and end of each interval. Every recording event carries both.</p>
+<p>2. A recording is a list of segments (periods when it advanced) and typed pause intervals. Pause types are <code>MANUAL</code> (user), <code>AUTO</code> (reserved for automatic stationary pause, modelled but not produced by the service yet) and <code>SYSTEM</code> (process or device interruption). A closed segment or interval stores its duration at the moment it closes, so later clock changes cannot alter it.</p>
+<p>3. Elapsed time is active time plus paused time. Moving time stays a calculation over sample timestamps.</p>
+<p>4. The snapshot stores the boot id (<code>Settings.Global.BOOT_COUNT</code>) and the last anchor (wall and monotonic time of the last event or location sample).</p>
+<p>5. On recovery, <code>Restore(now)</code> compares boot ids.</p>
+<p>   - Same boot: the monotonic clock is valid. The time from the last anchor to now is a <code>SYSTEM</code> pause and a <code>PROCESS_RESTART</code> discontinuity is recorded.</p>
+<p>   - Different or unknown boot: monotonic values are not compared. The gap is the wall-clock difference, clamped at zero, and a <code>REBOOT</code> discontinuity is recorded. An open manual pause is rebased so it keeps counting on the new clock.</p>
+<p>   - Either way a break is added at the next sample index, so distance is never accumulated across the gap.</p>
+<p>6. Original location samples are append-only and immutable. Derived data (splits, metrics, segments, pauses) is stored in separate tables with a provenance record: method version, parameters and a SHA-256 of the exact input and break indices.</p>
+<p>7. The activity id equals the recording session id. Finalization is one transaction that writes the activity and its derived rows and removes the in-progress recording, so repeating it is harmless.</p>
+<h2>Consequences</h2>
+<ul>
+<li>A wall-clock jump during a recording does not change elapsed or pause time. It can still shift the displayed start and end time.</li>
+<li>Gaps measured across a reboot depend on the wall clock and may be inexact. This is recorded in the discontinuity detail rather than hidden.</li>
+<li>The anchor only moves on events and location samples. If a process dies after a long stretch with no fix, the whole stretch is classified as a <code>SYSTEM</code> pause. A periodic heartbeat would narrow this and is not implemented.</li>
+<li>Segments, pauses and discontinuities of an in-progress session are stored as JSON in <code>recording_sessions.timing</code>; finished activities store them in normalized tables.</li>
+<li>Changing a calculation rule requires bumping <code>ActivityProvenance.METHOD_VERSION</code>.</li>
+</ul></main></body></html>

@@ -12,19 +12,25 @@ This matrix tracks the independent engineering application only. Status categori
 | Foreground recording service | service/notification implementation | implemented awaiting runtime |
 | GPS/network provider fallback | service implementation | implemented awaiting runtime |
 | Location stale/future/accuracy ingestion gate | JVM tests | implemented+automatically verified |
-| Permission contextual UX | source implementation; no automated runtime proof | implemented awaiting runtime |
-| Monotonic pause duration | JVM wall-clock regression test | implemented+automatically verified |
+| Permission contextual UX | source implementation; sport choice kept across the permission prompt (Robolectric test) | implemented awaiting runtime |
+| Confirmation before discard recording and delete route | Robolectric view tests | implemented+automatically verified |
+| GPX/TCX import off the main thread with size limit and cancel | reader tested; threading by code review | implemented+automatically verified in part |
+| Monotonic elapsed time, recording segments, typed pause intervals (manual, auto, system) | JVM synthetic-clock tests (`RecordingTimeSemanticsTest`); ADR 0006. Auto pause is modelled but nothing produces it yet | implemented+automatically verified |
+| Restart and reboot handling with discontinuity markers | JVM and Robolectric tests with a synthetic clock; real reboot not run | implemented+automatically verified in logic; awaiting hardware |
 | Pause-aware geographic boundaries | JVM calculator tests | implemented+automatically verified |
 | Incremental recording persistence | Robolectric tests and benchmark | implemented+automatically verified |
-| Crash/interruption recovery | Robolectric plus prepared instrumented test | partial; runtime acceptance outstanding |
-| Finished activity transactional/idempotent save | Robolectric tests | implemented+automatically verified |
-| Database migrations through v8 | v1 fixture Robolectric test | implemented+automatically verified; broader fixtures pending |
+| Crash/interruption recovery | Robolectric lifecycle and service restart tests; corrupt state is quarantined and reported; prepared instrumented test compiled, not run | partial; real process-kill acceptance outstanding |
+| Finished activity transactional/idempotent save, including fault injection | Robolectric tests (`ActivityStoreStage0Test`, `RecordingLifecycleTest`) | implemented+automatically verified |
+| Activity deletion cascades to points, splits, timing, provenance, exports and sensor samples | Robolectric test | implemented+automatically verified |
+| Persisted splits and calculation provenance | Robolectric round trip | implemented+automatically verified |
+| Database migrations through v9, one list for fresh install and upgrade | real SQLite fixtures for v1 to v8 plus baseline fresh v8, `sqlite_master` comparison | implemented+automatically verified; fixtures are reconstructed, not from shipped builds |
 | Activity history/detail/delete/edit | persistence tests plus functional UI | implemented+automatically verified at data layer; runtime UX outstanding |
 | Distance/speed/pace/moving/active duration | synthetic JVM tests | implemented+automatically verified |
 | Sport-specific plausibility/moving policies | JVM tests | implemented+automatically verified |
 | Antimeridian-safe distance | implementation/test coverage | implemented+automatically verified |
 | Elevation noise filtering | JVM tests | implemented+automatically verified |
-| Interpolated complete/partial splits | JVM tests | implemented+automatically verified |
+| Interpolated complete/partial splits, pause-aware | JVM tests and golden fixtures | implemented+automatically verified |
+| Incremental O(1) live metrics | JVM equivalence test against batch calculation | implemented+automatically verified; no device profiling |
 | Functional navigation shell | source and build evidence | implemented awaiting runtime; production visual acceptance partial |
 | Adaptive light/dark colors | implementation evidence | partial; accessibility audit pending |
 | osmdroid map tile rendering | dependency/integration compile evidence | implemented awaiting runtime |
@@ -35,10 +41,10 @@ This matrix tracks the independent engineering application only. Status categori
 | Rich TCX extension preservation | documented data-loss limitation | partial |
 | FIT | precise licensing/specification blocker documented | externally blocked |
 | BLE heart-rate parser | byte-level JVM tests | implemented+automatically verified |
-| Android BLE scan/connect/GATT transport | compile-tested implementation | implemented awaiting hardware |
-| Sensor persistence/session association | schema/application collector implementation | implemented awaiting hardware |
+| Android BLE scan, user selection by address, connect timeout, bounded reconnect | compile-tested implementation; retry logic JVM tested (`ReconnectPolicyTest`) | implemented awaiting hardware |
+| Sensor persistence/session association | heart-rate stored only while recording, keyed to the session id; JVM/Robolectric test of the binding | implemented+automatically verified in logic; awaiting hardware |
 | Heart-rate zones/average/max | JVM test; explicit non-medical reference max | implemented+automatically verified |
-| Health Connect exercise/distance/HR export | official client integration and mapping test | implemented awaiting hardware/provider runtime |
+| Health Connect exercise/distance/HR export | official client integration and mapping test; local duplicate prevention tested | implemented awaiting hardware/provider runtime |
 | Historical statistics/personal records/trends | JVM analytics tests plus UI integration | implemented+automatically verified |
 | Weekly distance goals | Robolectric persistence test and UI | implemented+automatically verified |
 | Saved reusable routes | Robolectric persistence test and map UI | implemented+automatically verified at data layer |
