@@ -118,6 +118,39 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
     val workouts = MutableStateFlow<List<Workout>>(emptyList())
     private var guidance: WorkoutGuidance? = null
     private var guidanceSession: String? = null
+    private var cueEngine = com.recoveredfitness.core.domain.WorkoutCueEngine(describe = { com.recoveredfitness.app.ui.screens.stepText(it) })
+    private val lapRecorder = com.recoveredfitness.core.recording.LapRecorder()
+    private var lapSession: String? = null
+    val prefs = com.recoveredfitness.app.recording.RecordingPrefs(c.context)
+    val laps = MutableStateFlow<List<com.recoveredfitness.core.recording.Lap>>(emptyList())
+    val autoPause = MutableStateFlow(prefs.autoPause)
+    val keepScreenOn = MutableStateFlow(prefs.keepScreenOn)
+    val cues = MutableStateFlow(prefs.cues)
+
+    fun setAutoPause(v: Boolean) { prefs.autoPause = v; autoPause.value = v }
+    fun setKeepScreenOn(v: Boolean) { prefs.keepScreenOn = v; keepScreenOn.value = v }
+    fun setCues(v: Boolean) { prefs.cues = v; cues.value = v }
+
+    /** Marks a lap on active time and distance. Returns false for a double tap or when nothing is recording. */
+    fun markLap(sessionId: String?, activeMillis: Long, meters: Double): Boolean {
+        if (sessionId == null) return false
+        if (lapSession != sessionId) { lapRecorder.reset(); lapSession = sessionId }
+        val lap = lapRecorder.mark(activeMillis, meters) ?: return false
+        laps.value = lapRecorder.laps
+        return lap.index > 0
+    }
+
+    fun clearLapsIfNewSession(sessionId: String?) {
+        if (sessionId == null) { if (lapSession != null) { lapRecorder.reset(); lapSession = null; laps.value = emptyList() } }
+        else if (lapSession != sessionId) { lapRecorder.reset(); lapSession = sessionId; laps.value = emptyList() }
+    }
+
+    /** Checks live values against the current step and returns a cue once per change when cues are enabled. */
+    fun cueFor(guide: GuidanceState?, status: com.recoveredfitness.core.domain.TargetStatus, activeSeconds: Double): com.recoveredfitness.core.domain.Cue? {
+        if (guide == null) return null
+        val cue = cueEngine.onUpdate(guide, status, activeSeconds)
+        return if (cues.value) cue else null
+    }
 
     fun refresh() = viewModelScope.launch { workouts.value = withContext(c.io) { c.training.workouts() } }
 
@@ -136,7 +169,7 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
     fun guidance(sessionId: String?, workoutId: String?, activeSeconds: Double, meters: Double): GuidanceState? {
         val workout = workouts.value.firstOrNull { it.id == workoutId } ?: return null
         if (sessionId == null) { guidance = null; guidanceSession = null; return null }
-        if (guidance == null || guidanceSession != sessionId) { guidance = WorkoutGuidance(workout.expandedSteps()); guidanceSession = sessionId }
+        if (guidance == null || guidanceSession != sessionId) { guidance = WorkoutGuidance(workout.expandedSteps()); guidanceSession = sessionId; cueEngine = com.recoveredfitness.core.domain.WorkoutCueEngine(describe = { com.recoveredfitness.app.ui.screens.stepText(it) }) }
         return guidance!!.update(activeSeconds, meters)
     }
 }

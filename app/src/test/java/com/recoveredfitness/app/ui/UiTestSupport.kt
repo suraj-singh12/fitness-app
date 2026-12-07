@@ -29,6 +29,7 @@ class FakeHost : ShellHost {
     override fun stop() { calls += "stop" }
     override fun discardConfirmed() { calls += "discard" }
     override fun gpsStatus() = "GPS test status"
+    override fun cue(cue: com.recoveredfitness.core.domain.Cue) { calls += "cue:${cue.kind}" }
     override fun exportJson() { calls += "exportJson" }
     override fun backup(passphrase: CharArray) { calls += "backup:${passphrase.size}" }
     override fun restore(passphrase: CharArray) { calls += "restore:${passphrase.size}" }

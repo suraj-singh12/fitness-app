@@ -65,7 +65,8 @@ class RecordingController(
         return true
     }
 
-    fun pause(): Boolean = guarded(RecordingState.RECORDING) { machine.transition(RecordingEvent.Pause(clock.wallMillis(), clock.monotonicMillis())) }
+    fun pause(type: com.recoveredfitness.core.domain.PauseType = com.recoveredfitness.core.domain.PauseType.MANUAL): Boolean =
+        guarded(RecordingState.RECORDING) { machine.transition(RecordingEvent.Pause(clock.wallMillis(), clock.monotonicMillis(), type)) }
     fun resume(): Boolean = guarded(RecordingState.PAUSED) { machine.transition(RecordingEvent.Resume(clock.wallMillis(), clock.monotonicMillis())) }
 
     private fun guarded(required: RecordingState, block: () -> Unit): Boolean {

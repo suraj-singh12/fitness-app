@@ -73,6 +73,15 @@ class AppActivity : ComponentActivity(), ShellHost {
         val enabled = getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
         return when { !hasLocation() -> "Location permission is needed. You will be asked when you press Start."; !enabled -> "GPS is turned off in system settings."; else -> "GPS is on. Signal quality is only known once recording starts." }
     }
+    override fun cue(cue: com.recoveredfitness.core.domain.Cue) {
+        runCatching {
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 200)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, 500)
+            val vibrator = getSystemService(android.os.Vibrator::class.java)
+            vibrator?.vibrate(android.os.VibrationEffect.createOneShot(250, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
     private fun serviceIntent(action: String) = Intent(this, RecordingService::class.java).setAction(action)
 
     // ---- YouHost

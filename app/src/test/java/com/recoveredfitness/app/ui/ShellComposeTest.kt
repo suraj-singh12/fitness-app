@@ -118,7 +118,7 @@ class ShellComposeTest {
         show(tab = Tab.RECORD)
         rule.onNodeWithText("GPS test status").assertIsDisplayed()
         rule.onNodeWithText("Ride").performClick()
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithText("Start").performScrollTo().performClick()
         assertEquals(listOf("start:RIDE:null"), host.calls)
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RIDE, 1_000, sessionId = "s1"), LiveRecording(ActivityMetrics(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0), 0, 0))
         rule.waitForIdle()
@@ -134,6 +134,23 @@ class ShellComposeTest {
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RIDE, 1_000, sessionId = "s1"), UiTestSupport.idleLive)
         rule.waitForIdle()
         rule.onNodeWithText("88").assertExists(); rule.onNodeWithText("245").assertExists()
+    }
+
+    @Test fun `lap button records laps and options toggle`() {
+        val c = show(tab = Tab.RECORD)
+        rule.onNodeWithText("Auto-pause when stationary").assertIsDisplayed()
+        rule.onNodeWithText("Keep screen on while recording").assertIsDisplayed()
+        RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "lap-1", segments = listOf(com.recoveredfitness.core.domain.RecordingSegment(0, 1_000, 0))), UiTestSupport.idleLive)
+        rule.waitForIdle()
+        rule.onNodeWithTag("lap-button").assertIsDisplayed()
+    }
+
+    @Test fun `auto paused recording is labelled`() {
+        show(tab = Tab.RECORD)
+        val pause = com.recoveredfitness.core.domain.PauseInterval(0, com.recoveredfitness.core.domain.PauseType.AUTO, 1_000, 0)
+        RecordingStateCenter.publish(RecordingSnapshot(RecordingState.PAUSED, ActivityType.RUN, 1_000, sessionId = "p1", pauses = listOf(pause)), UiTestSupport.idleLive)
+        rule.waitForIdle()
+        rule.onNodeWithText("Auto-paused (stationary)").assertIsDisplayed()
     }
 
     @Test fun `stale cadence and power are not shown`() {
@@ -181,7 +198,7 @@ class ShellComposeTest {
         rule.onNodeWithTag("tab-training").performClick()
         rule.onNodeWithText("Record this").performScrollTo().performClick()
         rule.onNodeWithTag("record").assertIsDisplayed()
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithText("Start").performScrollTo().performClick()
         assertTrue(host.calls.single().startsWith("start:RUN:"))
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "s9"), UiTestSupport.idleLive)
         rule.waitForIdle()

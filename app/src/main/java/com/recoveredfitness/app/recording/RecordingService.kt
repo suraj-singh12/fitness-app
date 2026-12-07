@@ -22,6 +22,10 @@ import com.recoveredfitness.app.data.RecoveryResult
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.LocationQuality
+import com.recoveredfitness.core.domain.PauseType
+import com.recoveredfitness.core.recording.AutoPauseConfig
+import com.recoveredfitness.core.recording.AutoPauseDecision
+import com.recoveredfitness.core.recording.AutoPauseDetector
 import com.recoveredfitness.core.recording.LocationQualityGate
 import com.recoveredfitness.core.recording.RecordingState
 
@@ -35,6 +39,8 @@ class RecordingService : Service(), LocationListener {
     private var locationManager: LocationManager? = null
     private var recoveryResult: RecoveryResult = RecoveryResult.None
     private var tracking = false
+    private var autoPause: AutoPauseDetector? = null
+    private val prefs by lazy { RecordingPrefs(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -46,8 +52,8 @@ class RecordingService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> startRecording(intent)
-            ACTION_PAUSE -> if (controller.pause()) updateNotification()
-            ACTION_RESUME -> if (controller.resume()) updateNotification()
+            ACTION_PAUSE -> if (controller.pause()) { autoPause?.onManualStateChange(); updateNotification() }
+            ACTION_RESUME -> if (controller.resume()) { autoPause?.onManualStateChange(); updateNotification() }
             ACTION_STOP -> stopRecording()
             ACTION_DISCARD -> discardRecording(intent.getBooleanExtra(EXTRA_CONFIRMED, false))
             null -> resumeAfterRestart()
@@ -123,6 +129,7 @@ class RecordingService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
+        handleAutoPause(location)
         // Paused, idle and stopped recordings never persist samples; the controller enforces it as well.
         if (controller.snapshot.state != RecordingState.RECORDING) return
         val assessment = LocationQualityGate.assess(location.time, System.currentTimeMillis(), if (location.hasAccuracy()) location.accuracy else null)
@@ -138,8 +145,23 @@ class RecordingService : Service(), LocationListener {
         updateNotification()
     }
 
+    /** Runs for recording and for AUTO-paused samples, so movement can end a pause the detector started. Manual pauses are never ended here. */
+    private fun handleAutoPause(location: Location) {
+        if (!prefs.autoPause) { autoPause = null; return }
+        val state = controller.snapshot.state
+        if (state != RecordingState.RECORDING && state != RecordingState.PAUSED) return
+        val detector = autoPause ?: AutoPauseDetector(AutoPauseConfig.forActivity(controller.snapshot.activityType ?: ActivityType.OTHER)).also { autoPause = it }
+        val decision = detector.onSample(location.time, if (location.hasSpeed()) location.speed.toDouble() else null,
+            if (location.hasAccuracy()) location.accuracy else null, state == RecordingState.RECORDING)
+        when (decision) {
+            AutoPauseDecision.PAUSE -> if (controller.pause(PauseType.AUTO)) updateNotification()
+            AutoPauseDecision.RESUME -> if (controller.resume()) updateNotification()
+            AutoPauseDecision.NONE -> Unit
+        }
+    }
+
     private fun statusText(): String =
-        (if (controller.snapshot.state == RecordingState.PAUSED) "Recording paused" else "Recording active") + " • ${controller.snapshot.points.size} samples"
+        (if (controller.snapshot.state == RecordingState.PAUSED) (if (autoPause?.isAutoPaused == true) "Auto-paused" else "Recording paused") else "Recording active") + " • ${controller.snapshot.points.size} samples"
 
     private fun updateNotification() { startForeground(1, notification(statusText())) }
 

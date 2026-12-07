@@ -42,7 +42,11 @@ import com.recoveredfitness.app.ui.components.AppCard
 import com.recoveredfitness.app.ui.components.SectionTitle
 import com.recoveredfitness.app.ui.components.StatTile
 import com.recoveredfitness.core.domain.ActivityType
+import com.recoveredfitness.core.domain.LiveValues
 import com.recoveredfitness.core.domain.StepKind
+import com.recoveredfitness.core.domain.TargetStatus
+import com.recoveredfitness.core.domain.WorkoutTargetCheck
+import androidx.compose.runtime.DisposableEffect
 import com.recoveredfitness.core.domain.TargetKind
 import com.recoveredfitness.core.domain.WorkoutStep
 import com.recoveredfitness.core.recording.RecordingState
@@ -56,6 +60,8 @@ interface RecordActions {
     fun stop()
     fun discardConfirmed()
     fun gpsStatus(): String
+    /** Plays an audio tone and a short vibration for a workout cue. The host decides how. */
+    fun cue(cue: com.recoveredfitness.core.domain.Cue)
 }
 
 data class LiveHr(val bpm: Int, val timestampMillis: Long)
@@ -82,6 +88,23 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
     val mono = SystemClock.elapsedRealtime().also { tick }
     val activeMs = snapshot.activeMillisAt(mono)
     val guide = if (idle) vm.guidance(null, null, 0.0, 0.0) else vm.guidance(snapshot.sessionId ?: snapshot.startedAtMillis?.toString(), workoutId, activeMs / 1000.0, live.metrics.distanceMeters)
+    val autoPause by vm.autoPause.collectAsState()
+    val keepOn by vm.keepScreenOn.collectAsState()
+    val cuesOn by vm.cues.collectAsState()
+    val laps by vm.laps.collectAsState()
+    val view = androidx.compose.ui.platform.LocalView.current
+    // The screen stays on only while a recording is visible and the user allows it.
+    DisposableEffect(keepOn, idle) { view.keepScreenOn = keepOn && !idle; onDispose { view.keepScreenOn = false } }
+    vm.clearLapsIfNewSession(if (idle) null else snapshot.sessionId)
+    val wall = System.currentTimeMillis().also { tick }
+    val currentSpeed = snapshot.points.lastOrNull()?.sensorSpeedMetersPerSecond?.takeIf { it > 0.3f && wall - snapshot.points.last().timestampMillis < 10_000 }
+    val liveValues = LiveValues(
+        heartRate?.takeIf { wall - it.timestampMillis <= 10_000 }?.bpm,
+        currentSpeed?.let { 1000.0 / it } ?: live.metrics.averagePaceSecondsPerKilometer?.takeIf { live.sampleCount >= 2 && it > 0 },
+        sensors?.powerNow(wall)
+    )
+    val targetStatus = WorkoutTargetCheck.evaluate(guide?.step, liveValues)
+    LaunchedEffect(tick) { vm.cueFor(guide, targetStatus, activeMs / 1000.0)?.let { actions.cue(it) } }
     val map = remember { TrackMaps.create(context) }
     LaunchedEffect(snapshot.points.size) { if (snapshot.points.isNotEmpty()) map.setTrack(snapshot.points, livePosition = true) }
 
@@ -101,8 +124,14 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
                 }
             }
             AppCard { Text("GPS", style = MaterialTheme.typography.labelMedium); Text(actions.gpsStatus()) }
+            AppCard {
+                Text("Recording options", style = MaterialTheme.typography.labelMedium)
+                ToggleRow("Keep screen on while recording", keepOn, vm::setKeepScreenOn)
+                ToggleRow("Auto-pause when stationary", autoPause, vm::setAutoPause)
+                ToggleRow("Sound and vibration cues for workout steps", cuesOn, vm::setCues)
+            }
         } else {
-            Text(when (snapshot.state) { RecordingState.RECORDING -> "Recording " + Fmt.sportLabel((snapshot.activityType ?: type).name); RecordingState.PAUSED -> "Paused"; else -> "" },
+            Text(when (snapshot.state) { RecordingState.RECORDING -> "Recording " + Fmt.sportLabel((snapshot.activityType ?: type).name); RecordingState.PAUSED -> if (snapshot.pauses.lastOrNull()?.type == com.recoveredfitness.core.domain.PauseType.AUTO) "Auto-paused (stationary)" else "Paused"; else -> "" },
                 style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         AppCard {
@@ -131,6 +160,7 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
                 else {
                     val step = g.step!!
                     Text(stepText(step), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    targetStatusText(targetStatus)?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = if (targetStatus == TargetStatus.IN_RANGE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("target-status")) }
                     Text(listOfNotNull(g.remainingSeconds?.let { "${it / 60}:%02d left".format(it % 60) }, g.remainingMeters?.let { "${Fmt.metres(it)} m left" }).joinToString(" "))
                     g.next?.let { Text("Next: " + stepText(it), style = MaterialTheme.typography.bodyMedium) }
                 }
@@ -143,6 +173,11 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
             if (snapshot.state == RecordingState.PAUSED) Button(onClick = actions::resume) { Text("Resume") }
             if (!idle) Button(onClick = actions::stop) { Text("Stop and save") }
         }
+        if (snapshot.state == RecordingState.RECORDING) OutlinedButton(onClick = { vm.markLap(snapshot.sessionId, activeMs, live.metrics.distanceMeters) }, modifier = Modifier.testTag("lap-button")) { Text("Lap") }
+        if (!idle && laps.isNotEmpty()) AppCard {
+            Text("Laps", style = MaterialTheme.typography.labelMedium)
+            laps.forEach { l -> Text("Lap ${l.index}: ${Fmt.duration(l.activeMillis)}, ${Fmt.kilometres(l.distanceMeters)} km, ${Fmt.pace(l.averagePaceSecondsPerKilometer)} /km") }
+        }
         if (!idle) OutlinedButton(onClick = { confirmDiscard = true }) { Text("Discard recording") }
         Text("Controls follow the recording service. Invalid actions are rejected by its state machine.", style = MaterialTheme.typography.bodySmall)
     }
@@ -150,6 +185,18 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
         text = { Text("The recording and its sensor data will be deleted and cannot be recovered.") },
         confirmButton = { TextButton(onClick = { confirmDiscard = false; actions.discardConfirmed() }) { Text("Discard") } },
         dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep recording") } })
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f)); androidx.compose.material3.Switch(checked, onChange)
+    }
+}
+
+fun targetStatusText(status: TargetStatus): String? = when (status) {
+    TargetStatus.BELOW -> "Below target"; TargetStatus.ABOVE -> "Above target"; TargetStatus.IN_RANGE -> "On target"
+    TargetStatus.NO_DATA -> "Target set, no live data"; TargetStatus.NO_TARGET -> null
 }
 
 fun stepText(s: WorkoutStep): String {
