@@ -16,6 +16,15 @@ Versions are declared in Gradle files. This table is a review aid, not a substit
 | Robolectric 4.14.1 | local Android runtime tests | Apache-2.0 |
 | AndroidX test libraries | instrumented/local test support | Apache-2.0 |
 
+## UI dependencies (FEAT-006)
+
+| Dependency | Use | Licence |
+|---|---|---|
+| `androidx.compose:compose-bom` 2024.12.01 with `ui`, `foundation`, `material3`, `material-icons-core`, `ui-tooling-preview` | Compose UI | Apache 2.0 |
+| `androidx.activity:activity-compose` 1.9.3, `androidx.lifecycle:lifecycle-viewmodel-compose` and `lifecycle-runtime-compose` 2.8.7 | Activity host, view models | Apache 2.0 |
+| `org.jetbrains.kotlin.plugin.compose` 2.1.0 | Compose compiler plugin | Apache 2.0 |
+| Test only: `androidx.compose.ui:ui-test-junit4`, `ui-test-manifest`, `com.squareup.okhttp3:mockwebserver` 4.12.0 | Compose tests on Robolectric, mock sync server | Apache 2.0 |
+
 ## Map data attribution
 
 MapLibre Native is a rendering library. When the user explicitly enables online map tiles, tile content and availability are governed by the selected tile provider. The default renderer configuration uses the public OpenStreetMap tile source; OpenStreetMap data is © OpenStreetMap contributors and is available under the Open Database License. A production release needs a reviewed tile provider, usage-policy compliance, attribution presentation and offline-map packaging decision.
