@@ -53,7 +53,7 @@ Every statement below carries one of these labels.
 - Directly observed: about 55 activity types have display names, from running, riding and walking variants (trail run, gravel ride, mountain bike ride, e-bike, handcycle, virtual versions) to water, winter, racket, gym and studio sports.
 - Static reference evidence: types are a flat list with specialised variants of the core sports, and a few sports have their own naming hints and share wording.
 - Engineering inference: a small core with a way to add sports later is enough for our scope.
-- Independent implementation: five types today (run, ride, walk, hike, other), defined in `core-domain`. A larger taxonomy is not built. Adding one needs a stored-value migration plan, so it is listed as future work in the feature matrix.
+- Independent implementation: twelve sports today in `core-domain` (run, trail run, indoor run, ride, gravel ride, mountain bike, e-bike, indoor ride, walk, hike, workout, other), added by FEAT-008 with a schema v12 migration (`docs/algorithms/sport-taxonomy.md`). Water, winter, racket and gym sports from the reference list are not built.
 
 ### Permissions and health data
 
@@ -66,7 +66,7 @@ Every statement below carries one of these labels.
 - Directly observed: resource names show a fitness trend view with selectable time ranges (one, two, three and six months, one year, two years), fitness level headings, personal records on the profile, best-effort detail screens and goal screens.
 - Static reference evidence: trend views over time ranges and best efforts are central to the analysis area.
 - Public documentation: the models we use are published: Banister impulse-response, exponentially weighted training load, Edwards zone-weighted TRIMP, session RPE, critical power and speed. See `docs/algorithms/`.
-- Independent implementation: `core-analytics` implements those models with golden tests. The Today and Training tabs show weekly totals, goal progress and plan adherence. A fitness and fatigue chart is not yet on screen (see the feature matrix).
+- Independent implementation: `core-analytics` implements those models with golden tests. The Today and Training tabs show weekly totals, goal progress and plan adherence. The Training tab opens Insights with acute and chronic load, balance, monotony, strain, personal bests and critical speed as numbers with explicit insufficiency states. A load history chart and a time-in-zone chart are not built (OI-137).
 
 ## What this study did not establish
 

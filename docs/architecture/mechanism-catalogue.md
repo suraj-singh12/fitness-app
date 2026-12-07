@@ -5,7 +5,7 @@ This catalogue maps implemented mechanisms to triggers, inputs, rules, state, fa
 | Mechanism | Trigger | Inputs/preconditions | Processing sequence and rules | State/data outputs | Errors/recovery | Source and tests |
 |---|---|---|---|---|---|---|
 | Recording control | Explicit UI or notification intent | action, sport, permission, active state | Service delegates transition to pure state machine; invalid transitions fail closed | authoritative snapshot, session row | invalid command stops safely; duplicate commands serialized on main thread | `RecordingService`, `RecordingStateMachine`; JVM tests |
-| Authoritative state observation | Any service transition/sample | recording snapshot | Service publishes immutable snapshot to `RecordingStateCenter` StateFlow | UI enabled/disabled state and live metrics | UI does not own contradictory state | `RecordingStateCenter`, `MainActivity` |
+| Authoritative state observation | Any service transition/sample | recording snapshot | Service publishes immutable snapshot to `RecordingStateCenter` StateFlow | UI enabled/disabled state and live metrics | UI does not own contradictory state | `RecordingStateCenter`, `ui/RecordViewModel` |
 | Location acquisition | start recording | fine location permission, provider availability | GPS preferred, network fallback, 1 s request interval | Android location callbacks | missing permission/provider stops service; no hardware claim | `RecordingService` |
 | Location quality ingestion | location callback | timestamp, age, future skew, accuracy | stale >10s/future >2s/accuracy >50m rejected; degraded accepted | accepted sample append or rejection | rejected samples are not persisted | `LocationQualityGate`; JVM tests |
 | Sample persistence | accepted sample/state transition | snapshot and point | transaction upserts parent session then inserts one ordered sample row | incremental durable recording state | no whole-session rewrite; foreign keys enforced | `RecordingCheckpointStore`; Robolectric tests/benchmark |
@@ -22,7 +22,7 @@ This catalogue maps implemented mechanisms to triggers, inputs, rules, state, fa
 | GPX export | explicit export/share | activity | XML escaping, GPX 1.1 track serialization | app-private GPX file | explicit user action only | `GpxCodec`; round-trip tests |
 | GPX import | SAF file selection | XML <=30MB | hardened XML parser, namespace-tolerant track/route point extraction, timestamp validation, recalculation, deterministic content ID | imported activity or precise failure/warnings | DTD/entities disabled; invalid/missing timestamps reported | `GpxCodec`, `ActivityImportService`; security/namespace tests |
 | TCX export/import | export or SAF selection | activity/XML <=30MB | position/time/altitude serialization/parsing | TCX file or imported activity | unsupported extensions documented as data-loss limitation | `TcxCodec`; round-trip tests |
-| FIT | none | licensing decision absent | deliberately not implemented | none | blocked pending owner review of Garmin/SDK terms | `docs/interoperability/activity-formats.md` |
+| FIT import (app) and FIT writer (library only, no export button in the UI) (independent subset, ADR 0011) | user import in You, Import | `.fit` file | independent reader and writer of definition and data messages, CRC-16 check, compressed timestamps, unknown messages skipped | activity with sensor samples. The writer in `core-export` is covered by round-trip tests | corrupt or oversized input gives a precise error, no partial save | `core-export` FIT codec; `ExchangeRoundTripTest`; no real device files tested |
 | BLE scan/connect | user scan action | Bluetooth enabled, scan/connect permissions | scan filtered by public Heart Rate Service 0x180D, connect GATT, discover services | connection state flow | unavailable adapter/scanner/service surfaces failure; no hardware compatibility claim | `BleHeartRateClient` |
 | Heart-rate parsing | BLE notification | characteristic bytes | Bluetooth SIG flag-aware uint8/uint16, energy, RR parsing | measurement model | malformed/truncated input rejected | parser JVM tests |
 | Sensor persistence | application-level measurement flow | measurement, active session ID | stores timestamped bpm and RR metadata linked to recording session when present | sensor_samples rows | process-lifetime limitation documented | `RecoveredFitnessApplication`, `SensorSampleStore` |
@@ -43,4 +43,21 @@ This catalogue maps implemented mechanisms to triggers, inputs, rules, state, fa
 | Token storage | sign-in or refresh | tokens encrypted with a Keystore AES-GCM key | `TokenVault` |
 | BLE cycling sensors | notification bytes | CSC, cycling power and RSC parsing, rollover-safe rates | core-sensors `CyclingSensors.kt` |
 | Import | user picks a file | format detection, bounded streaming parse, deterministic id, sensor samples stored with the activity | `ActivityImportService.importStream` |
-| Backup | user request (no UI yet) | deterministic JSON export, optional PBKDF2/AES-GCM container, idempotent restore | `FullExport`, `BackupCrypto`, `AppDataExporter` |
+| Backup | You, Your data (pick a file) | deterministic JSON export, optional PBKDF2/AES-GCM container, idempotent restore | `FullExport`, `BackupCrypto`, `AppDataExporter` |
+
+## FEAT-006 to FEAT-008 additions
+
+| Mechanism | Trigger | Behaviour | Code and tests |
+|---|---|---|---|
+| Compose shell | launch | `AppActivity` hosts `AppShell` with five tabs. View models expose immutable state flows and reload when the tab or the recording state changes | `ui/AppShell.kt`, `ShellComposeTest` |
+| Workout guidance | a workout is followed on Record | pure step logic picks the current and next step, checks the target range, and the UI plays a sound and vibration cue at each change while visible | `core-domain/Training.kt`, `WorkoutCuesTest`, `TrainingTest` |
+| Auto-pause | setting on, recording | stationary detector produces a pause typed AUTO. Resume ends only an AUTO pause | `AutoPauseAndLapTest` |
+| Manual laps | Lap button | lap stored in `recording_laps` when marked and copied to `activity_laps` on save | `ManualRpeLapStoreTest` |
+| Manual activity entry | Activities, Add manually | validated form creates an activity without a track, flagged manual | `ManualActivityAndTaxonomyTest`, `ManualEntryFormTest` |
+| Session RPE | after finishing or on the detail screen | rating stored on the activity and used for session load | `ManualRpeLapStoreTest` |
+| Insights | Training, Insights and Activity detail, Analysis | repository reads activities into `core-analytics`: ATL, CTL, balance, monotony, strain, best efforts, critical speed, drift, decoupling, efficiency, each with an insufficiency state | `InsightsTest`, `InsightsComposeTest` |
+| Plan calendar | Training | month view of planned sessions and activities, move or skip a missed session, recovery week suggestion | `PlanCalendarTest`, `PlanEditingViewModelTest` |
+| Live sensors | scan and connect in You, Sensors | one GATT descriptor write at a time for heart rate, CSC, power and RSC. Readings stored only while recording, keyed to the session | `LiveSensorHubTest`, `LiveSensorStoreTest`, `ReconnectPolicyTest` |
+| Document sync | sync run | after activities, workouts, plans, goal and profile are pushed and pulled through the document change feed with revisions and tombstones. Conflicting edits keep a copy | `DocumentSyncEngineTest`, `DocumentSyncTest`, ADR 0014 |
+| Backend accounts and tokens | register, login, refresh | bcrypt hash, 256-bit opaque tokens stored as SHA-256 digests, refresh rotation with reuse detection, per-address and per-user rate limits | `backend` integration tests on PostgreSQL |
+| Import and Health Connect in Compose | You, Import; activity detail | file picker, bounded streaming import with cancel; Health Connect export with permission rationale entry point | `ImportViewModelTest`, `ToolsComposeTest` |

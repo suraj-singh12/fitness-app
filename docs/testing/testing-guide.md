@@ -62,6 +62,6 @@ The register `docs/verification/stage0-defect-register.md` names the test for ea
 
 - `core-recording`: `Stage0CalculationDefectsTest` (golden fixtures, pause rules, incremental equals batch), `RecordingTimeSemanticsTest` (synthetic clock, restart and reboot).
 - `core-sensors`: `ReconnectPolicyTest`.
-- `app` (Robolectric): `SchemaMigrationTest` (real SQLite files for v1 to v8), `ActivityStoreStage0Test` (cascade, index, fault injection), `RecordingLifecycleTest`, `RecordingServiceRestartTest`, `HealthExportCoordinatorTest`, `BoundedTextReaderTest`, `ToolsComposeTest`, `ImportViewModelTest`, `ShellComposeTest`, `InsightsComposeTest`, `PlanCalendarComposeTest`, `DocumentSyncTest`.
+- `app` (Robolectric): `SchemaMigrationTest` (real SQLite files for v1 to v8, later versions by upgrade tests), `ActivityStoreStage0Test` (cascade, index, fault injection), `RecordingLifecycleTest`, `RecordingServiceRestartTest`, `HealthExportCoordinatorTest`, `BoundedTextReaderTest`, `ToolsComposeTest`, `ImportViewModelTest`, `ShellComposeTest`, `InsightsComposeTest`, `PlanCalendarComposeTest`, `DocumentSyncTest`.
 
 None of these run on a device. Items the register marks "needs hardware" still require the physical-device procedure above.

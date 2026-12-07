@@ -14,4 +14,4 @@
 
 ## External file interfaces
 
-GPX 1.1 export/import and Training Center XML v2 export are implemented. GPX import is namespace-aware and hardened against entity expansion. FIT is absent pending licensing/specification review.
+GPX 1.1 and TCX import and export, and a FIT import and writer (independent subset, ADR 0011), are implemented in `core-export`. XML import is namespace-aware and hardened against entity expansion. The app exposes GPX and TCX export and GPX, TCX and FIT import. The synchronization interface is the OpenAPI contract in `docs/api/openapi.yaml`, implemented by `backend/`.

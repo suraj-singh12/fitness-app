@@ -10,26 +10,27 @@ This is an independent offline-first fitness and activity tracking application, 
 |---|---|---|---|
 | Language | Kotlin | Native Android support, concise domain modeling, coroutine interop | implemented |
 | Build | Gradle multi-module with committed wrapper | Reproducible fresh-checkout builds and independently testable modules | implemented |
-| UI | Programmatic Android Views | Kept dependency footprint small while mechanisms stabilized; now has functional navigation and adaptive colors | implemented interim, production visual acceptance pending |
-| Compose | Deferred, not rejected | A future larger UI can migrate screen-by-screen after state contracts stabilize | documented decision |
-| Persistence | SQLiteOpenHelper | Explicit transaction/migration control while schema evolves rapidly | implemented through schema v8 |
+| UI | Jetpack Compose (Material 3) five-tab shell, `ui/AppActivity` | Single-activity state-driven UI with testable view models. The View `MainActivity` was removed (FEAT-008) | implemented; device and accessibility acceptance pending |
+| Persistence | SQLiteOpenHelper | Explicit transaction/migration control while schema evolves rapidly | implemented through schema v13 |
 | Room | Deferred, not rejected | Useful when schema stabilizes; no unnecessary framework migration | documented decision |
 | Recording | Foreground service plus pure state machine | Platform lifecycle isolation and deterministic unit tests | implemented |
 | State propagation | `RecordingStateCenter` StateFlow | Service is authoritative; UI observes rather than owning conflicting recording state | implemented |
 | Mapping | MapLibre Native renderer (ADR 0013) plus canvas geometry fallback | Maintained open-source rendering without proprietary SDK credentials | implemented; tile policy/offline packaging pending |
 | Sensors | Android BLE transport plus pure parser | Official Bluetooth SIG format parsing is independently testable; hardware is replaceable | implemented; hardware acceptance pending |
 | Health | AndroidX Health Connect official client | User-controlled export with provenance and permissions | implemented; device acceptance pending |
-| Sync | Owner-controlled local reference service | Offline-first, no proprietary backend contact, no production endpoint embedded | reference implementation and tests |
-| Backend protocol | JSON over HTTPS required for deployment | Local test server uses loopback HTTP only for contract tests | production deployment pending owner review |
+| Sync | Durable outbox, WorkManager worker and `SyncEngine` against the owner-controlled `backend/` (Ktor, PostgreSQL, ADR 0010, ADR 0014) | Offline-first, no proprietary backend contact, no production endpoint embedded, off until the user signs in | implemented and tested against real PostgreSQL; device and deployment acceptance pending |
+| Backend protocol | JSON over HTTPS required for deployment | The platform blocks cleartext traffic in the app (`usesCleartextTraffic=false`) | production deployment pending owner review |
 | DI | Constructor/lazy ownership, no framework | Avoids premature abstraction at current scale | intentional |
 
 ## Module boundaries
 
-- `core-domain`: immutable domain models, validation and shared types.
+- `core-domain`: immutable domain models, validation, training workouts and plans.
 - `core-recording`: state machine, calculation policies, ingestion quality gate, analytics.
-- `core-export`: GPX/TCX codecs, validation, import reconstruction and duplicate IDs.
-- `core-sensors`: Bluetooth SIG heart-rate parser and measured heart-rate analytics.
-- `core-sync`: upload queue, retry/backoff, owner-controlled JSON client.
+- `core-export`: GPX, TCX and FIT codecs, validation, import reconstruction, duplicate IDs, full export and encrypted backup.
+- `core-sensors`: Bluetooth SIG parsers (heart rate, cycling speed and cadence, cycling power, running) and heart-rate analytics.
+- `core-sync`: sync contract DTOs, conflict resolver, engine, retry/backoff, HTTP client.
+- `core-analytics`: pure training-intelligence engine (load, best efforts, critical speed, drift).
+- `backend`: Ktor and PostgreSQL service implementing the sync API.
 - `core-maps`: geographic bounds and simplification independent of renderer.
 - `reference-server`: locally runnable owner-controlled contract-test service; not production infrastructure.
 - `benchmarks`: deterministic JVM performance harness.
@@ -58,7 +59,7 @@ Dependency direction is inward: app depends on pure modules; pure modules do not
 - Routes are copied from activities into independent timeless geometry tables.
 - GPX/TCX exports are generated explicitly and shared through FileProvider only by user action.
 - Health Connect export writes exercise, distance and available measured heart-rate records only after explicit user consent/action.
-- Reference synchronization uploads only when the user manually authenticates and requests upload. Production sync remains disabled by default.
+- Sync runs only after the user signs in with a server address they provide. It is off by default. Activities, workouts, plans, the goal and the profile are pushed and pulled through the change feed.
 
 ## Security/privacy architecture
 
@@ -66,8 +67,8 @@ No analytics SDK, advertising identifier, account requirement, proprietary crede
 
 ## Known architectural limitations
 
-- UI remains a functional engineering implementation, not a completed production visual design system.
+- The Compose UI has not been seen on a device: no visual, accessibility or performance acceptance.
 - MapLibre online tile behavior depends on network/provider policy; no curated offline map package is bundled.
 - BLE collection is application-process scoped rather than a dedicated sensor foreground service.
 - Health Connect acceptance requires physical hardware/provider installation.
-- Reference server is contract-test infrastructure and lacks production hardening, persistence, rate limiting and operational controls.
+- `reference-server/` is contract-test infrastructure. `backend/` is persistent but has no TLS, no penetration test and an unexecuted Docker path (OI-126).

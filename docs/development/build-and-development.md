@@ -15,10 +15,19 @@ Use Java 17 and Android SDK platform 36. Set `ANDROID_HOME`; do not commit `loca
 ```sh
 ./gradlew --no-daemon :app:assembleDebug \
   :app:assembleRelease :app:assembleDebugAndroidTest \
-  :app:testDebugUnitTest :core-recording:test :core-export:test \
-  :core-sensors:test :core-sync:test :core-maps:test \
+  :app:testDebugUnitTest :core-domain:test :core-recording:test :core-export:test \
+  :core-sensors:test :core-sync:test :core-analytics:test :core-maps:test \
   :reference-server:build :backend:build :benchmarks:build
 ```
+
+`:backend:test` needs PostgreSQL. Start a throwaway server and run the tests in the same shell (`docs/operations/backend-development.md`):
+
+```sh
+PG_BIN=/path/to/postgres/bin
+eval "$(PG_BIN=$PG_BIN scripts/test-postgres.sh start)" && ./gradlew --no-daemon :backend:test; PG_BIN=$PG_BIN scripts/test-postgres.sh stop
+```
+
+Re-render diagrams with `tools/render_diagrams.sh` and regenerate the portal with `python3 tools/generate_portal.py`.
 
 Run focused tests first for small changes. Run the full command before opening a pull request that affects architecture, persistence, interoperability, security or multiple modules.
 

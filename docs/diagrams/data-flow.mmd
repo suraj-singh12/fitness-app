@@ -1,6 +1,6 @@
 sequenceDiagram
   participant U as User
-  participant A as MainActivity
+  participant A as AppActivity (Compose shell)
   participant S as RecordingService
   participant M as StateMachine
   participant D as SQLite
@@ -10,11 +10,12 @@ sequenceDiagram
   S->>M: Start(type,time)
   loop location updates
     S->>M: Sample(GeoPoint)
-    S->>D: checkpoint snapshot
+    S->>D: append sample row and checkpoint
   end
-  U->>A: Stop
+  U->>A: Stop and save
   A->>S: ACTION_STOP
   S->>M: Stop(time)
   S->>C: calculate(samples)
-  S->>D: transaction(summary+samples)
+  S->>D: transaction(summary+samples+laps)
   S->>D: clear checkpoint
+  S->>D: append sync_outbox change when sync is on

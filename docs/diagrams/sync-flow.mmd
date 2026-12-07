@@ -1,13 +1,20 @@
 sequenceDiagram
   participant U as User
   participant A as Android app
-  participant Q as UploadQueue
-  participant S as Reference server
-  U->>A: authenticate manual test session
-  A->>S: register/token over loopback
-  S-->>A: bearer token
-  U->>A: upload activity once
-  A->>Q: enqueue
-  Q->>S: POST activity + clientActivityId
-  S-->>Q: accepted / idempotent replay / 409 conflict
-  Q-->>A: uploaded or retry/failure state
+  participant O as sync_outbox
+  participant W as WorkManager SyncWorker
+  participant B as backend (Ktor, PostgreSQL)
+  U->>A: sign in (server address, email, password)
+  A->>B: POST /api/v1/auth/login
+  B-->>A: access and refresh tokens
+  A->>A: encrypt tokens with TokenVault (Keystore)
+  U->>A: save, edit or delete an activity
+  A->>O: append change
+  W->>O: read pending batch
+  W->>B: POST /api/v1/sync/push (client ids, versions)
+  B-->>W: accepted, idempotent replay or conflict
+  W->>B: GET /api/v1/sync/changes?cursor
+  B-->>W: remote changes and tombstones
+  W->>A: apply changes, store cursor
+  W->>B: GET and POST /api/v1/sync/documents (workouts, plans, goal, profile)
+  Note over W,B: 401 refreshes the token once, failures back off exponentially

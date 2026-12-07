@@ -2,6 +2,22 @@
 
 This matrix tracks the independent engineering application only. Status categories are explicit: **implemented+automatically verified**, **implemented+runtime verified**, **implemented awaiting hardware/runtime**, **partial**, **externally blocked**, **outside scope**, or **not implemented**.
 
+## Evidence classes
+
+Rows in the second table use these labels. They are the same labels as `docs/reference/reference-derived-understanding.md`.
+
+| Label | Meaning |
+|---|---|
+| directly observed | read from the reference package metadata (manifest, resource names, archive listing) in a bounded static study. Nothing was run |
+| static | concluded from those names and counts, or from our own source, without running anything |
+| public doc | taken from Android documentation, Bluetooth specifications, file format documentation or published research |
+| inference | our own reasoning, unchecked against the reference |
+| independent | what this repository does, built from our own requirements |
+
+The first table below ("Implementation status") records only our implementation and its evidence. It makes no claim of parity. "Evidence" in it means tests, not reference observations. Hardware-dependent items are never marked accepted (`docs/verification/acceptance-status.md`).
+
+## Implementation status
+
 | Capability | Evidence | Status |
 |---|---|---|
 | Independent application identity `com.recoveredfitness.app` | Gradle manifest; debug APK builds | implemented+automatically verified |
@@ -23,7 +39,7 @@ This matrix tracks the independent engineering application only. Status categori
 | Finished activity transactional/idempotent save, including fault injection | Robolectric tests (`ActivityStoreStage0Test`, `RecordingLifecycleTest`) | implemented+automatically verified |
 | Activity deletion cascades to points, splits, timing, provenance, exports and sensor samples | Robolectric test | implemented+automatically verified |
 | Persisted splits and calculation provenance | Robolectric round trip | implemented+automatically verified |
-| Database migrations through v9, one list for fresh install and upgrade | real SQLite fixtures for v1 to v8 plus baseline fresh v8, `sqlite_master` comparison | implemented+automatically verified; fixtures are reconstructed, not from shipped builds |
+| Database migrations through v13, one list for fresh install and upgrade | real SQLite fixtures for v1 to v8 plus baseline fresh v8, upgrade tests for v9 to v13, `sqlite_master` comparison | implemented+automatically verified; fixtures are reconstructed, not from shipped builds |
 | Activity history/detail/delete/edit | persistence tests plus functional UI | implemented+automatically verified at data layer; runtime UX outstanding |
 | Distance/speed/pace/moving/active duration | synthetic JVM tests | implemented+automatically verified |
 | Sport-specific plausibility/moving policies | JVM tests | implemented+automatically verified |
@@ -70,7 +86,7 @@ This matrix tracks the independent engineering application only. Status categori
 | Sync of workouts, plans, goal and profile through a document change feed with tombstones, conditional writes and copy-on-conflict | backend `DocumentFeedTest`, `DocumentClientIntegrationTest` (real PostgreSQL, two devices), `DocumentSyncEngineTest`, `DocumentSyncTest`; ADR 0014 | implemented+automatically verified; not run from a device (OI-135) |
 | Month calendar of plan and activities, missed-session move and skip, skipped status, recovery weeks with suggestion and warning | `PlanCalendarTest`, `PlanCalendarComposeTest`, `PlanEditingViewModelTest`; `docs/algorithms/plan-calendar.md` | implemented+automatically verified; recovery thresholds are defaults (OI-141); not run on a device |
 | Training load (sRPE, Edwards and Banister TRIMP), zones, ATL/CTL-style trends with missing-history vs rest, monotony and strain | `GoldenAnalyticsTest`; `docs/algorithms/training-analytics.md` | implemented+automatically verified; formulas need domain review (OI-124) |
-| Rolling best efforts, PR detection, HR drift, aerobic efficiency and decoupling, critical speed and critical power | `GoldenAnalyticsTest` | implemented+automatically verified; not wired into the app |
+| Rolling best efforts, PR detection, HR drift, aerobic efficiency and decoupling, critical speed and critical power | `GoldenAnalyticsTest` | implemented+automatically verified; best efforts, drift, decoupling, efficiency and critical speed are on screen (FEAT-008); critical power and Banister TRIMP are not shown (OI-137) |
 | Grade-adjusted pace | none | not implemented (no validated model adopted) |
 | Versioned sync contract (OpenAPI 3, DTOs, conflict resolver, tombstones) ADR 0008 and 0009 | `SyncContractTest`, `ContractExamplesTest`, `tools/validate_openapi.py` | implemented+automatically verified; implemented by `backend/`; app client is `SyncEngine` and `SyncCoordinator` (FEAT-005) |
 | Persistent backend `backend/` (Ktor, PostgreSQL, Flyway; ADR 0010): auth with refresh rotation and revocation, account delete, sync push/changes, activities REST, profile, goals, workouts, plans, rate and size limits, health, backup and restore scripts | `backend` integration tests against real PostgreSQL 16 (23 tests including restart persistence, isolation, conflict, tombstones, migration, backup and restore); `docs/operations/` | implemented+automatically verified; Docker image and compose file written but not built or run (no daemon); no TLS, load or penetration test; app has no sync client yet |
@@ -81,3 +97,23 @@ This matrix tracks the independent engineering application only. Status categori
 | Sensors, routes, file import, Health Connect, notification discard confirmation, delete all, totals, in Compose (the View `MainActivity` is removed) | `ToolsComposeTest`, `ImportViewModelTest`, `ShellComposeTest` | implemented+automatically verified; Bluetooth, Health Connect, file picker and share sheet not run on a device (OI-134) |
 | Live cadence and power on the recording screen, laps, auto-pause, keep-screen-on, target check and cues | `ShellComposeTest`, `WorkoutCuesTest`, `AutoPauseAndLapTest` | implemented+automatically verified; no device evidence, laps not persisted (OI-136) |
 | Internal HTML design prototype with synthetic data | `docs/design/prototype.html` | prototype only; not the app |
+
+## Reference-informed capability coverage
+
+The reference product was studied statically and only for orientation. REA and ArtCraft-REA were unavailable, the original investigation archive was unavailable, and no reference behaviour was observed at run time. Parity means "we have a capability that serves the same user need in our scope". It does not mean equivalence, and it is never claimed for behaviour, accuracy or quality.
+
+| Capability area | Reference evidence class | What we know about the reference | Our implementation | Our evidence class | Gap |
+|---|---|---|---|---|---|
+| Record, view, analyse core | directly observed, static | feature-named component groups centred on recording, activity detail, analysis | Recording service, detail with charts and analysis, insights | independent | no device run |
+| Social, clubs, chats, challenges, competitions, subscriptions | directly observed (names only) | a large layer around the core | not built, outside scope (OI-117) | inference | by decision |
+| Five-destination navigation with record in the middle | directly observed, public doc (Material guidance) | bottom bar | five tabs Today, Activities, Record, Training, You | independent | visuals unseen |
+| Recording screen states (GPS state, auto-pause, laps, recovery message, spoken cues) | directly observed (resource names), inference | the states exist | GPS state, auto-pause, laps, recovery banner, sound and vibration cues. Spoken cues not built | independent | OI-136 |
+| Activity type taxonomy | directly observed (about 55 types) | flat list with variants | 12 sports | independent | water, winter, racket, gym not built |
+| Permissions footprint | directly observed | many, partly for social and commercial features | minimal set (see audit) | independent | none |
+| Trend views, best efforts, personal records, goals | directly observed (names), public doc (models) | present | training load, best efforts, critical speed, personal bests, weekly goal | independent | charts for load history not built |
+| Structured workouts and plans | directly observed (workout and plan names) | present | workouts, plans, calendar, adherence, recovery weeks | independent | coach review of thresholds (OI-141) |
+| Sensors | public doc (Bluetooth SIG) | n/a | heart rate, CSC, power, RSC | independent | no real sensor |
+| Health integration | public doc (Health Connect) | reads many record types | writes exercise, distance, heart rate | independent | no provider run |
+| Sync and accounts | inference | server side not observable | own backend and client | independent | deployment |
+| Maps and route features | directly observed (names), public doc | map destination exists | MapLibre track map, saved routes | independent | no route planning, no heatmaps, no offline packs |
+| Grade-adjusted pace, segments, photos, widgets, strength training, gear | directly observed (names only) | present | not built | inference | no validated model or scope decision |

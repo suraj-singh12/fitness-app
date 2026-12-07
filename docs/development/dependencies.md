@@ -13,7 +13,7 @@ Versions are declared in Gradle files. This table is a review aid, not a substit
 | androidx.work:work-testing 2.10.0 (test) | worker tests | Apache-2.0 |
 | AndroidX Health Connect client 1.1.0 | official Health Connect integration | Apache-2.0 |
 | JUnit 4.13.2 | JVM tests | Eclipse Public License 1.0 |
-| Robolectric 4.14.1 | local Android runtime tests | Apache-2.0 |
+| Robolectric 4.14.1 | local Android runtime tests | MIT |
 | AndroidX test libraries | instrumented/local test support | Apache-2.0 |
 
 ## UI dependencies (FEAT-006)
@@ -32,3 +32,5 @@ MapLibre Native is a rendering library. When the user explicitly enables online 
 ## Proprietary material boundary
 
 No proprietary application assets, decompiled proprietary implementation, extracted credentials, private endpoints or private signing keys are intentionally included. If such material is discovered, remove it from the current tree and assess whether Git history sanitation is required before any further publication.
+
+Full generated inventory with resolved versions and declared licences: `docs/development/dependency-licences.md`.
