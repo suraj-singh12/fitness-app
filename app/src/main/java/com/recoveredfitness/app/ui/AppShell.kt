@@ -94,11 +94,12 @@ fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark:
                     LaunchedEffect(Unit) { insights.refresh() }
                     InsightsScreen(insights.state.collectAsState().value, { insightsOpen = false }) { openActivity = it }
                 } else when (tab) {
-                    Tab.TODAY -> TodayScreen(today.state.collectAsState().value, recording, { tab = Tab.RECORD }, { openActivity = it; }, { tab = Tab.TRAINING })
+                    Tab.TODAY -> TodayScreen(today.state.collectAsState().value, recording, { tab = Tab.RECORD }, { openActivity = it; }, { tab = Tab.TRAINING }, today::moveMissed, today::skipMissed)
                     Tab.ACTIVITIES -> ActivitiesScreen(activities.state.collectAsState().value, activities::setFilter, activities::setQuery, activities::setSort, { openActivity = it }, { manual.clear(); manualEntry = true })
                     Tab.RECORD -> RecordScreen(record, host, heartRate, ticking, sensors)
                     Tab.TRAINING -> TrainingScreen(training.state.collectAsState().value, LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
-                        { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, { w -> record.selectWorkout(w.id); tab = Tab.RECORD }, { insightsOpen = true })
+                        { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, { w -> record.selectWorkout(w.id); tab = Tab.RECORD }, { insightsOpen = true },
+                        training::reschedule, training::skip, training::setRecoveryWeek, { openActivity = it })
                     Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, { u, e, p, r -> you.signIn(u, e, p, r) }, you::syncNow, you::signOut)
                 }
             }

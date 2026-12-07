@@ -52,7 +52,8 @@ import com.recoveredfitness.core.recording.RecordingSnapshot
 import com.recoveredfitness.core.recording.RecordingState
 
 @Composable
-fun TodayScreen(ui: TodayUi, recording: RecordingSnapshot, onRecord: () -> Unit, onOpenActivity: (String) -> Unit, onOpenTraining: () -> Unit) {
+fun TodayScreen(ui: TodayUi, recording: RecordingSnapshot, onRecord: () -> Unit, onOpenActivity: (String) -> Unit, onOpenTraining: () -> Unit,
+                onMoveMissed: (String, String, java.time.LocalDate) -> Unit = { _, _, _ -> }, onSkipMissed: (String, String) -> Unit = { _, _ -> }) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("today"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Today", style = MaterialTheme.typography.headlineMedium)
         if (recording.state == RecordingState.RECORDING || recording.state == RecordingState.PAUSED) {
@@ -69,6 +70,18 @@ fun TodayScreen(ui: TodayUi, recording: RecordingSnapshot, onRecord: () -> Unit,
                 Text(Fmt.sportLabel(w.sport.name) + " \u2022 " + planned(w.plannedDurationSeconds, w.plannedDistanceMeters))
                 Text(if (ui.todayDone) "Done" else "Not done yet")
                 if (!ui.todayDone && recording.state == RecordingState.IDLE) Button(onClick = onRecord) { Text("Go to Record") }
+            }
+        }
+        if (ui.missed.isNotEmpty()) {
+            SectionTitle("Missed sessions")
+            ui.missed.take(3).forEach { m ->
+                AppCard(Modifier.testTag("missed-${m.entryId}")) {
+                    Text(m.workoutName + ", planned " + m.date, style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onMoveMissed(m.planId, m.entryId, java.time.LocalDate.now()) }, modifier = Modifier.testTag("missed-move-${m.entryId}")) { Text("Move to today") }
+                        OutlinedButton(onClick = { onSkipMissed(m.planId, m.entryId) }, modifier = Modifier.testTag("missed-skip-${m.entryId}")) { Text("Skip it") }
+                    }
+                }
             }
         }
         SectionTitle("Last 7 days")

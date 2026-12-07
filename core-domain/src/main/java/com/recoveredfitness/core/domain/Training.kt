@@ -41,13 +41,18 @@ data class Workout(val id: String, val name: String, val sport: ActivityType, va
     val plannedDistanceMeters: Double get() = expandedSteps().sumOf { it.distanceMeters ?: 0.0 }
 }
 
-data class PlanEntry(val id: String, val date: LocalDate, val workoutId: String)
+/** [skipped] is the athlete's decision not to do this session. It is kept for history but is not held against adherence. */
+data class PlanEntry(val id: String, val date: LocalDate, val workoutId: String, val skipped: Boolean = false)
 
-data class TrainingPlan(val id: String, val name: String, val entries: List<PlanEntry>, val startDate: LocalDate? = null) {
-    init { require(name.isNotBlank() && name.length <= 200) { "name must be 1 to 200 characters" } }
+/** [recoveryWeekStarts] holds the Monday of each week the athlete marked as a recovery week. */
+data class TrainingPlan(val id: String, val name: String, val entries: List<PlanEntry>, val startDate: LocalDate? = null, val recoveryWeekStarts: Set<LocalDate> = emptySet()) {
+    init {
+        require(name.isNotBlank() && name.length <= 200) { "name must be 1 to 200 characters" }
+        require(recoveryWeekStarts.all { it.dayOfWeek == java.time.DayOfWeek.MONDAY }) { "a recovery week is identified by its Monday" }
+    }
 }
 
-enum class AdherenceStatus { COMPLETED, PARTIAL, MISSED, TODAY, UPCOMING }
+enum class AdherenceStatus { COMPLETED, PARTIAL, MISSED, TODAY, UPCOMING, SKIPPED }
 
 data class EntryAdherence(val entry: PlanEntry, val workout: Workout?, val status: AdherenceStatus, val activityId: String? = null, val achievedFraction: Double? = null)
 
@@ -55,6 +60,7 @@ data class AdherenceSummary(val entries: List<EntryAdherence>) {
     val completed get() = entries.count { it.status == AdherenceStatus.COMPLETED }
     val partial get() = entries.count { it.status == AdherenceStatus.PARTIAL }
     val missed get() = entries.count { it.status == AdherenceStatus.MISSED }
+    val skipped get() = entries.count { it.status == AdherenceStatus.SKIPPED }
     /** Completed share of entries that are already due. Null when nothing is due yet, so the UI shows no figure instead of a made-up zero. */
     val adherenceFraction: Double? get() = (completed + partial + missed).takeIf { it > 0 }?.let { completed.toDouble() / it }
 }
@@ -80,6 +86,7 @@ object PlanAdherence {
                     val f = fraction(workout!!, best)
                     EntryAdherence(entry, workout, if (f >= completionThreshold) AdherenceStatus.COMPLETED else AdherenceStatus.PARTIAL, best.id, f)
                 }
+                entry.skipped -> EntryAdherence(entry, workout, AdherenceStatus.SKIPPED)
                 entry.date.isBefore(today) -> EntryAdherence(entry, workout, AdherenceStatus.MISSED)
                 entry.date == today -> EntryAdherence(entry, workout, AdherenceStatus.TODAY)
                 else -> EntryAdherence(entry, workout, AdherenceStatus.UPCOMING)

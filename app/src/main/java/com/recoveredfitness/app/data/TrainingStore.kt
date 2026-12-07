@@ -34,13 +34,18 @@ object TrainingJson {
         if (o.has("distanceMeters")) o.getDouble("distanceMeters") else null, TargetKind.valueOf(o.optString("target", "NONE")),
         if (o.has("targetLow")) o.getDouble("targetLow") else null, if (o.has("targetHigh")) o.getDouble("targetHigh") else null)
 
-    fun plan(p: TrainingPlan): JSONObject = JSONObject().apply { p.startDate?.let { put("startDate", it.toString()) } }.put("entries", JSONArray().apply {
-        p.entries.forEach { put(JSONObject().put("id", it.id).put("date", it.date.toString()).put("workoutId", it.workoutId)) }
+    /** `skipped` and `recoveryWeeks` are written only when set, so plans without them keep the shape older builds wrote and read. */
+    fun plan(p: TrainingPlan): JSONObject = JSONObject().apply {
+        p.startDate?.let { put("startDate", it.toString()) }
+        if (p.recoveryWeekStarts.isNotEmpty()) put("recoveryWeeks", JSONArray(p.recoveryWeekStarts.sorted().map { it.toString() }))
+    }.put("entries", JSONArray().apply {
+        p.entries.forEach { put(JSONObject().put("id", it.id).put("date", it.date.toString()).put("workoutId", it.workoutId).apply { if (it.skipped) put("skipped", true) }) }
     })
 
     fun plan(id: String, name: String, data: JSONObject): TrainingPlan = TrainingPlan(id, name, data.getJSONArray("entries").let { arr -> (0 until arr.length()).map { i ->
-        val e = arr.getJSONObject(i); PlanEntry(e.getString("id"), LocalDate.parse(e.getString("date")), e.getString("workoutId"))
-    } }, data.optString("startDate").takeIf { it.isNotEmpty() }?.let(LocalDate::parse))
+        val e = arr.getJSONObject(i); PlanEntry(e.getString("id"), LocalDate.parse(e.getString("date")), e.getString("workoutId"), e.optBoolean("skipped", false))
+    } }, data.optString("startDate").takeIf { it.isNotEmpty() }?.let(LocalDate::parse),
+        data.optJSONArray("recoveryWeeks")?.let { arr -> (0 until arr.length()).map { LocalDate.parse(arr.getString(it)) }.toSet() }.orEmpty())
 }
 
 /** A document that has local changes the server has not accepted, or a tombstone to propagate. */

@@ -13,6 +13,7 @@ import com.recoveredfitness.core.domain.AdherenceStatus
 import com.recoveredfitness.core.domain.AdherenceSummary
 import com.recoveredfitness.core.domain.GuidanceState
 import com.recoveredfitness.core.domain.PlanAdherence
+import com.recoveredfitness.core.domain.PlanEdits
 import com.recoveredfitness.core.domain.PlanEntry
 import com.recoveredfitness.core.domain.RecordedActivity
 import com.recoveredfitness.core.domain.TrainingPlan
@@ -38,13 +39,24 @@ inline fun <reified T : ViewModel> factory(crossinline create: () -> T) = object
 data class TodayUi(
     val loaded: Boolean = false, val weekActivities: Int = 0, val weekMeters: Double = 0.0, val weekMovingMillis: Long = 0,
     val goalMeters: Double? = null, val todayWorkouts: List<Workout> = emptyList(), val todayDone: Boolean = false,
-    val latest: ActivitySummary? = null, val adherence: AdherenceSummary? = null
+    val latest: ActivitySummary? = null, val adherence: AdherenceSummary? = null,
+    /** Sessions from the last 7 days that were planned and not done, with the plan that holds them, so the athlete can move or skip them. */
+    val missed: List<MissedSession> = emptyList()
 )
+
+data class MissedSession(val planId: String, val entryId: String, val date: LocalDate, val workoutName: String)
 
 class TodayViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault(),
                      private val nowMillis: () -> Long = System::currentTimeMillis) : ViewModel() {
     private val mutable = MutableStateFlow(TodayUi())
     val state: StateFlow<TodayUi> = mutable
+
+    fun moveMissed(planId: String, entryId: String, date: LocalDate) = edit(planId) { PlanEdits.reschedule(it, entryId, date) }
+    fun skipMissed(planId: String, entryId: String) = edit(planId) { PlanEdits.setSkipped(it, entryId, true) }
+    private fun edit(planId: String, change: (TrainingPlan) -> TrainingPlan) = viewModelScope.launch {
+        withContext(c.io) { c.training.plans().firstOrNull { it.id == planId }?.let { c.training.savePlan(change(it)) }; runCatching { c.sync.onDocumentsChanged() } }
+        refresh()
+    }
 
     fun refresh() = viewModelScope.launch {
         mutable.value = withContext(c.io) {
@@ -54,8 +66,12 @@ class TodayViewModel(private val c: AppContainer, private val today: () -> Local
             val workouts = c.training.workouts().associateBy { it.id }
             val adherence = PlanAdherence.evaluate(c.training.plans().flatMap { it.entries }, workouts, all, today(), zone)
             val todays = adherence.entries.filter { it.entry.date == today() }
+            val plans = c.training.plans()
+            val missed = adherence.entries.filter { it.status == AdherenceStatus.MISSED && !it.entry.date.isBefore(today().minusDays(7)) }.mapNotNull { e ->
+                plans.firstOrNull { p -> p.entries.any { it.id == e.entry.id } }?.let { MissedSession(it.id, e.entry.id, e.entry.date, e.workout?.name ?: "Workout no longer exists") }
+            }.sortedByDescending { it.date }
             TodayUi(true, week.size, week.sumOf { it.metrics.distanceMeters }, week.sumOf { it.metrics.movingMillis }, c.goals.weeklyDistanceGoal()?.targetValue,
-                todays.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() })
+                todays.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() }, missed)
         }
     }
 }
@@ -210,7 +226,8 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
 // ---------------------------------------------------------------- Training
 
 data class TrainingUi(val loaded: Boolean = false, val workouts: List<Workout> = emptyList(), val plans: List<TrainingPlan> = emptyList(), val adherence: AdherenceSummary? = null,
-                      val goalMeters: Double? = null, val weekMeters: Double = 0.0, val message: String? = null)
+                      val goalMeters: Double? = null, val weekMeters: Double = 0.0, val message: String? = null,
+                      val activities: List<ActivitySummary> = emptyList(), val recoveryWeeks: Set<LocalDate> = emptySet())
 
 class TrainingViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault(),
                         private val nowMillis: () -> Long = System::currentTimeMillis) : ViewModel() {
@@ -222,7 +239,8 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
             val workouts = c.training.workouts(); val plans = c.training.plans(); val all = c.activities.listActivities()
             val weekStart = nowMillis() - 7L * 24 * 3_600_000
             TrainingUi(true, workouts, plans, PlanAdherence.evaluate(plans.flatMap { it.entries }, workouts.associateBy { it.id }, all, today(), zone),
-                c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis >= weekStart }.sumOf { it.metrics.distanceMeters })
+                c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis >= weekStart }.sumOf { it.metrics.distanceMeters },
+                activities = all, recoveryWeeks = plans.flatMap { it.recoveryWeekStarts }.toSet())
         }
         mutable.update { ui.copy(message = it.message) }
     }
@@ -243,6 +261,29 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
     fun unschedule(planId: String, entryId: String) = viewModelScope.launch {
         withContext(c.io) { c.training.plans().firstOrNull { it.id == planId }?.let { p -> c.training.savePlan(p.copy(entries = p.entries.filter { it.id != entryId })) }; runCatching { c.sync.onDocumentsChanged() } }
         refresh()
+    }
+
+    /** Moves a session to another day. A skipped session that is moved becomes planned again. */
+    fun reschedule(planId: String, entryId: String, date: LocalDate) = editPlan(planId, "Moved to $date") { PlanEdits.reschedule(it, entryId, date) }
+
+    fun skip(planId: String, entryId: String, skipped: Boolean) = editPlan(planId, if (skipped) "Session skipped" else "Session restored") { PlanEdits.setSkipped(it, entryId, skipped) }
+
+    /** Marks or unmarks the week of [anyDay] as a recovery week. It is stored on the plan named "My plan", which is created when needed, and removed from every plan when unmarked. */
+    fun setRecoveryWeek(anyDay: LocalDate, recovery: Boolean, planName: String = "My plan") = viewModelScope.launch {
+        withContext(c.io) {
+            val plans = c.training.plans()
+            if (recovery) {
+                val plan = plans.firstOrNull { it.name == planName } ?: TrainingPlan(UUID.randomUUID().toString(), planName, emptyList(), anyDay)
+                c.training.savePlan(PlanEdits.setRecoveryWeek(plan, anyDay, true))
+            } else plans.filter { PlanEdits.mondayOf(anyDay) in it.recoveryWeekStarts }.forEach { c.training.savePlan(PlanEdits.setRecoveryWeek(it, anyDay, false)) }
+            runCatching { c.sync.onDocumentsChanged() }
+        }
+        say(if (recovery) "Marked as a recovery week" else "Recovery week removed"); refresh()
+    }
+
+    private fun editPlan(planId: String, message: String, edit: (TrainingPlan) -> TrainingPlan) = viewModelScope.launch {
+        withContext(c.io) { c.training.plans().firstOrNull { it.id == planId }?.let { c.training.savePlan(edit(it)) }; runCatching { c.sync.onDocumentsChanged() } }
+        say(message); refresh()
     }
 
     fun saveWeeklyGoalKm(km: Double?) = viewModelScope.launch {

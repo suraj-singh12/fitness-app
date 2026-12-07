@@ -69,7 +69,10 @@ object WorkoutForm {
 
 @Composable
 fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) -> Unit, onDeleteWorkout: (String) -> Unit, onSchedule: (String, LocalDate) -> Unit,
-                   onUnschedule: (String, String) -> Unit, onGoal: (Double?) -> Unit, onStartWorkout: (Workout) -> Unit, onInsights: (() -> Unit)? = null) {
+                   onUnschedule: (String, String) -> Unit, onGoal: (Double?) -> Unit, onStartWorkout: (Workout) -> Unit, onInsights: (() -> Unit)? = null,
+                   onReschedule: (String, String, LocalDate) -> Unit = { _, _, _ -> }, onSkip: (String, String, Boolean) -> Unit = { _, _, _ -> },
+                   onRecoveryWeek: (LocalDate, Boolean) -> Unit = { _, _ -> }, onOpenActivity: (String) -> Unit = {}) {
+    var monthView by rememberSaveable { mutableStateOf(false) }
     var building by rememberSaveable { mutableStateOf(false) }
     var scheduling by remember { mutableStateOf<Workout?>(null) }
     var deleting by remember { mutableStateOf<Workout?>(null) }
@@ -89,17 +92,25 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
         }
 
         SectionTitle("Plan")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!monthView, { monthView = false }, label = { Text("List") }, modifier = Modifier.testTag("plan-list-toggle"))
+            FilterChip(monthView, { monthView = true }, label = { Text("Month") }, modifier = Modifier.testTag("plan-month-toggle"))
+        }
         val entries = ui.adherence?.entries.orEmpty()
-        if (entries.isEmpty()) EmptyState("Nothing scheduled", "Create a workout below, then schedule it on a day.")
+        if (monthView) PlanCalendarSection(ui, today, onSchedule = onSchedule, onReschedule = onReschedule, onSkip = onSkip, onRecoveryWeek = onRecoveryWeek, onOpenActivity = onOpenActivity)
+        else if (entries.isEmpty()) EmptyState("Nothing scheduled", "Create a workout below, then schedule it on a day.")
         else {
-            ui.adherence?.adherenceFraction?.let { Text("Adherence: %.0f%% of due sessions completed (%d completed, %d partial, %d missed)".format(it * 100, ui.adherence.completed, ui.adherence.partial, ui.adherence.missed)) }
+            ui.adherence?.adherenceFraction?.let { Text("Adherence: %.0f%% of due sessions completed (%d completed, %d partial, %d missed)".format(it * 100, ui.adherence.completed, ui.adherence.partial, ui.adherence.missed) + if (ui.adherence.skipped > 0) ", ${ui.adherence.skipped} skipped" else "") }
             entries.filter { !it.entry.date.isBefore(today.minusDays(14)) }.forEach { e ->
                 AppCard {
                     Text("${e.entry.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())} ${e.entry.date}: ${e.workout?.name ?: "Workout no longer exists"}", style = MaterialTheme.typography.titleSmall)
-                    Text(when (e.status) {
-                        AdherenceStatus.COMPLETED -> "Completed"; AdherenceStatus.PARTIAL -> "Partly done (${"%.0f".format((e.achievedFraction ?: 0.0) * 100)}% of plan)"
-                        AdherenceStatus.MISSED -> "Missed"; AdherenceStatus.TODAY -> "Due today"; AdherenceStatus.UPCOMING -> "Upcoming" })
+                    Text(statusLabel(e))
                     val plan = ui.plans.firstOrNull { p -> p.entries.any { it.id == e.entry.id } }
+                    if (plan != null && e.status == AdherenceStatus.MISSED) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onReschedule(plan.id, e.entry.id, today) }, modifier = Modifier.testTag("list-move-${e.entry.id}")) { Text("Move to today") }
+                        OutlinedButton(onClick = { onSkip(plan.id, e.entry.id, true) }, modifier = Modifier.testTag("list-skip-${e.entry.id}")) { Text("Skip") }
+                    }
+                    if (plan != null && e.status == AdherenceStatus.SKIPPED) OutlinedButton(onClick = { onSkip(plan.id, e.entry.id, false) }) { Text("Restore") }
                     if (plan != null && e.status != AdherenceStatus.COMPLETED) TextButton(onClick = { onUnschedule(plan.id, e.entry.id) }) { Text("Remove from plan") }
                 }
             }
