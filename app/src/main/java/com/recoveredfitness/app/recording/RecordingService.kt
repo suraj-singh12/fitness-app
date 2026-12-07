@@ -29,7 +29,8 @@ import com.recoveredfitness.core.recording.RecordingState
 class RecordingService : Service(), LocationListener {
     private val database by lazy { RecoveredFitnessDatabase(this) }
     private val controller by lazy {
-        RecordingController(RecordingCheckpointStore(database), ActivityStore(database), RecoveryDiagnosticsStore(database), SystemRecordingClock(this))
+        RecordingController(RecordingCheckpointStore(database), ActivityStore(database), RecoveryDiagnosticsStore(database), SystemRecordingClock(this),
+            onActivitySaved = { id -> com.recoveredfitness.app.sync.SyncCoordinator.from(this, database).onActivitySaved(id) })
     }
     private var locationManager: LocationManager? = null
     private var recoveryResult: RecoveryResult = RecoveryResult.None

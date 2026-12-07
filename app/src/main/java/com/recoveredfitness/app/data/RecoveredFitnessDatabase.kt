@@ -18,6 +18,7 @@ import com.recoveredfitness.core.domain.RecordedActivity
 import com.recoveredfitness.core.domain.RecordingSegment
 import com.recoveredfitness.core.domain.SavedRoute
 import com.recoveredfitness.core.domain.Split
+import com.recoveredfitness.core.export.ExportedSensorSample
 import org.json.JSONObject
 
 /** Schema lives in [SchemaMigrations]; a fresh install and an upgrade run the same versioned statements. */
@@ -59,7 +60,26 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
         } finally { db.endTransaction() }
     }
 
-    private fun insertActivity(db: SQLiteDatabase, activity: RecordedActivity) {
+    /**
+     * Saves an activity together with its sensor samples (heart rate, cadence, power) in one transaction, for import and restore.
+     * Returns false and writes nothing when the activity id already exists.
+     */
+    fun saveActivityWithSensors(activity: RecordedActivity, sensors: List<ExportedSensorSample>): Boolean {
+        val db = database.writableDatabase
+        db.beginTransaction()
+        try {
+            val inserted = insertActivity(db, activity)
+            if (inserted) sensors.forEach { x ->
+                db.insertOrThrow("sensor_samples", null, ContentValues().apply {
+                    put("recording_session_id", activity.summary.id); put("timestamp_ms", x.timestampMillis); put("sensor_type", x.sensorType); put("value", x.value); put("unit", x.unit); put("metadata", x.metadata)
+                })
+            }
+            db.setTransactionSuccessful()
+            return inserted
+        } finally { db.endTransaction() }
+    }
+
+    private fun insertActivity(db: SQLiteDatabase, activity: RecordedActivity): Boolean {
         val s = activity.summary
         val m = s.metrics
         val inserted = db.insertWithOnConflict("activities", null, ContentValues().apply {
@@ -69,7 +89,7 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
             put("elevation_gain_m", m.elevationGainMeters); put("elevation_loss_m", m.elevationLossMeters)
             put("average_speed_mps", m.averageSpeedMetersPerSecond); put("average_moving_speed_mps", m.averageMovingSpeedMetersPerSecond); put("max_speed_mps", m.maxSpeedMetersPerSecond)
         }, SQLiteDatabase.CONFLICT_IGNORE)
-        if (inserted == -1L) return // already finalized: observations are immutable and ids are stable
+        if (inserted == -1L) return false // already finalized: observations are immutable and ids are stable
         activity.points.forEachIndexed { index, p ->
             db.insertOrThrow("activity_points", null, ContentValues().apply {
                 put("activity_id", s.id); put("sequence", index); put("timestamp_ms", p.timestampMillis)
@@ -107,6 +127,7 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
                 put("activity_id", s.id); put("method_version", p.methodVersion); put("parameters", JSONObject(p.parameters as Map<*, *>).toString()); put("input_hash", p.inputHash)
             })
         }
+        return true
     }
 
     private val summaryColumns = "id,type,started_at,ended_at,elapsed_ms,moving_ms,distance_m,elevation_gain_m,elevation_loss_m,average_speed_mps,average_moving_speed_mps,max_speed_mps,name,notes,edited_at,active_ms"
@@ -267,6 +288,15 @@ class SensorSampleStore(private val database: RecoveredFitnessDatabase) {
             put("metadata", if (rrIntervals.isEmpty()) null else rrIntervals.joinToString(","))
         })
     }
+    /** Every stored sample of a recording or activity in the export representation, ordered by time, type then insertion. */
+    fun samplesFor(recordingSessionId: String): List<ExportedSensorSample> {
+        val out = mutableListOf<ExportedSensorSample>()
+        database.readableDatabase.rawQuery("SELECT timestamp_ms,sensor_type,value,unit,metadata FROM sensor_samples WHERE recording_session_id=? ORDER BY timestamp_ms, sensor_type, id", arrayOf(recordingSessionId)).use { c ->
+            while (c.moveToNext()) out += ExportedSensorSample(c.getLong(0), c.getString(1), c.getDouble(2), c.getString(3), if (c.isNull(4)) null else c.getString(4))
+        }
+        return out
+    }
+
     fun heartRatesForSession(recordingSessionId: String): List<StoredHeartRateSample> {
         val out = mutableListOf<StoredHeartRateSample>()
         database.readableDatabase.rawQuery("SELECT timestamp_ms,value FROM sensor_samples WHERE recording_session_id=? AND sensor_type='heart_rate' ORDER BY timestamp_ms", arrayOf(recordingSessionId)).use { c ->

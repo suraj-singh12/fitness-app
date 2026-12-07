@@ -26,7 +26,18 @@ class ActivityImportService(private val calculator: ActivityCalculator = Activit
         return importDecoded(points, xml, type, "TCX")
     }
 
-    enum class Format { GPX, TCX, FIT }
+    enum class Format {
+        GPX, TCX, FIT;
+        companion object {
+            /** Detects the format from the first bytes of a file: the `.FIT` signature, else the TCX or GPX root element. Defaults to GPX. */
+            fun detect(head: ByteArray, length: Int = head.size): Format {
+                val n = minOf(length, head.size)
+                if (n >= 12 && String(head, 8, 4, Charsets.ISO_8859_1) == ".FIT") return FIT
+                val text = String(head, 0, n, Charsets.ISO_8859_1)
+                return if (text.contains("TrainingCenterDatabase")) TCX else GPX
+            }
+        }
+    }
 
     /**
      * Streaming import with a byte limit and cooperative cancellation (throws [ImportCancelledException]). Heart rate, cadence and power

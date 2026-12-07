@@ -183,4 +183,42 @@ object ActivityDtoMapper {
             activity.provenance?.let { ProvenanceDto(it.methodVersion, it.parameters, it.inputHash) }, streams)
         return dto.copy(contentHash = SyncContractJson.contentHash(dto))
     }
+
+    /**
+     * Rebuilds a stored activity from a canonical DTO that carries streams. Splits are not part of the contract and come back empty;
+     * average speeds are derived from the summary. Returns null when the DTO has no position streams.
+     */
+    fun fromDto(dto: ActivityDto): Pair<RecordedActivity, List<ExportedSensorSample>>? {
+        val streams = dto.streams ?: return null
+        val lat = streams.firstOrNull { it.kind == StreamKind.LATITUDE } ?: return null
+        val lon = streams.firstOrNull { it.kind == StreamKind.LONGITUDE } ?: return null
+        fun byTime(kind: StreamKind): Map<Long, Double?> = streams.firstOrNull { it.kind == kind }?.let { st -> st.tMillis.indices.associate { st.tMillis[it] to st.values[it] } }.orEmpty()
+        val lonAt = byTime(StreamKind.LONGITUDE); val alt = byTime(StreamKind.ALTITUDE); val acc = byTime(StreamKind.HORIZONTAL_ACCURACY); val spd = byTime(StreamKind.SPEED)
+        val points = lat.tMillis.indices.mapNotNull { i ->
+            val t = lat.tMillis[i]; val la = lat.values[i]; val lo = lonAt[t]
+            if (la == null || lo == null) null else com.recoveredfitness.core.domain.GeoPoint(t, la, lo, alt[t], acc[t]?.toFloat(), spd[t]?.toFloat())
+        }
+        val sum = dto.summary
+        val elapsed = sum?.elapsedMillis ?: (dto.endedAtMillis - dto.startedAtMillis)
+        val distance = sum?.distanceMeters ?: 0.0
+        fun rate(millis: Long) = if (millis > 0) distance / (millis / 1000.0) else 0.0
+        val metrics = com.recoveredfitness.core.domain.ActivityMetrics(elapsed, sum?.movingMillis ?: elapsed, distance, sum?.elevationGainMeters ?: 0.0, sum?.elevationLossMeters ?: 0.0,
+            rate(elapsed), rate(sum?.movingMillis ?: elapsed), spd.values.filterNotNull().maxOrNull() ?: 0.0, sum?.activeMillis ?: elapsed)
+        val type = runCatching { com.recoveredfitness.core.domain.ActivityType.valueOf(dto.type) }.getOrDefault(com.recoveredfitness.core.domain.ActivityType.OTHER)
+        val timing = com.recoveredfitness.core.domain.ActivityTiming(
+            dto.timing.segments.map { com.recoveredfitness.core.domain.RecordingSegment(it.index, it.startedAtMillis, 0, it.endedAtMillis, it.activeMillis) },
+            dto.timing.pauses.map { com.recoveredfitness.core.domain.PauseInterval(it.index, runCatching { com.recoveredfitness.core.domain.PauseType.valueOf(it.type) }.getOrDefault(com.recoveredfitness.core.domain.PauseType.SYSTEM), it.startedAtMillis, 0, it.endedAtMillis, it.durationMillis) },
+            dto.timing.discontinuities.map { com.recoveredfitness.core.domain.Discontinuity(it.atMillis, runCatching { com.recoveredfitness.core.domain.DiscontinuityKind.valueOf(it.kind) }.getOrDefault(com.recoveredfitness.core.domain.DiscontinuityKind.PROCESS_RESTART), it.gapMillis, it.detail) })
+        val summary = ActivitySummaryFactory.create(dto, type, metrics)
+        fun sensors(kind: StreamKind, type: String, unit: String) = streams.firstOrNull { it.kind == kind }?.let { st ->
+            st.tMillis.indices.mapNotNull { i -> st.values[i]?.let { ExportedSensorSample(st.tMillis[i], type, it, unit) } }
+        }.orEmpty()
+        val samples = sensors(StreamKind.HEART_RATE, SensorTypes.HEART_RATE, "bpm") + sensors(StreamKind.CADENCE, SensorTypes.CADENCE, "rpm") + sensors(StreamKind.POWER, SensorTypes.POWER, "W")
+        return RecordedActivity(summary, points, timing, dto.provenance?.let { com.recoveredfitness.core.domain.CalculationProvenance(it.methodVersion, it.parameters, it.inputHash) }) to samples
+    }
+}
+
+private object ActivitySummaryFactory {
+    fun create(dto: ActivityDto, type: com.recoveredfitness.core.domain.ActivityType, metrics: com.recoveredfitness.core.domain.ActivityMetrics) =
+        com.recoveredfitness.core.domain.ActivitySummary(dto.id, type, dto.startedAtMillis, dto.endedAtMillis, metrics, emptyList(), dto.name, dto.notes, dto.editedAtMillis)
 }

@@ -72,6 +72,7 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var store: ActivityStore
     private lateinit var database: RecoveredFitnessDatabase
+    private val syncCoordinator by lazy { com.recoveredfitness.app.sync.SyncCoordinator.from(this, database) }
     private lateinit var sensorClient: BleHeartRateClient
     private lateinit var sensorStore: SensorSampleStore
     private lateinit var integrationStore: IntegrationExportStore
@@ -352,6 +353,7 @@ class MainActivity : Activity() {
         box += name; box += notes
         box += button("Save metadata") {
             store.editActivityMetadata(id, name.text.toString().ifBlank { null }, notes.text.toString().ifBlank { null })
+            runCatching { syncCoordinator.onMetadataEdited(id) }
             toast("Metadata saved; original observations unchanged"); render()
         }
         val heartRates = sensorStore.heartRatesForSession(a.id).map { TimedHeartRate(it.timestampMillis, it.beatsPerMinute) }
@@ -397,7 +399,7 @@ class MainActivity : Activity() {
         }.also { it.isEnabled = !alreadyExported }
         box += button("Delete activity") {
             AlertDialog.Builder(this).setTitle("Delete activity?").setMessage("This deletes the saved activity and its observations from local storage.")
-                .setPositiveButton("Delete") { _, _ -> store.deleteActivity(id); screen = Screen.HISTORY; render() }
+                .setPositiveButton("Delete") { _, _ -> store.deleteActivity(id); runCatching { syncCoordinator.onDeleted(listOf(id)) }; screen = Screen.HISTORY; render() }
                 .setNegativeButton("Cancel", null).show()
         }
         return box
@@ -533,7 +535,7 @@ class MainActivity : Activity() {
         }
         box += button("Delete all saved activities") {
             AlertDialog.Builder(this).setTitle("Delete all activities?").setMessage("This permanently deletes local saved activities.")
-                .setPositiveButton("Delete all") { _, _ -> store.deleteActivities(store.listActivities().map { it.id }); render() }
+                .setPositiveButton("Delete all") { _, _ -> val all = store.listActivities().map { it.id }; store.deleteActivities(all); runCatching { syncCoordinator.onDeleted(all) }; render() }
                 .setNegativeButton("Cancel", null).show()
         }
         return box
@@ -559,10 +561,19 @@ class MainActivity : Activity() {
     private suspend fun importFile(uri: Uri) {
         try {
             val result = withContext(Dispatchers.IO) {
-                val xml = contentResolver.openInputStream(uri)?.use { input -> BoundedTextReader.read(input) { !isActive } } ?: return@withContext null
-                val parsed = if (xml.contains("TrainingCenterDatabase")) ActivityImportService().importTcx(xml) else ActivityImportService().importGpx(xml)
+                val parsed = try {
+                    contentResolver.openInputStream(uri)?.use { raw ->
+                        val input = java.io.BufferedInputStream(raw, 8192)
+                        input.mark(4096)
+                        val head = ByteArray(4096); val n = input.read(head).coerceAtLeast(0); input.reset()
+                        ActivityImportService().importStream(ActivityImportService.Format.detect(head, n), input, limitBytes = BoundedTextReader.DEFAULT_LIMIT_BYTES) { !isActive }
+                    }
+                } catch (e: com.recoveredfitness.core.export.ImportCancelledException) { throw CancellationException("import cancelled") } ?: return@withContext null
                 val duplicate = parsed is ActivityImportService.ImportResult.Success && store.loadActivity(parsed.activity.summary.id) != null
-                if (parsed is ActivityImportService.ImportResult.Success && !duplicate) store.saveActivity(parsed.activity)
+                if (parsed is ActivityImportService.ImportResult.Success && !duplicate) {
+                    store.saveActivityWithSensors(parsed.activity, parsed.sensorSamples)
+                    runCatching { syncCoordinator.onActivitySaved(parsed.activity.summary.id) }
+                }
                 parsed to duplicate
             }
             if (result == null) { toast("Unable to read selected file"); return }

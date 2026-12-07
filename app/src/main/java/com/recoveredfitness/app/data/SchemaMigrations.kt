@@ -49,7 +49,14 @@ object SchemaMigrations {
             db.execSQL("CREATE TABLE IF NOT EXISTS routes(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS route_points(route_id TEXT NOT NULL, sequence INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL, altitude_m REAL, PRIMARY KEY(route_id, sequence), FOREIGN KEY(route_id) REFERENCES routes(id) ON DELETE CASCADE)")
         },
-        Migration(9, "stage 0: cascades, indexes, segments, pauses, splits, provenance, diagnostics") { db, ctx -> migrateToV9(db, ctx) }
+        Migration(9, "stage 0: cascades, indexes, segments, pauses, splits, provenance, diagnostics") { db, ctx -> migrateToV9(db, ctx) },
+        Migration(10, "durable sync outbox, known server versions and sync state") { db, _ ->
+            // No foreign key to activities: a delete tombstone must outlive the activity row it describes.
+            db.execSQL("CREATE TABLE sync_outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, activity_id TEXT NOT NULL, change_json TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL DEFAULT 0, last_error TEXT, state TEXT NOT NULL DEFAULT 'PENDING' CHECK(state IN ('PENDING','FAILED')), created_at INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX sync_outbox_due ON sync_outbox(state, next_attempt_at, seq)")
+            db.execSQL("CREATE TABLE sync_versions(activity_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE sync_state(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+        }
     )
 
     val currentVersion: Int get() = all.last().version

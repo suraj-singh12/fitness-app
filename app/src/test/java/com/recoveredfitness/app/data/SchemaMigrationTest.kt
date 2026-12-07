@@ -132,6 +132,24 @@ class SchemaMigrationTest {
     }
 
     @Test
+    fun `v10 adds the sync tables to a version 9 database and keeps its activities`() {
+        build { db ->
+            SchemaMigrations.migrate(db, 0, 9); db.version = 9
+            db.execSQL("INSERT INTO activities(id,type,started_at,ended_at,elapsed_ms,moving_ms,distance_m,elevation_gain_m,elevation_loss_m,average_speed_mps,average_moving_speed_mps,max_speed_mps,active_ms) VALUES('v9',\'RUN\',1,2,1,1,1.0,0,0,1,1,1,1)")
+        }
+        val helper = RecoveredFitnessDatabase(context)
+        val db = helper.readableDatabase
+        assertEquals(10, db.version)
+        val names = mutableSetOf<String>()
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type IN ('table','index')", null).use { while (it.moveToNext()) names += it.getString(0) }
+        listOf("sync_outbox", "sync_versions", "sync_state", "sync_outbox_due").forEach { assertTrue("missing $it", it in names) }
+        assertTrue(ActivityStore(helper).loadActivity("v9") != null)
+        // a delete tombstone must not depend on the activity row
+        db.execSQL("PRAGMA foreign_keys=ON"); helper.writableDatabase.execSQL("INSERT INTO sync_outbox(activity_id,change_json,created_at) VALUES('gone','{}',1)")
+        helper.close()
+    }
+
+    @Test
     fun `legacy v1 checkpoint payload is imported as an in-progress session`() {
         build {
             HistoricalSchemas.create(it, 1)

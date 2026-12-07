@@ -32,7 +32,8 @@ class RecordingController(
     private val clock: RecordingClock,
     private val publisher: (RecordingSnapshot, LiveRecording) -> Unit = { s, l -> RecordingStateCenter.publish(s, l) },
     private val notifier: (String) -> Unit = { RecordingStateCenter.postNotice(it) },
-    private val beforeFinalizeCommit: () -> Unit = {}
+    private val beforeFinalizeCommit: () -> Unit = {},
+    private val onActivitySaved: (String) -> Unit = {}
 ) {
     private var machine = RecordingStateMachine()
     val snapshot: RecordingSnapshot get() = machine.snapshot
@@ -114,6 +115,7 @@ class RecordingController(
                 activityStore.finalizeRecording(outcome.activity, beforeSnapshot.sessionId!!, beforeFinalizeCommit)
                 machine = staged
                 publish()
+                runCatching { onActivitySaved(outcome.activity.summary.id) } // sync queuing must never undo a saved activity
                 StopOutcome.Saved(outcome.activity.summary.id)
             } catch (e: Exception) {
                 machine = before
