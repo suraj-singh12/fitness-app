@@ -1,0 +1,296 @@
+package com.recoveredfitness.app.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.recoveredfitness.app.data.AthleteProfile
+import com.recoveredfitness.app.sync.SyncSettings
+import com.recoveredfitness.core.analytics.ZoneModel
+import com.recoveredfitness.core.domain.ActivitySummary
+import com.recoveredfitness.core.domain.ActivityType
+import com.recoveredfitness.core.domain.AdherenceStatus
+import com.recoveredfitness.core.domain.AdherenceSummary
+import com.recoveredfitness.core.domain.GuidanceState
+import com.recoveredfitness.core.domain.PlanAdherence
+import com.recoveredfitness.core.domain.PlanEntry
+import com.recoveredfitness.core.domain.RecordedActivity
+import com.recoveredfitness.core.domain.TrainingPlan
+import com.recoveredfitness.core.domain.Workout
+import com.recoveredfitness.core.domain.WorkoutGuidance
+import com.recoveredfitness.core.sync.HttpSyncTransport
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+inline fun <reified T : ViewModel> factory(crossinline create: () -> T) = object : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST") override fun <V : ViewModel> create(modelClass: Class<V>): V = create() as V
+}
+
+// ---------------------------------------------------------------- Today
+
+data class TodayUi(
+    val loaded: Boolean = false, val weekActivities: Int = 0, val weekMeters: Double = 0.0, val weekMovingMillis: Long = 0,
+    val goalMeters: Double? = null, val todayWorkouts: List<Workout> = emptyList(), val todayDone: Boolean = false,
+    val latest: ActivitySummary? = null, val adherence: AdherenceSummary? = null
+)
+
+class TodayViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault(),
+                     private val nowMillis: () -> Long = System::currentTimeMillis) : ViewModel() {
+    private val mutable = MutableStateFlow(TodayUi())
+    val state: StateFlow<TodayUi> = mutable
+
+    fun refresh() = viewModelScope.launch {
+        mutable.value = withContext(c.io) {
+            val all = c.activities.listActivities()
+            val weekStart = nowMillis() - 7L * 24 * 3_600_000
+            val week = all.filter { it.startedAtMillis >= weekStart }
+            val workouts = c.training.workouts().associateBy { it.id }
+            val adherence = PlanAdherence.evaluate(c.training.plans().flatMap { it.entries }, workouts, all, today(), zone)
+            val todays = adherence.entries.filter { it.entry.date == today() }
+            TodayUi(true, week.size, week.sumOf { it.metrics.distanceMeters }, week.sumOf { it.metrics.movingMillis }, c.goals.weeklyDistanceGoal()?.targetValue,
+                todays.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() })
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Activities
+
+enum class SortOrder { NEWEST, OLDEST, LONGEST }
+data class ActivitiesUi(val loaded: Boolean = false, val all: List<ActivitySummary> = emptyList(), val filter: ActivityType? = null, val query: String = "", val sort: SortOrder = SortOrder.NEWEST) {
+    val visible: List<ActivitySummary> get() = all.asSequence().filter { filter == null || it.type == filter }
+        .filter { query.isBlank() || (it.name ?: it.type.name).contains(query.trim(), ignoreCase = true) || (it.notes ?: "").contains(query.trim(), ignoreCase = true) }
+        .toList().let { when (sort) { SortOrder.NEWEST -> it.sortedByDescending { a -> a.startedAtMillis }; SortOrder.OLDEST -> it.sortedBy { a -> a.startedAtMillis }; SortOrder.LONGEST -> it.sortedByDescending { a -> a.metrics.distanceMeters } } }
+}
+
+class ActivitiesViewModel(private val c: AppContainer) : ViewModel() {
+    private val mutable = MutableStateFlow(ActivitiesUi())
+    val state: StateFlow<ActivitiesUi> = mutable
+    fun refresh() = viewModelScope.launch { val list = withContext(c.io) { c.activities.listActivities() }; mutable.update { it.copy(loaded = true, all = list) } }
+    fun setFilter(type: ActivityType?) = mutable.update { it.copy(filter = type) }
+    fun setQuery(q: String) = mutable.update { it.copy(query = q) }
+    fun setSort(s: SortOrder) = mutable.update { it.copy(sort = s) }
+}
+
+data class DetailUi(val loaded: Boolean = false, val activity: RecordedActivity? = null, val charts: ActivityCharts? = null, val cursor: Int? = null, val message: String? = null, val deleted: Boolean = false)
+
+class ActivityDetailViewModel(private val c: AppContainer, private val id: String) : ViewModel() {
+    private val mutable = MutableStateFlow(DetailUi())
+    val state: StateFlow<DetailUi> = mutable
+
+    fun load() = viewModelScope.launch {
+        val (activity, charts) = withContext(c.io) {
+            val a = c.activities.loadActivity(id)
+            a to a?.let { ChartSeriesBuilder.build(it.points, c.sensors.heartRatesForSession(id).map { s -> s.timestampMillis to s.beatsPerMinute }) }
+        }
+        mutable.update { it.copy(loaded = true, activity = activity, charts = charts) }
+    }
+
+    fun setCursor(index: Int?) = mutable.update { it.copy(cursor = index) }
+
+    fun saveMetadata(name: String, notes: String) = viewModelScope.launch {
+        withContext(c.io) {
+            c.activities.editActivityMetadata(id, name.ifBlank { null }, notes.ifBlank { null })
+            runCatching { c.sync.onMetadataEdited(id) }
+        }
+        mutable.update { it.copy(message = "Details saved. Recorded data is unchanged.") }
+        load()
+    }
+
+    fun delete() = viewModelScope.launch {
+        withContext(c.io) { c.activities.deleteActivity(id); runCatching { c.sync.onDeleted(listOf(id)) } }
+        mutable.update { it.copy(deleted = true, activity = null) }
+    }
+
+    fun setMessage(m: String) = mutable.update { it.copy(message = m) }
+    fun clearMessage() = mutable.update { it.copy(message = null) }
+}
+
+// ---------------------------------------------------------------- Record
+
+class RecordViewModel(private val c: AppContainer) : ViewModel() {
+    val selectedType = MutableStateFlow(ActivityType.RUN)
+    val selectedWorkoutId = MutableStateFlow<String?>(null)
+    val workouts = MutableStateFlow<List<Workout>>(emptyList())
+    private var guidance: WorkoutGuidance? = null
+    private var guidanceSession: String? = null
+
+    fun refresh() = viewModelScope.launch { workouts.value = withContext(c.io) { c.training.workouts() } }
+
+    fun selectType(type: ActivityType) {
+        selectedType.value = type
+        // A workout belongs to one sport, so changing sport clears a selection that no longer fits.
+        if (workouts.value.firstOrNull { it.id == selectedWorkoutId.value }?.sport != type) selectedWorkoutId.value = null
+    }
+
+    fun selectWorkout(id: String?) {
+        selectedWorkoutId.value = id
+        workouts.value.firstOrNull { it.id == id }?.let { selectedType.value = it.sport }
+    }
+
+    /** Called about once a second while recording. Restarts when a different session begins. Returns null when no workout is being followed. */
+    fun guidance(sessionId: String?, workoutId: String?, activeSeconds: Double, meters: Double): GuidanceState? {
+        val workout = workouts.value.firstOrNull { it.id == workoutId } ?: return null
+        if (sessionId == null) { guidance = null; guidanceSession = null; return null }
+        if (guidance == null || guidanceSession != sessionId) { guidance = WorkoutGuidance(workout.expandedSteps()); guidanceSession = sessionId }
+        return guidance!!.update(activeSeconds, meters)
+    }
+}
+
+// ---------------------------------------------------------------- Training
+
+data class TrainingUi(val loaded: Boolean = false, val workouts: List<Workout> = emptyList(), val plans: List<TrainingPlan> = emptyList(), val adherence: AdherenceSummary? = null,
+                      val goalMeters: Double? = null, val weekMeters: Double = 0.0, val message: String? = null)
+
+class TrainingViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault(),
+                        private val nowMillis: () -> Long = System::currentTimeMillis) : ViewModel() {
+    private val mutable = MutableStateFlow(TrainingUi())
+    val state: StateFlow<TrainingUi> = mutable
+
+    fun refresh() = viewModelScope.launch {
+        val ui = withContext(c.io) {
+            val workouts = c.training.workouts(); val plans = c.training.plans(); val all = c.activities.listActivities()
+            val weekStart = nowMillis() - 7L * 24 * 3_600_000
+            TrainingUi(true, workouts, plans, PlanAdherence.evaluate(plans.flatMap { it.entries }, workouts.associateBy { it.id }, all, today(), zone),
+                c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis >= weekStart }.sumOf { it.metrics.distanceMeters })
+        }
+        mutable.update { ui.copy(message = it.message) }
+    }
+
+    fun saveWorkout(w: Workout) = viewModelScope.launch { withContext(c.io) { c.training.saveWorkout(w) }; say("Workout saved"); refresh() }
+    fun deleteWorkout(id: String) = viewModelScope.launch { withContext(c.io) { c.training.deleteWorkout(id) }; say("Workout deleted"); refresh() }
+
+    /** Adds the workout to the plan named [planName], creating the plan on first use. */
+    fun schedule(workoutId: String, date: LocalDate, planName: String = "My plan") = viewModelScope.launch {
+        withContext(c.io) {
+            val plan = c.training.plans().firstOrNull { it.name == planName } ?: TrainingPlan(UUID.randomUUID().toString(), planName, emptyList(), date)
+            c.training.savePlan(plan.copy(entries = plan.entries + PlanEntry(UUID.randomUUID().toString(), date, workoutId)))
+        }
+        say("Scheduled for $date"); refresh()
+    }
+
+    fun unschedule(planId: String, entryId: String) = viewModelScope.launch {
+        withContext(c.io) { c.training.plans().firstOrNull { it.id == planId }?.let { p -> c.training.savePlan(p.copy(entries = p.entries.filter { it.id != entryId })) } }
+        refresh()
+    }
+
+    fun saveWeeklyGoalKm(km: Double?) = viewModelScope.launch {
+        if (km == null || km <= 0.0) { say("Enter a positive number of kilometres") } else { withContext(c.io) { c.goals.saveWeeklyDistanceGoal(km * 1000.0) }; say("Weekly goal saved"); refresh() }
+    }
+
+    private fun say(m: String) = mutable.update { it.copy(message = m) }
+    fun clearMessage() = mutable.update { it.copy(message = null) }
+}
+
+// ---------------------------------------------------------------- You
+
+data class SyncUi(val enabled: Boolean, val serverUrl: String, val signedIn: Boolean, val lastReport: String?, val busy: Boolean = false, val message: String? = null)
+data class YouUi(val profile: AthleteProfile = AthleteProfile(), val profileMessage: String? = null, val sync: SyncUi = SyncUi(false, "", false, null),
+                 val hrZones: List<String> = emptyList(), val powerZones: List<String> = emptyList(), val paceZones: List<String> = emptyList(),
+                 val dataMessage: String? = null, val onlineTiles: Boolean = false)
+
+class YouViewModel(private val c: AppContainer, private val currentYear: Int = java.time.Year.now().value, private val syncServer: (String) -> HttpSyncTransport = { HttpSyncTransport(it, c.tokens) }) : ViewModel() {
+    private val mutable = MutableStateFlow(YouUi())
+    val state: StateFlow<YouUi> = mutable
+
+    private fun signedIn() = runCatching { c.tokens.refreshToken != null }.getOrDefault(false)
+
+    private fun syncUi(message: String? = null, busy: Boolean = false): SyncUi {
+        val s: SyncSettings = c.syncSettings
+        return SyncUi(s.enabled, s.baseUrl ?: "", signedIn(), s.lastReport, busy, message)
+    }
+
+    fun refresh() = viewModelScope.launch {
+        val p = withContext(c.io) { c.profile.load() }
+        mutable.update { it.copy(profile = p, hrZones = zonesHr(p), powerZones = zonesPower(p), paceZones = zonesPace(p), sync = syncUi(it.sync.message), onlineTiles = c.context.getSharedPreferences("privacy", 0).getBoolean("online_map_tiles", false)) }
+    }
+
+    fun saveProfile(p: AthleteProfile) = viewModelScope.launch {
+        val problem = p.validate(currentYear)
+        if (problem != null) { mutable.update { it.copy(profileMessage = problem) }; return@launch }
+        withContext(c.io) { c.profile.save(p) }
+        mutable.update { it.copy(profile = p, profileMessage = "Profile saved", hrZones = zonesHr(p), powerZones = zonesPower(p), paceZones = zonesPace(p)) }
+    }
+
+    fun setOnlineTiles(enabled: Boolean) {
+        c.context.getSharedPreferences("privacy", 0).edit().putBoolean("online_map_tiles", enabled).apply()
+        mutable.update { it.copy(onlineTiles = enabled) }
+    }
+
+    /** Validates the address before anything is sent: only http(s), and cleartext http only for loopback and private network hosts. */
+    fun validateServer(url: String): String? {
+        val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return "Server address is not a valid URL"
+        val host = uri.host ?: return "Server address needs a host name"
+        return when {
+            uri.scheme == "https" -> null
+            uri.scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" || host.startsWith("192.168.") || host.startsWith("10.")) -> null
+            uri.scheme == "http" -> "Plain http is only accepted for local test servers. Use https."
+            else -> "Server address must start with https://"
+        }
+    }
+
+    fun signIn(url: String, email: String, password: String, register: Boolean) = viewModelScope.launch {
+        validateServer(url)?.let { m -> mutable.update { it.copy(sync = syncUi(m)) }; return@launch }
+        if (email.isBlank() || password.isEmpty()) { mutable.update { it.copy(sync = syncUi("Enter an email address and password")) }; return@launch }
+        mutable.update { it.copy(sync = syncUi(busy = true)) }
+        val problem = withContext(c.io) {
+            val transport = syncServer(url.trim().trimEnd('/'))
+            if (register) transport.register(email.trim(), password, "Android") else transport.login(email.trim(), password, "Android")
+        }
+        if (problem == null) withContext(c.io) { c.sync.enable(url.trim().trimEnd('/')) }
+        mutable.update { it.copy(sync = syncUi(problem ?: "Signed in. Sync is on.")) }
+    }
+
+    fun syncNow() = viewModelScope.launch {
+        mutable.update { it.copy(sync = syncUi(busy = true)) }
+        val report = withContext(c.io) { runCatching { c.sync.runOnce() } }
+        mutable.update { it.copy(sync = syncUi(report.exceptionOrNull()?.let { e -> "Sync failed: ${e.message}" })) }
+    }
+
+    fun signOut() = viewModelScope.launch {
+        withContext(c.io) { c.sync.disable(); runCatching { c.tokens.accessToken = null; c.tokens.refreshToken = null } }
+        mutable.update { it.copy(sync = syncUi("Signed out. Sync is off; data on this device is unchanged.")) }
+    }
+
+    fun exportTo(write: (java.io.OutputStream) -> Unit, open: () -> java.io.OutputStream?) = viewModelScope.launch {
+        val message = withContext(c.io) { runCatching { open()?.use(write); "Export written" }.getOrElse { "Export failed: ${it.message}" } }
+        mutable.update { it.copy(dataMessage = message) }
+    }
+
+    fun backupTo(passphrase: CharArray, open: () -> java.io.OutputStream?) = viewModelScope.launch {
+        if (passphrase.size < 8) { mutable.update { it.copy(dataMessage = "Use a passphrase of at least 8 characters") }; return@launch }
+        val message = withContext(c.io) { runCatching { open()?.use { c.exporter.writeBackup(it, passphrase) }; "Encrypted backup written. Keep the passphrase: it cannot be recovered." }.getOrElse { "Backup failed: ${it.message}" } }
+        mutable.update { it.copy(dataMessage = message) }
+    }
+
+    fun restoreFrom(passphrase: CharArray, open: () -> java.io.InputStream?) = viewModelScope.launch {
+        val message = withContext(c.io) {
+            runCatching {
+                val r = open()?.use { c.exporter.restoreBackup(it, passphrase) } ?: return@runCatching "No file was selected"
+                "Restored ${r.activitiesRestored} activities and ${r.routesRestored} routes; ${r.activitiesAlreadyPresent + r.routesAlreadyPresent} were already here and were left unchanged."
+            }.getOrElse { "Restore failed: ${it.message}" }
+        }
+        mutable.update { it.copy(dataMessage = message) }
+    }
+
+    private fun zonesHr(p: AthleteProfile) = p.maxHeartRate?.let { describe(ZoneModel.heartRateFromMax(it.toDouble()), "bpm", 1.0) } ?: emptyList()
+    private fun zonesPower(p: AthleteProfile) = p.ftpWatts?.let { describe(ZoneModel.powerFromFtp(it.toDouble()), "W", 1.0) } ?: emptyList()
+    private fun zonesPace(p: AthleteProfile) = p.thresholdPaceSecondsPerKm?.let { pace ->
+        val model = ZoneModel.speedFromThreshold(1000.0 / pace)
+        // Speed bounds are shown as paces, so the faster zone has the smaller pace.
+        val bounds = model.upperBounds.map { 1000.0 / it }
+        (0..bounds.size).map { z ->
+            val slow = if (z == 0) "slower than ${Fmt.pace(bounds[0])}" else if (z == bounds.size) "faster than ${Fmt.pace(bounds.last())}" else "${Fmt.pace(bounds[z - 1])} to ${Fmt.pace(bounds[z])}"
+            "Zone ${z + 1}: $slow /km"
+        }
+    } ?: emptyList()
+
+    private fun describe(model: ZoneModel, unit: String, scale: Double): List<String> = (0 until model.zoneCount).map { z ->
+        val lo = if (z == 0) null else model.upperBounds[z - 1] * scale; val hi = model.upperBounds.getOrNull(z)?.times(scale)
+        "Zone ${z + 1}: " + when { lo == null -> "under ${hi!!.toInt()} $unit"; hi == null -> "${lo.toInt()} $unit and above"; else -> "${lo.toInt()} to ${hi.toInt()} $unit" }
+    }
+}

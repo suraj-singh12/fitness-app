@@ -139,7 +139,7 @@ class SchemaMigrationTest {
         }
         val helper = RecoveredFitnessDatabase(context)
         val db = helper.readableDatabase
-        assertEquals(10, db.version)
+        assertEquals(SchemaMigrations.currentVersion, db.version)
         val names = mutableSetOf<String>()
         db.rawQuery("SELECT name FROM sqlite_master WHERE type IN ('table','index')", null).use { while (it.moveToNext()) names += it.getString(0) }
         listOf("sync_outbox", "sync_versions", "sync_state", "sync_outbox_due").forEach { assertTrue("missing $it", it in names) }

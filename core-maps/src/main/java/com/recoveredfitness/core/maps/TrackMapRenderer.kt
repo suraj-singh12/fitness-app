@@ -5,6 +5,8 @@ import com.recoveredfitness.core.domain.GeoPoint
 /** Platform-neutral contract of a track map (ADR 0013). Android views implement it; business logic never depends on a map SDK. */
 interface TrackMapRenderer {
     fun setTrack(points: List<GeoPoint>, livePosition: Boolean = false)
+    /** Marks one position on the track, for example the point under a chart cursor. Null removes the mark. Ignored while a live position is shown. */
+    fun setCursor(point: GeoPoint?) {}
     /** Online tiles are off until the user opts in (ADR 0004 privacy rule). With them off the track still renders on a blank offline background. */
     fun setOnlineTilesEnabled(enabled: Boolean)
 }

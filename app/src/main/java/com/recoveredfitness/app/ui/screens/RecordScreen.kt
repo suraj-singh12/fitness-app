@@ -1,0 +1,154 @@
+package com.recoveredfitness.app.ui.screens
+
+import android.os.SystemClock
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.recoveredfitness.app.maps.TrackMaps
+import com.recoveredfitness.app.recording.RecordingStateCenter
+import com.recoveredfitness.app.ui.Fmt
+import com.recoveredfitness.app.ui.RecordViewModel
+import com.recoveredfitness.app.ui.components.AppCard
+import com.recoveredfitness.app.ui.components.SectionTitle
+import com.recoveredfitness.app.ui.components.StatTile
+import com.recoveredfitness.core.domain.ActivityType
+import com.recoveredfitness.core.domain.StepKind
+import com.recoveredfitness.core.domain.TargetKind
+import com.recoveredfitness.core.domain.WorkoutStep
+import com.recoveredfitness.core.recording.RecordingState
+import kotlinx.coroutines.delay
+
+/** What the screen asks of the host. The service stays authoritative: these only send commands, the screen then shows what the service publishes. */
+interface RecordActions {
+    fun start(type: ActivityType, workoutId: String?)
+    fun pause()
+    fun resume()
+    fun stop()
+    fun discardConfirmed()
+    fun gpsStatus(): String
+}
+
+data class LiveHr(val bpm: Int, val timestampMillis: Long)
+
+@Composable
+fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?, ticking: Boolean = true) {
+    val snapshot by RecordingStateCenter.snapshot.collectAsState()
+    val live by RecordingStateCenter.live.collectAsState()
+    val type by vm.selectedType.collectAsState()
+    val workoutId by vm.selectedWorkoutId.collectAsState()
+    val workouts by vm.workouts.collectAsState()
+    var tick by remember { mutableLongStateOf(0L) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Refreshes the clock once a second. Tests turn it off because an endless delay loop never lets the test clock go idle.
+    LaunchedEffect(ticking) { while (ticking) { delay(1000); tick++ } }
+    val idle = snapshot.state == RecordingState.IDLE || snapshot.state == RecordingState.STOPPED
+    val mono = SystemClock.elapsedRealtime().also { tick }
+    val activeMs = snapshot.activeMillisAt(mono)
+    val guide = if (idle) vm.guidance(null, null, 0.0, 0.0) else vm.guidance(snapshot.sessionId ?: snapshot.startedAtMillis?.toString(), workoutId, activeMs / 1000.0, live.metrics.distanceMeters)
+    val map = remember { TrackMaps.create(context) }
+    LaunchedEffect(snapshot.points.size) { if (snapshot.points.isNotEmpty()) map.setTrack(snapshot.points, livePosition = true) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("record"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Record", style = MaterialTheme.typography.headlineMedium)
+        if (idle) {
+            SectionTitle("Sport")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActivityType.entries.forEach { t -> FilterChip(type == t, { vm.selectType(t) }, label = { Text(Fmt.sportLabel(t.name)) }) }
+            }
+            val matching = workouts.filter { it.sport == type }
+            if (matching.isNotEmpty()) {
+                SectionTitle("Follow a workout")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(workoutId == null, { vm.selectWorkout(null) }, label = { Text("Free recording") })
+                    matching.forEach { w -> FilterChip(workoutId == w.id, { vm.selectWorkout(w.id) }, label = { Text(w.name) }) }
+                }
+            }
+            AppCard { Text("GPS", style = MaterialTheme.typography.labelMedium); Text(actions.gpsStatus()) }
+        } else {
+            Text(when (snapshot.state) { RecordingState.RECORDING -> "Recording " + Fmt.sportLabel((snapshot.activityType ?: type).name); RecordingState.PAUSED -> "Paused"; else -> "" },
+                style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        AppCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                StatTile("Time", Fmt.duration(activeMs).takeIf { !idle } ?: Fmt.NONE)
+                StatTile("Distance", Fmt.kilometres(live.metrics.distanceMeters).takeIf { live.sampleCount >= 2 } ?: Fmt.NONE, "km")
+                StatTile("Pace", if (live.sampleCount >= 2) Fmt.pace(live.metrics.averagePaceSecondsPerKilometer) else Fmt.NONE, "/km")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val stale = heartRate != null && System.currentTimeMillis() - heartRate.timestampMillis > 10_000
+                StatTile("Heart rate", if (heartRate == null || stale) Fmt.NONE else "${heartRate.bpm}", "bpm")
+                StatTile("Climb", Fmt.metres(live.metrics.elevationGainMeters), "m")
+                StatTile("Samples", "${live.sampleCount}")
+            }
+            if (snapshot.interruptionRecoverable) Text("Recording was interrupted and can continue", color = MaterialTheme.colorScheme.error)
+        }
+        guide?.let { g ->
+            AppCard {
+                Text("Workout guidance", style = MaterialTheme.typography.labelMedium)
+                if (g.finished) Text("Workout complete. You can keep recording or stop.", style = MaterialTheme.typography.titleMedium)
+                else {
+                    val step = g.step!!
+                    Text(stepText(step), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Text(listOfNotNull(g.remainingSeconds?.let { "${it / 60}:%02d left".format(it % 60) }, g.remainingMeters?.let { "${Fmt.metres(it)} m left" }).joinToString(" "))
+                    g.next?.let { Text("Next: " + stepText(it), style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+        }
+        AndroidView(factory = { map.view }, modifier = Modifier.fillMaxWidth().height(220.dp).testTag("live-map"))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (idle) Button(onClick = { actions.start(type, workoutId) }) { Text("Start") }
+            if (snapshot.state == RecordingState.RECORDING) OutlinedButton(onClick = actions::pause) { Text("Pause") }
+            if (snapshot.state == RecordingState.PAUSED) Button(onClick = actions::resume) { Text("Resume") }
+            if (!idle) Button(onClick = actions::stop) { Text("Stop and save") }
+        }
+        if (!idle) OutlinedButton(onClick = { confirmDiscard = true }) { Text("Discard recording") }
+        Text("Controls follow the recording service. Invalid actions are rejected by its state machine.", style = MaterialTheme.typography.bodySmall)
+    }
+    if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("Discard recording?") },
+        text = { Text("The recording and its sensor data will be deleted and cannot be recovered.") },
+        confirmButton = { TextButton(onClick = { confirmDiscard = false; actions.discardConfirmed() }) { Text("Discard") } },
+        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep recording") } })
+}
+
+fun stepText(s: WorkoutStep): String {
+    val length = s.durationSeconds?.let { "${it / 60}:%02d".format(it % 60) } ?: "${Fmt.metres(s.distanceMeters ?: 0.0)} m"
+    val target = when (s.targetKind) {
+        TargetKind.NONE -> ""
+        TargetKind.HEART_RATE_BPM -> " at ${s.targetLow!!.toInt()} to ${s.targetHigh!!.toInt()} bpm"
+        TargetKind.POWER_WATTS -> " at ${s.targetLow!!.toInt()} to ${s.targetHigh!!.toInt()} W"
+        TargetKind.PACE_SECONDS_PER_KM -> " at ${Fmt.pace(s.targetLow)} to ${Fmt.pace(s.targetHigh)} /km"
+    }
+    val kind = when (s.kind) { StepKind.WARMUP -> "Warm-up"; StepKind.WORK -> "Work"; StepKind.RECOVERY -> "Recovery"; StepKind.COOLDOWN -> "Cool-down"; StepKind.STEADY -> "Steady" }
+    return "$kind $length$target"
+}

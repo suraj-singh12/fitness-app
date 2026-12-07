@@ -29,6 +29,7 @@ class MapLibreTrackMapView(context: Context) : FrameLayout(context), TrackMapVie
     private var points: List<GeoPoint> = emptyList()
     private var live = false
     private var fitted = false
+    private var cursor: GeoPoint? = null
 
     init {
         MapLibre.getInstance(context.applicationContext)
@@ -51,10 +52,15 @@ class MapLibreTrackMapView(context: Context) : FrameLayout(context), TrackMapVie
         push()
     }
 
+    override fun setCursor(point: GeoPoint?) {
+        cursor = point
+        style?.getSourceAs<GeoJsonSource>(MapStyles.LIVE_SOURCE)?.setGeoJson(TrackGeoJson.position(if (live) points.lastOrNull() else cursor))
+    }
+
     private fun push() {
         val s = style ?: return
         s.getSourceAs<GeoJsonSource>(MapStyles.TRACK_SOURCE)?.setGeoJson(TrackGeoJson.track(points))
-        s.getSourceAs<GeoJsonSource>(MapStyles.LIVE_SOURCE)?.setGeoJson(TrackGeoJson.position(if (live) points.lastOrNull() else null))
+        s.getSourceAs<GeoJsonSource>(MapStyles.LIVE_SOURCE)?.setGeoJson(TrackGeoJson.position(if (live) points.lastOrNull() else cursor))
         val m = map ?: return
         val bounds = TrackGeometry.bounds(points) ?: return
         if (live && fitted && points.size > 1) { points.last().let { m.moveCamera(CameraUpdateFactory.newLatLng(LatLng(it.latitudeDegrees, it.longitudeDegrees))) }; return }

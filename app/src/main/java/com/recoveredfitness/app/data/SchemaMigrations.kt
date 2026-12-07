@@ -56,6 +56,13 @@ object SchemaMigrations {
             db.execSQL("CREATE INDEX sync_outbox_due ON sync_outbox(state, next_attempt_at, seq)")
             db.execSQL("CREATE TABLE sync_versions(activity_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE sync_state(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+        },
+        Migration(11, "training documents (workouts and plans) and athlete profile") { db, _ ->
+            // Mirrors the backend user_documents shape (kind, id, name, JSON data, version) so the same documents can be pushed unchanged.
+            // version is the last server version seen (0 = never synced); dirty marks local changes the server has not accepted; deleted is a tombstone.
+            db.execSQL("CREATE TABLE training_docs(kind TEXT NOT NULL CHECK(kind IN ('workout','plan')), id TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(kind, id))")
+            db.execSQL("CREATE INDEX training_docs_dirty ON training_docs(dirty, kind)")
+            db.execSQL("CREATE TABLE athlete_profile(id INTEGER PRIMARY KEY CHECK(id = 1), max_hr INTEGER, rest_hr INTEGER, ftp_watts INTEGER, threshold_pace_s_per_km INTEGER, sex TEXT CHECK(sex IS NULL OR sex IN ('MALE','FEMALE')), birth_year INTEGER, updated_at INTEGER NOT NULL)")
         }
     )
 

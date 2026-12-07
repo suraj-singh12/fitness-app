@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 
 class RecoveredFitnessApplication : Application() {
     val database: RecoveredFitnessDatabase by lazy { RecoveredFitnessDatabase(this) }
+    val container: com.recoveredfitness.app.ui.AppContainer by lazy { com.recoveredfitness.app.ui.AppContainer(this, database) }
     val sensorClient: BleHeartRateClient by lazy { BleHeartRateClient(this) }
     val sensorStore: SensorSampleStore by lazy { SensorSampleStore(database) }
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

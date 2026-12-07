@@ -1,0 +1,94 @@
+package com.recoveredfitness.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.recoveredfitness.app.recording.RecordingStateCenter
+import com.recoveredfitness.app.ui.screens.ActivitiesScreen
+import com.recoveredfitness.app.ui.screens.ActivityDetailScreen
+import com.recoveredfitness.app.ui.screens.LiveHr
+import com.recoveredfitness.app.ui.screens.RecordActions
+import com.recoveredfitness.app.ui.screens.RecordScreen
+import com.recoveredfitness.app.ui.screens.TodayScreen
+import com.recoveredfitness.app.ui.screens.TrainingScreen
+import com.recoveredfitness.app.ui.screens.YouHost
+import com.recoveredfitness.app.ui.screens.YouScreen
+import com.recoveredfitness.app.ui.theme.AppTheme
+import java.time.LocalDate
+
+enum class Tab(val label: String, val icon: ImageVector) {
+    TODAY("Today", Icons.Filled.Home), ACTIVITIES("Activities", Icons.Filled.List), RECORD("Record", Icons.Filled.AddCircle),
+    TRAINING("Training", Icons.Filled.DateRange), YOU("You", Icons.Filled.Person)
+}
+
+/** What the activity provides to the shell: recording commands, pickers, and a way to export one activity. */
+interface ShellHost : RecordActions, YouHost {
+    fun exportActivity(id: String): String?
+}
+
+@Composable
+fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark: Boolean? = null, initialTab: Tab = Tab.TODAY, ticking: Boolean = true) {
+    AppTheme(dark ?: androidx.compose.foundation.isSystemInDarkTheme()) {
+        var tab by rememberSaveable { mutableStateOf(initialTab) }
+        var openActivity by rememberSaveable { mutableStateOf<String?>(null) }
+        val recording by RecordingStateCenter.snapshot.collectAsState()
+        val today: TodayViewModel = viewModel(factory = factory { TodayViewModel(container) })
+        val activities: ActivitiesViewModel = viewModel(factory = factory { ActivitiesViewModel(container) })
+        val record: RecordViewModel = viewModel(factory = factory { RecordViewModel(container) })
+        val training: TrainingViewModel = viewModel(factory = factory { TrainingViewModel(container) })
+        val you: YouViewModel = viewModel(factory = factory { YouViewModel(container) })
+        // Lists reload when the tab changes and when a recording finishes, so a new activity is visible without a restart.
+        LaunchedEffect(tab, recording.state, openActivity) { today.refresh(); activities.refresh(); record.refresh(); training.refresh(); you.refresh() }
+        BackHandler(enabled = openActivity != null) { openActivity = null }
+
+        Scaffold(bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(selected = tab == t && openActivity == null, onClick = { tab = t; openActivity = null }, icon = { Icon(t.icon, contentDescription = null) },
+                        label = { Text(t.label) }, modifier = Modifier.testTag("tab-${t.name.lowercase()}"))
+                }
+            }
+        }) { padding ->
+            val m = Modifier.padding(padding)
+            androidx.compose.foundation.layout.Box(m) {
+                val id = openActivity
+                if (id != null) {
+                    val detail: ActivityDetailViewModel = viewModel(key = "detail-$id", factory = factory { ActivityDetailViewModel(container, id) })
+                    LaunchedEffect(id) { detail.load() }
+                    val ui by detail.state.collectAsState()
+                    LaunchedEffect(ui.deleted) { if (ui.deleted) openActivity = null }
+                    ActivityDetailScreen(ui, onBack = { openActivity = null }, onCursor = detail::setCursor, onSave = { n, no -> detail.saveMetadata(n, no) }, onDelete = detail::delete,
+                        onExport = { detail.setMessage(host.exportActivity(id) ?: "Export failed") })
+                } else when (tab) {
+                    Tab.TODAY -> TodayScreen(today.state.collectAsState().value, recording, { tab = Tab.RECORD }, { openActivity = it; }, { tab = Tab.TRAINING })
+                    Tab.ACTIVITIES -> ActivitiesScreen(activities.state.collectAsState().value, activities::setFilter, activities::setQuery, activities::setSort) { openActivity = it }
+                    Tab.RECORD -> RecordScreen(record, host, heartRate, ticking)
+                    Tab.TRAINING -> TrainingScreen(training.state.collectAsState().value, LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
+                        { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm) { w -> record.selectWorkout(w.id); tab = Tab.RECORD }
+                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, { u, e, p, r -> you.signIn(u, e, p, r) }, you::syncNow, you::signOut)
+                }
+            }
+        }
+    }
+}

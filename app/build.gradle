@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 configurations { robolectricAndroidAll }
 def robolectricDepsDir = layout.buildDirectory.dir('robolectric-deps').get().asFile
@@ -20,7 +21,7 @@ android {
         release { minifyEnabled false }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildFeatures { buildConfig true }
+    buildFeatures { buildConfig true; compose true }
     testOptions {
         unitTests {
             includeAndroidResources = true
@@ -28,6 +29,7 @@ android {
                 // Robolectric's own resolver writes to ~/.m2, which may be read-only. Gradle resolves the
                 // android-all jar for SDK 34 (tests) and SDK 35 (Robolectric default for targetSdk 36) into a build directory instead.
                 dependsOn 'prepareRobolectricAndroidAll'
+                maxHeapSize = '3g' // Compose plus Robolectric text layout needs more than the 512m default
                 systemProperty 'robolectric.dependency.dir', robolectricDepsDir.absolutePath
                 systemProperty 'robolectric.offline', 'true'
             }
@@ -45,16 +47,33 @@ dependencies {
     implementation project(':core-sync')
     implementation project(':core-maps')
     implementation 'androidx.core:core-ktx:1.16.0'
+    implementation platform('androidx.compose:compose-bom:2024.12.01')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.activity:activity-compose:1.9.3'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+    implementation project(':core-analytics')
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
     implementation 'org.maplibre.gl:android-sdk:13.8.0'
     implementation 'androidx.work:work-runtime-ktx:2.10.0'
     implementation 'androidx.health.connect:connect-client:1.1.0'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation platform('androidx.compose:compose-bom:2024.12.01')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation platform('androidx.compose:compose-bom:2024.12.01')
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     testImplementation 'androidx.test:core:1.6.1'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
     testImplementation 'androidx.work:work-testing:2.10.0'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation platform('androidx.compose:compose-bom:2024.12.01')
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
 }
 
 tasks.register('prepareRobolectricAndroidAll', Copy) {

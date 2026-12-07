@@ -17,7 +17,11 @@ class TrackCanvasView(context: Context) : View(context) {
     private val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(200, 55, 55); style = Paint.Style.FILL }
     private val gridPaint = Paint().apply { color = Color.rgb(225, 230, 235); strokeWidth = 1f }
 
+    private var cursor: GeoPoint? = null
+    private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 140, 20); style = Paint.Style.FILL }
+    val cursorPosition: GeoPoint? get() = cursor
     fun setTrack(value: List<GeoPoint>) { points = value; invalidate() }
+    fun setCursor(point: GeoPoint?) { cursor = point; invalidate() }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -46,6 +50,7 @@ class TrackCanvasView(context: Context) : View(context) {
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         canvas.drawPath(path, trackPaint)
+        cursor?.let { val (cx, cy) = xy(it); canvas.drawCircle(cx, cy, 12f, cursorPaint) }
         val start = xy(points.first()); val end = xy(points.last())
         canvas.drawCircle(start.first, start.second, 9f, endpointPaint)
         canvas.drawCircle(end.first, end.second, 9f, endPaint)

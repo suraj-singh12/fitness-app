@@ -33,10 +33,23 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
         return true
     }
 
+    /** Creates an account on the server the user configured, then signs in. Returns null on success or a message. */
+    fun register(email: String, password: String, deviceLabel: String? = null): String? {
+        val body = JSONObject().put("email", email).put("password", password)
+        return when (val r = call("POST", "/api/v1/auth/register", body.toString(), false) { JSONObject(it) }) {
+            is TransportResult.Ok -> login(email, password, deviceLabel)
+            is TransportResult.Unauthorized -> "registration rejected"
+            is TransportResult.Retry -> r.reason
+            is TransportResult.Fatal -> r.reason
+        }
+    }
+
     /** Signs in and stores the tokens. Returns null on success or a message. */
-    fun login(email: String, password: String, deviceLabel: String? = null): String? {
+    fun login(email: String, password: String, deviceLabel: String? = null): String? = authenticate("/api/v1/auth/login", email, password, deviceLabel)
+
+    private fun authenticate(path: String, email: String, password: String, deviceLabel: String?): String? {
         val body = JSONObject().put("email", email).put("password", password).putOpt("deviceLabel", deviceLabel)
-        return when (val r = call("POST", "/api/v1/auth/login", body.toString(), false) { JSONObject(it) }) {
+        return when (val r = call("POST", path, body.toString(), false) { JSONObject(it) }) {
             is TransportResult.Ok -> { tokens.accessToken = r.value.getString("accessToken"); tokens.refreshToken = r.value.getString("refreshToken"); null }
             is TransportResult.Unauthorized -> "email or password rejected"
             is TransportResult.Retry -> r.reason

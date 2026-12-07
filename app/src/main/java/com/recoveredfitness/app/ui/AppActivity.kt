@@ -1,0 +1,89 @@
+package com.recoveredfitness.app.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import com.recoveredfitness.app.MainActivity
+import com.recoveredfitness.app.RecoveredFitnessApplication
+import com.recoveredfitness.app.recording.RecordingService
+import com.recoveredfitness.app.ui.screens.LiveHr
+import com.recoveredfitness.core.domain.ActivityType
+import com.recoveredfitness.core.export.GpxCodec
+import com.recoveredfitness.core.export.TcxCodec
+import java.io.File
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+/** Launcher activity: five-tab Compose shell. It only observes RecordingStateCenter and sends commands to RecordingService. */
+class AppActivity : ComponentActivity(), ShellHost {
+    private lateinit var container: AppContainer
+    private var pendingStart: Pair<ActivityType, String?>? = null
+    private var pendingPassphrase: CharArray? = null
+    private var pendingRestore = false
+
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        pendingStart?.let { (type, w) -> pendingStart = null; if (hasLocation()) sendStart(type, w) }
+    }
+    private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { writeExport(it) } }
+    private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let { writeBackup(it) } }
+    private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { readBackup(it) } }
+
+    private val youViewModel by lazy { ViewModelProvider(this, factory { YouViewModel(container) })[YouViewModel::class.java] }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val app = application as RecoveredFitnessApplication
+        container = app.container
+        val hr = app.sensorClient.measurement.map { m -> m?.let { LiveHr(it.measurement.heartRateBpm, it.timestampMillis) } }.stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
+        setContent { val live by hr.collectAsState(); AppShell(container, this, live) }
+    }
+
+    override fun onStop() { (application as RecoveredFitnessApplication).sensorClient.onUiStopped(); super.onStop() }
+
+    // ---- RecordActions
+    private fun hasLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    override fun start(type: ActivityType, workoutId: String?) {
+        val needed = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toTypedArray()
+        if (needed.isNotEmpty()) { pendingStart = type to workoutId; permissions.launch(needed) } else sendStart(type, workoutId)
+    }
+    private fun sendStart(type: ActivityType, workoutId: String?) { startService(serviceIntent(RecordingService.ACTION_START).putExtra(RecordingService.EXTRA_ACTIVITY_TYPE, type.name)) }
+    override fun pause() { startService(serviceIntent(RecordingService.ACTION_PAUSE)) }
+    override fun resume() { startService(serviceIntent(RecordingService.ACTION_RESUME)) }
+    override fun stop() { startService(serviceIntent(RecordingService.ACTION_STOP)) }
+    override fun discardConfirmed() { startService(serviceIntent(RecordingService.ACTION_DISCARD).putExtra(RecordingService.EXTRA_CONFIRMED, true)) }
+    override fun gpsStatus(): String {
+        val enabled = getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
+        return when { !hasLocation() -> "Location permission is needed. You will be asked when you press Start."; !enabled -> "GPS is turned off in system settings."; else -> "GPS is on. Signal quality is only known once recording starts." }
+    }
+    private fun serviceIntent(action: String) = Intent(this, RecordingService::class.java).setAction(action)
+
+    // ---- YouHost
+    override fun exportJson() { createExport.launch("recovered-fitness-export.json") }
+    override fun backup(passphrase: CharArray) { pendingPassphrase = passphrase; createBackup.launch("recovered-fitness.rfbackup") }
+    override fun restore(passphrase: CharArray) { pendingPassphrase = passphrase; pendingRestore = true; openBackup.launch(arrayOf("*/*")) }
+    override fun openClassicTools() { startActivity(Intent(this, MainActivity::class.java)) }
+
+    private fun writeExport(uri: Uri) { youViewModel.exportTo({ container.exporter.writeExport(it) }) { contentResolver.openOutputStream(uri) } }
+    private fun writeBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; youViewModel.backupTo(p) { contentResolver.openOutputStream(uri) } }
+    private fun readBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; pendingRestore = false; youViewModel.restoreFrom(p) { contentResolver.openInputStream(uri) } }
+
+    // ---- ShellHost
+    override fun exportActivity(id: String): String? {
+        val activity = container.activities.loadActivity(id) ?: return null
+        val dir = File(getExternalFilesDir(null), "exports").apply { mkdirs() }
+        val gpx = File(dir, "activity-$id.gpx").apply { writeText(GpxCodec().export(activity)) }
+        val tcx = File(dir, "activity-$id.tcx").apply { writeText(TcxCodec().export(activity)) }
+        return "Exported ${gpx.name} and ${tcx.name} to app storage"
+    }
+}
