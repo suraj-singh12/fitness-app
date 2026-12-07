@@ -23,9 +23,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-        <!-- Classic View screens (sensors, routes, import, Health Connect). Opened from You until each is rebuilt in Compose. -->
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+            <!-- Health Connect shows this screen when the user asks why the permissions are needed. -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>

@@ -28,7 +28,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.recoveredfitness.app.recording.RecordingStateCenter
 import com.recoveredfitness.app.ui.screens.ActivitiesScreen
 import com.recoveredfitness.app.ui.screens.ActivityDetailScreen
+import com.recoveredfitness.app.ui.screens.ImportScreen
 import com.recoveredfitness.app.ui.screens.InsightsScreen
+import com.recoveredfitness.app.ui.screens.RoutesScreen
+import com.recoveredfitness.app.ui.screens.SensorsScreen
 import com.recoveredfitness.app.ui.screens.LiveHr
 import com.recoveredfitness.app.ui.screens.ManualEntryScreen
 import com.recoveredfitness.app.ui.screens.RecordActions
@@ -48,15 +51,29 @@ enum class Tab(val label: String, val icon: ImageVector) {
 /** What the activity provides to the shell: recording commands, pickers, and a way to export one activity. */
 interface ShellHost : RecordActions, YouHost {
     fun exportActivity(id: String): String?
+    /** Writes the GPX of one activity and opens the system share sheet. */
+    fun shareGpx(id: String)
+    /** Opens the system screen for the files to import. The chosen file comes back through [ImportViewModel]. */
+    fun pickImportFile()
+    fun requestHealthPermissions()
 }
 
 @Composable
-fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark: Boolean? = null, initialTab: Tab = Tab.TODAY, ticking: Boolean = true, sensors: com.recoveredfitness.app.ui.screens.LiveCadencePower? = null) {
+fun AppShell(
+    container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark: Boolean? = null, initialTab: Tab = Tab.TODAY, ticking: Boolean = true,
+    sensors: com.recoveredfitness.app.ui.screens.LiveCadencePower? = null,
+    sensorsAccess: SensorsAccess? = null,
+    /** Set by the notification's Discard action. The shell opens Record and asks the user to confirm, then calls [onDiscardHandled]. */
+    discardRequests: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false), onDiscardHandled: () -> Unit = {},
+    /** Changes each time the app comes back to the foreground, so screens that show state owned by other apps (Health Connect permissions) reload. */
+    resumeTick: kotlinx.coroutines.flow.StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
+) {
     AppTheme(dark ?: androidx.compose.foundation.isSystemInDarkTheme()) {
         var tab by rememberSaveable { mutableStateOf(initialTab) }
         var openActivity by rememberSaveable { mutableStateOf<String?>(null) }
         var manualEntry by rememberSaveable { mutableStateOf(false) }
         var insightsOpen by rememberSaveable { mutableStateOf(false) }
+        var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
         val recording by RecordingStateCenter.snapshot.collectAsState()
         val today: TodayViewModel = viewModel(factory = factory { TodayViewModel(container) })
         val activities: ActivitiesViewModel = viewModel(factory = factory { ActivitiesViewModel(container) })
@@ -64,15 +81,20 @@ fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark:
         val training: TrainingViewModel = viewModel(factory = factory { TrainingViewModel(container) })
         val you: YouViewModel = viewModel(factory = factory { YouViewModel(container) })
         val insights: InsightsViewModel = viewModel(factory = factory { InsightsViewModel(container) })
+        val routes: RoutesViewModel = viewModel(factory = factory { RoutesViewModel(container) })
+        val import: ImportViewModel = viewModel(factory = factory { ImportViewModel(container) })
         val manual: ManualEntryViewModel = viewModel(factory = factory { ManualEntryViewModel(container) })
         // Lists reload when the tab changes and when a recording finishes, so a new activity is visible without a restart.
         LaunchedEffect(tab, recording.state, openActivity) { today.refresh(); activities.refresh(); record.refresh(); training.refresh(); you.refresh() }
-        BackHandler(enabled = openActivity != null || manualEntry || insightsOpen) { if (openActivity != null) openActivity = null else if (manualEntry) manualEntry = false else insightsOpen = false }
+        val discardRequested by discardRequests.collectAsState()
+        val resumes by resumeTick.collectAsState()
+        LaunchedEffect(discardRequested) { if (discardRequested) { tab = Tab.RECORD; openActivity = null; tool = null; manualEntry = false; insightsOpen = false; record.discardPrompt.value = true; onDiscardHandled() } }
+        BackHandler(enabled = openActivity != null || manualEntry || insightsOpen || tool != null) { if (openActivity != null) openActivity = null else if (manualEntry) manualEntry = false else if (insightsOpen) insightsOpen = false else tool = null }
 
         Scaffold(bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
-                    NavigationBarItem(selected = tab == t && openActivity == null, onClick = { tab = t; openActivity = null; manualEntry = false; insightsOpen = false }, icon = { Icon(t.icon, contentDescription = null) },
+                    NavigationBarItem(selected = tab == t && openActivity == null, onClick = { tab = t; openActivity = null; manualEntry = false; insightsOpen = false; tool = null }, icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label) }, modifier = Modifier.testTag("tab-${t.name.lowercase()}"))
                 }
             }
@@ -82,11 +104,19 @@ fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark:
                 val id = openActivity
                 if (id != null) {
                     val detail: ActivityDetailViewModel = viewModel(key = "detail-$id", factory = factory { ActivityDetailViewModel(container, id) })
-                    LaunchedEffect(id) { detail.load() }
+                    LaunchedEffect(id, resumes) { detail.load() }
                     val ui by detail.state.collectAsState()
                     LaunchedEffect(ui.deleted) { if (ui.deleted) openActivity = null }
                     ActivityDetailScreen(ui, onBack = { openActivity = null }, onCursor = detail::setCursor, onSave = { n, no -> detail.saveMetadata(n, no) }, onDelete = detail::delete,
-                        onExport = { detail.setMessage(host.exportActivity(id) ?: "Export failed") }, onRpe = detail::setRpe)
+                        onExport = { detail.setMessage(host.exportActivity(id) ?: "Export failed") }, onRpe = detail::setRpe,
+                        onSaveRoute = detail::saveRoute, onShare = { host.shareGpx(id) }, onHealthPermissions = host::requestHealthPermissions, onHealthExport = detail::exportToHealth)
+                } else if (tool != null && tab == Tab.YOU) {
+                    when (tool) {
+                        Tool.SENSORS -> SensorsScreen(sensorsAccess, { tool = null })
+                        Tool.ROUTES -> { LaunchedEffect(Unit) { routes.refresh() }; RoutesScreen(routes.state.collectAsState().value, routes::open, routes::close, routes::delete) { tool = null } }
+                        Tool.IMPORT -> ImportScreen(import.state.collectAsState().value, host::pickImportFile, import::cancel, { import.clear(); tool = null; openActivity = it }) { tool = null }
+                        null -> {}
+                    }
                 } else if (manualEntry) {
                     val ui by manual.state.collectAsState()
                     ManualEntryScreen(remember { manual.starting() }, ui, manual::save) { manual.clear(); manualEntry = false }
@@ -100,7 +130,7 @@ fun AppShell(container: AppContainer, host: ShellHost, heartRate: LiveHr?, dark:
                     Tab.TRAINING -> TrainingScreen(training.state.collectAsState().value, LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
                         { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, { w -> record.selectWorkout(w.id); tab = Tab.RECORD }, { insightsOpen = true },
                         training::reschedule, training::skip, training::setRecoveryWeek, { openActivity = it })
-                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, { u, e, p, r -> you.signIn(u, e, p, r) }, you::syncNow, you::signOut)
+                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, { u, e, p, r -> you.signIn(u, e, p, r) }, you::syncNow, you::signOut, { tool = it }, you::deleteAllActivities)
                 }
             }
         }

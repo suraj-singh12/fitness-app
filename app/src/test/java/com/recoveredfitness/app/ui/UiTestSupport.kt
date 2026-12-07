@@ -33,17 +33,28 @@ class FakeHost : ShellHost {
     override fun exportJson() { calls += "exportJson" }
     override fun backup(passphrase: CharArray) { calls += "backup:${passphrase.size}" }
     override fun restore(passphrase: CharArray) { calls += "restore:${passphrase.size}" }
-    override fun openClassicTools() { calls += "classic" }
+    override fun shareGpx(id: String) { calls += "share:$id" }
+    override fun pickImportFile() { calls += "pick" }
+    override fun requestHealthPermissions() { calls += "healthPermissions" }
+}
+
+class FakeHealth(var availability: String = "available", var granted: Boolean = true, var failWith: String? = null) : HealthGateway {
+    val exported = mutableListOf<String>()
+    override fun availability() = availability
+    override suspend fun permissionsGranted() = granted
+    override fun permissionIntent(context: Context): android.content.Intent? = null
+    override suspend fun export(activity: RecordedActivity, heartRates: List<com.recoveredfitness.app.data.StoredHeartRateSample>): Result<Unit> =
+        failWith?.let { Result.failure(IllegalStateException(it)) } ?: Result.success(Unit).also { exported += activity.summary.id }
 }
 
 object UiTestSupport {
-    fun freshContainer(tokens: MemoryTokens = MemoryTokens()): AppContainer {
+    fun freshContainer(tokens: MemoryTokens = MemoryTokens(), health: HealthGateway = FakeHealth()): AppContainer {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.deleteDatabase("recovered-fitness.db")
         context.getSharedPreferences("sync", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("privacy", Context.MODE_PRIVATE).edit().clear().commit()
         RecordingStateCenter.publish(RecordingSnapshot(com.recoveredfitness.core.recording.RecordingState.IDLE), idleLive)
-        return AppContainer(context, RecoveredFitnessDatabase(context), tokens, SyncScheduler { }, Dispatchers.Unconfined)
+        return AppContainer(context, RecoveredFitnessDatabase(context), tokens, SyncScheduler { }, Dispatchers.Unconfined, health)
     }
 
     val idleLive = LiveRecording(ActivityMetrics(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0), 0, 0)

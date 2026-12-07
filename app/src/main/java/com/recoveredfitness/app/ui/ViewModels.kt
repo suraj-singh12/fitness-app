@@ -95,7 +95,10 @@ class ActivitiesViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 data class DetailUi(val loaded: Boolean = false, val activity: RecordedActivity? = null, val charts: ActivityCharts? = null, val cursor: Int? = null, val message: String? = null, val deleted: Boolean = false,
-                    val analysis: AnalysisUi? = null)
+                    val analysis: AnalysisUi? = null, val health: HealthUi? = null)
+
+/** Health Connect state for one activity: whether the provider is there, whether the permissions are granted, and whether this activity was already sent. */
+data class HealthUi(val availability: String, val granted: Boolean, val exported: Boolean)
 
 class ActivityDetailViewModel(private val c: AppContainer, private val id: String) : ViewModel() {
     private val mutable = MutableStateFlow(DetailUi())
@@ -108,6 +111,8 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
         }
         mutable.update { it.copy(loaded = true, activity = activity, charts = charts) }
         if (activity == null) return@launch
+        val health = withContext(c.io) { HealthUi(c.health.availability(), c.health.permissionsGranted(), c.integrations.alreadyExported(id, "health_connect")) }
+        mutable.update { it.copy(health = health) }
         // Analysis reads the track and sensors again and the record check reads every other track, so the summary is shown first.
         val insight = withContext(c.io) { c.insights.input(id)?.let { Insights.activityInsight(it) } }
         if (insight != null) mutable.update { it.copy(analysis = AnalysisUi(insight)) }
@@ -131,6 +136,29 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
         mutable.update { it.copy(deleted = true, activity = null) }
     }
 
+    /** Saves the activity's track as a reusable route: geometry only, no times. */
+    fun saveRoute() = viewModelScope.launch {
+        val a = mutable.value.activity ?: return@launch
+        if (a.points.size < 2) { mutable.update { it.copy(message = "This activity has no track to save as a route") }; return@launch }
+        val name = (a.summary.name ?: Fmt.sportLabel(a.summary.type.name) + " " + Fmt.dateTime(a.summary.startedAtMillis)) + " route"
+        withContext(c.io) { c.routes.saveRoute(com.recoveredfitness.core.domain.SavedRoute(name = name, createdAtMillis = System.currentTimeMillis(), points = a.points)) }
+        mutable.update { it.copy(message = "Route saved: $name") }
+    }
+
+    /** Sends the activity to Health Connect once. A repeat is refused, and the activity id is the record id at the provider. */
+    fun exportToHealth() = viewModelScope.launch {
+        val a = mutable.value.activity ?: return@launch
+        val outcome = c.healthExports.exportOnce(id) { c.health.export(a, withContext(c.io) { c.sensors.heartRatesForSession(id) }) }
+        val message = when (outcome) {
+            com.recoveredfitness.app.health.HealthExportOutcome.Exported -> "Exported to Health Connect"
+            com.recoveredfitness.app.health.HealthExportOutcome.AlreadyExported -> "Already exported. Nothing was sent again."
+            com.recoveredfitness.app.health.HealthExportOutcome.InProgress -> "An export of this activity is already running"
+            is com.recoveredfitness.app.health.HealthExportOutcome.Failed -> outcome.message
+        }
+        mutable.update { it.copy(message = message) }
+        load()
+    }
+
     fun setRpe(rpe: Int?) = viewModelScope.launch {
         val ok = withContext(c.io) { c.activities.setSessionRpe(id, rpe) }
         mutable.update { it.copy(message = if (ok) (if (rpe == null) "Effort cleared" else "Effort saved") else "Effort could not be saved") }
@@ -146,6 +174,8 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
 class RecordViewModel(private val c: AppContainer) : ViewModel() {
     val selectedType = MutableStateFlow(ActivityType.RUN)
     val selectedWorkoutId = MutableStateFlow<String?>(null)
+    /** True while the confirmation to discard is showing. The notification sets it, so a discard always needs the user to confirm in the app. */
+    val discardPrompt = MutableStateFlow(false)
     val workouts = MutableStateFlow<List<Workout>>(emptyList())
     private var guidance: WorkoutGuidance? = null
     private var guidanceSession: String? = null
@@ -362,6 +392,15 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
     fun signOut() = viewModelScope.launch {
         withContext(c.io) { c.sync.disable(); runCatching { c.tokens.accessToken = null; c.tokens.refreshToken = null } }
         mutable.update { it.copy(sync = syncUi("Signed out. Sync is off; data on this device is unchanged.")) }
+    }
+
+    /** The caller has asked the user to confirm. Deletes every saved activity on this device and queues the deletions for sync. */
+    fun deleteAllActivities() = viewModelScope.launch {
+        val count = withContext(c.io) {
+            val ids = c.activities.listActivities().map { it.id }
+            c.activities.deleteActivities(ids); runCatching { c.sync.onDeleted(ids) }; ids.size
+        }
+        mutable.update { it.copy(dataMessage = "Deleted $count activities from this device") }
     }
 
     fun exportTo(write: (java.io.OutputStream) -> Unit, open: () -> java.io.OutputStream?) = viewModelScope.launch {

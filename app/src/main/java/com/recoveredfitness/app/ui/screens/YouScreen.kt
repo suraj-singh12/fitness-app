@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.recoveredfitness.app.data.AthleteProfile
 import com.recoveredfitness.app.ui.YouUi
+import com.recoveredfitness.app.ui.Tool
 import com.recoveredfitness.app.ui.components.AppCard
 import com.recoveredfitness.app.ui.components.SectionTitle
 import com.recoveredfitness.app.ui.components.UnavailableNote
@@ -39,23 +41,25 @@ interface YouHost {
     fun exportJson()
     fun backup(passphrase: CharArray)
     fun restore(passphrase: CharArray)
-    fun openClassicTools()
 }
 
 @Composable
 fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit, onOnlineTiles: (Boolean) -> Unit,
-              onSignIn: (url: String, email: String, password: String, register: Boolean) -> Unit, onSyncNow: () -> Unit, onSignOut: () -> Unit) {
+              onSignIn: (url: String, email: String, password: String, register: Boolean) -> Unit, onSyncNow: () -> Unit, onSignOut: () -> Unit,
+              onOpenTool: (Tool) -> Unit = {}, onDeleteAll: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("you"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("You", style = MaterialTheme.typography.headlineMedium)
         ProfileSection(ui, onSaveProfile)
         SyncSection(ui, onSignIn, onSyncNow, onSignOut)
-        DataSection(ui, host)
-        SectionTitle("Sensors and health")
-        AppCard {
-            Text("Heart-rate straps, Health Connect export, saved routes and file import are in the classic tools screen.")
-            OutlinedButton(onClick = host::openClassicTools) { Text("Open sensors, routes and Health Connect") }
+        DataSection(ui, host, onDeleteAll)
+        SectionTitle("Devices and files")
+        AppCard(Modifier.testTag("tools")) {
+            Text("Heart-rate, cadence, cycling power and running speed sensors connect here. Their values appear on Record once connected. Not verified with real sensors.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { onOpenTool(Tool.SENSORS) }, modifier = Modifier.testTag("tool-sensors")) { Text("Sensors") }
+            OutlinedButton(onClick = { onOpenTool(Tool.ROUTES) }, modifier = Modifier.testTag("tool-routes")) { Text("Saved routes") }
+            OutlinedButton(onClick = { onOpenTool(Tool.IMPORT) }, modifier = Modifier.testTag("tool-import")) { Text("Import a GPX, TCX or FIT file") }
+            Text("Export to Health Connect is on each activity.", style = MaterialTheme.typography.bodySmall)
         }
-        AppCard { Text("Heart-rate, cadence (CSC), cycling power and running speed sensors are listed and connected from the classic tools screen. Their values appear on Record once connected. Not verified with real sensors.", style = MaterialTheme.typography.bodySmall) }
         SectionTitle("Privacy")
         AppCard {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -130,11 +134,12 @@ private fun SyncSection(ui: YouUi, onSignIn: (String, String, String, Boolean) -
 }
 
 @Composable
-private fun DataSection(ui: YouUi, host: YouHost) {
+private fun DataSection(ui: YouUi, host: YouHost, onDeleteAll: () -> Unit) {
+    var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     SectionTitle("Your data")
     var passphrase by rememberSaveable { mutableStateOf("") }
     AppCard(Modifier.testTag("data")) {
-        Text("Export everything as a portable file, or keep an encrypted backup. Importing GPX, TCX or FIT files is in the classic tools screen.", style = MaterialTheme.typography.bodySmall)
+        Text("Export everything as a portable file, or keep an encrypted backup. Importing files is under Devices and files.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = host::exportJson) { Text("Export all data as JSON") }
         Text("Writes unencrypted data to the place you choose.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase (8 or more characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
@@ -144,5 +149,10 @@ private fun DataSection(ui: YouUi, host: YouHost) {
         }
         Text("Restoring never overwrites an activity that already exists here.", style = MaterialTheme.typography.bodySmall)
         ui.dataMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        OutlinedButton(onClick = { confirmDeleteAll = true }, modifier = Modifier.testTag("delete-all")) { Text("Delete all activities on this device") }
     }
+    if (confirmDeleteAll) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmDeleteAll = false }, title = { Text("Delete all activities?") },
+        text = { Text("This permanently deletes every saved activity and its sensor data from this device. Routes, workouts and plans are kept. Deletions are sent to the server if sync is on.") },
+        confirmButton = { TextButton(onClick = { confirmDeleteAll = false; onDeleteAll() }, modifier = Modifier.testTag("delete-all-confirm")) { Text("Delete all") } },
+        dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } })
 }

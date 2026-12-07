@@ -141,7 +141,8 @@ fun ActivitiesScreen(ui: ActivitiesUi, onFilter: (ActivityType?) -> Unit, onQuer
 }
 
 @Composable
-fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit, onExport: (() -> Unit)?, onRpe: (Int?) -> Unit = {}) {
+fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit, onExport: (() -> Unit)?, onRpe: (Int?) -> Unit = {},
+                       onSaveRoute: () -> Unit = {}, onShare: (() -> Unit)? = null, onHealthPermissions: () -> Unit = {}, onHealthExport: () -> Unit = {}) {
     val context: Context = LocalContext.current
     val activity = ui.activity
     var confirmDelete by remember { mutableStateOf(false) }
@@ -191,7 +192,20 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         Button(onClick = { onSave(name, notes) }) { Text("Save details") }
         ui.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        if (hasTrack) OutlinedButton(onClick = onSaveRoute, modifier = Modifier.testTag("save-route")) { Text("Save track as route") }
         if (onExport != null) OutlinedButton(onClick = onExport) { Text("Export GPX and TCX") }
+        if (onShare != null) OutlinedButton(onClick = onShare, modifier = Modifier.testTag("share-gpx")) { Text("Share GPX") }
+        ui.health?.let { h ->
+            SectionTitle("Health Connect")
+            AppCard(Modifier.testTag("health")) {
+                Text("Provider: ${h.availability}. Permissions: ${if (h.granted) "granted" else "not granted"}. ${if (h.exported) "Already exported from this device." else "Not exported."}")
+                Text("Sends this activity, its distance and its heart rate to the Health Connect app on this phone, only when you press the button.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (h.availability == "available" && !h.granted) OutlinedButton(onClick = onHealthPermissions, modifier = Modifier.testTag("health-permissions")) { Text("Grant permissions") }
+                    Button(onClick = onHealthExport, enabled = h.availability == "available" && h.granted && !h.exported, modifier = Modifier.testTag("health-export")) { Text("Export") }
+                }
+            }
+        }
         OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete activity") }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete activity?") },

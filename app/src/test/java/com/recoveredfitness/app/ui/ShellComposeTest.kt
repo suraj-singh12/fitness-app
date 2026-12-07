@@ -297,7 +297,6 @@ class ShellComposeTest {
         rule.onNodeWithText("Backup passphrase (8 or more characters)").performScrollTo().performTextInput("correct horse")
         rule.onNodeWithText("Create encrypted backup").performScrollTo().performClick()
         rule.onNodeWithText("Export all data as JSON").performScrollTo().performClick()
-        rule.onNodeWithText("Open sensors, routes and Health Connect").performScrollTo().performClick()
-        assertEquals(listOf("backup:13", "exportJson", "classic"), host.calls)
+        assertEquals(listOf("backup:13", "exportJson"), host.calls)
     }
 }

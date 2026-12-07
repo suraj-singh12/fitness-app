@@ -99,6 +99,18 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
         Text("Descriptive numbers from your own activities. They are not medical advice, a readiness score or an injury prediction.", style = MaterialTheme.typography.bodySmall)
         if (!ui.loaded) { Text("Calculating"); return@Column }
         val load = ui.load!!
+        ui.totals?.let { t ->
+            SectionTitle("Totals")
+            AppCard(Modifier.testTag("totals")) {
+                if (t.activityCount == 0) Text("No activities yet.")
+                else {
+                    Text("${t.activityCount} activities, ${Fmt.kilometres(t.totalDistanceMeters)} km, ${Fmt.duration(t.totalMovingMillis)} moving, ${Fmt.metres(t.totalElevationGainMeters)} m climbed")
+                    Text("Longest: ${Fmt.kilometres(t.longestActivityMeters)} km. Fastest average moving speed: ${Fmt.speedKmh(t.fastestAverageMovingSpeedMetersPerSecond)} km/h", style = MaterialTheme.typography.bodySmall)
+                    (ui.weekly + ui.monthly).forEach { p -> Text("${p.periodKey}: ${p.activityCount} activities, ${Fmt.kilometres(p.distanceMeters)} km, ${Fmt.duration(p.movingMillis)}", style = MaterialTheme.typography.bodySmall) }
+                    ui.recordsBySport.forEach { (type, n, longest) -> Text("${type.label}: $n activities, longest ${Fmt.kilometres(longest)} km", style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
         SectionTitle("Training load")
         MetricBlock("Acute load (7 day average)", load.acute, "load-acute") { s ->
             Text("%.0f".format(Locale.ROOT, load.latestAcute ?: 0.0) + " AU per day", style = MaterialTheme.typography.titleLarge)

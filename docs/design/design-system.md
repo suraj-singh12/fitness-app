@@ -48,4 +48,4 @@ Not checked: TalkBack on a device, font scale at 200 percent, rotation, tablets,
 
 ## Navigation
 
-Five bottom-bar tabs: Today, Activities, Record, Training, You. Activity detail opens over the Activities tab and closes with the back gesture or the "Back to activities" button. The classic View screens (sensors, saved routes, file import, Health Connect) open from You until they are rebuilt (OI-134).
+Five bottom-bar tabs: Today, Activities, Record, Training, You. Activity detail opens over the Activities tab and closes with the back gesture or the "Back to activities" button. Sensors, saved routes and file import open from You, under Devices and files, and replace the earlier View screens; Health Connect export is a section of the activity detail. The notification's Discard action opens the app on Record and asks first. Not run on a device.

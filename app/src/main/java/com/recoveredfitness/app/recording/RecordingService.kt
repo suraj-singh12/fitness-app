@@ -11,7 +11,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.recoveredfitness.app.MainActivity
+import com.recoveredfitness.app.ui.AppActivity
 import com.recoveredfitness.app.R
 import com.recoveredfitness.app.RecordingChannels
 import com.recoveredfitness.app.data.ActivityStore
@@ -167,9 +167,9 @@ class RecordingService : Service(), LocationListener {
 
     private fun notification(text: String): Notification {
         val paused = controller.snapshot.state == RecordingState.PAUSED
-        val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val openIntent = PendingIntent.getActivity(this, 0, Intent(this, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         // Discarding is destructive, so the notification only opens the app on a confirmation dialog.
-        val discardIntent = PendingIntent.getActivity(this, 5, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_REQUEST_DISCARD, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val discardIntent = PendingIntent.getActivity(this, 5, Intent(this, AppActivity::class.java).putExtra(AppActivity.EXTRA_REQUEST_DISCARD, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, RecordingChannels.RECORDING)
             .setContentTitle(getString(R.string.notification_recording))
             .setContentText(text)

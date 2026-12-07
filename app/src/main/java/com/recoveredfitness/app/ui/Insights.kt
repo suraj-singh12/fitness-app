@@ -48,7 +48,11 @@ class InsightsRepository(private val c: AppContainer) {
 
 data class InsightsUi(
     val loaded: Boolean = false, val load: TrainingLoadInsight? = null, val board: PersonalBestBoard? = null, val critical: CriticalSpeedInsight? = null,
-    val hrMaxKnown: Boolean = false
+    val hrMaxKnown: Boolean = false,
+    val totals: com.recoveredfitness.core.recording.HistoryStatistics? = null,
+    val weekly: List<com.recoveredfitness.core.recording.PeriodProgress> = emptyList(),
+    val monthly: List<com.recoveredfitness.core.recording.PeriodProgress> = emptyList(),
+    val recordsBySport: List<Triple<com.recoveredfitness.core.domain.ActivityType, Int, Double>> = emptyList()
 )
 
 class InsightsViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault()) : ViewModel() {
@@ -59,7 +63,12 @@ class InsightsViewModel(private val c: AppContainer, private val today: () -> Lo
         val ui = withContext(c.io) {
             val all = c.insights.inputs(); val hrMax = c.insights.hrMax()
             val board = c.insights.board(all)
-            InsightsUi(true, Insights.trainingLoad(all, today(), zone, hrMax), board, Insights.criticalSpeed(board), hrMax != null)
+            val summaries = c.activities.listActivities()
+            InsightsUi(true, Insights.trainingLoad(all, today(), zone, hrMax), board, Insights.criticalSpeed(board), hrMax != null,
+                com.recoveredfitness.core.recording.TrainingAnalytics.history(summaries),
+                com.recoveredfitness.core.recording.TrainingAnalytics.weekly(summaries, zone).takeLast(4),
+                com.recoveredfitness.core.recording.TrainingAnalytics.monthly(summaries, zone).takeLast(3),
+                com.recoveredfitness.core.domain.ActivityType.entries.mapNotNull { t -> summaries.filter { it.type == t }.takeIf { it.isNotEmpty() }?.let { Triple(t, it.size, it.maxOf { a -> a.metrics.distanceMeters }) } })
         }
         mutable.update { ui }
     }

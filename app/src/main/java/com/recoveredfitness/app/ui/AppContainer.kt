@@ -27,7 +27,8 @@ class AppContainer(
     val database: RecoveredFitnessDatabase,
     val tokens: TokenStore = TokenVault(context),
     scheduler: SyncScheduler = WorkManagerSyncScheduler(context),
-    val io: CoroutineDispatcher = Dispatchers.IO
+    val io: CoroutineDispatcher = Dispatchers.IO,
+    val health: HealthGateway = RealHealthGateway(context)
 ) {
     val activities = ActivityStore(database)
     val sensors = SensorSampleStore(database)
@@ -36,6 +37,9 @@ class AppContainer(
     val training = TrainingStore(database)
     val profile = AthleteProfileStore(database)
     val exporter = AppDataExporter(database)
+    val diagnostics = com.recoveredfitness.app.data.RecoveryDiagnosticsStore(database)
+    val integrations = com.recoveredfitness.app.data.IntegrationExportStore(database)
+    val healthExports = com.recoveredfitness.app.health.HealthExportCoordinator(integrations)
     val insights by lazy { InsightsRepository(this) }
     val syncSettings = SyncSettings(context)
     val sync = SyncCoordinator(database, syncSettings, tokens, scheduler)

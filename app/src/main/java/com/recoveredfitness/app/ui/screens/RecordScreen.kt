@@ -80,7 +80,7 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
     val workoutId by vm.selectedWorkoutId.collectAsState()
     val workouts by vm.workouts.collectAsState()
     var tick by remember { mutableLongStateOf(0L) }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    val confirmDiscard by vm.discardPrompt.collectAsState()
     val context = LocalContext.current
     // Refreshes the clock once a second. Tests turn it off because an endless delay loop never lets the test clock go idle.
     LaunchedEffect(ticking) { while (ticking) { delay(1000); tick++ } }
@@ -178,15 +178,15 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
             Text("Laps", style = MaterialTheme.typography.labelMedium)
             laps.forEach { l -> Text("Lap ${l.index}: ${Fmt.duration(l.activeMillis)}, ${Fmt.kilometres(l.distanceMeters)} km, ${Fmt.pace(l.averagePaceSecondsPerKilometer)} /km") }
         }
-        if (!idle) OutlinedButton(onClick = { confirmDiscard = true }) { Text("Discard recording") }
+        if (!idle) OutlinedButton(onClick = { vm.discardPrompt.value = true }) { Text("Discard recording") }
         Text("Controls follow the recording service. Invalid actions are rejected by its state machine.", style = MaterialTheme.typography.bodySmall)
     }
     val toRate by vm.pendingRpe.collectAsState()
     toRate?.let { id -> RpeDialog(onPick = { vm.submitRpe(id, it) }, onSkip = { vm.submitRpe(id, null) }) }
-    if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("Discard recording?") },
+    if (confirmDiscard) AlertDialog(onDismissRequest = { vm.discardPrompt.value = false }, title = { Text("Discard recording?") },
         text = { Text("The recording and its sensor data will be deleted and cannot be recovered.") },
-        confirmButton = { TextButton(onClick = { confirmDiscard = false; actions.discardConfirmed() }) { Text("Discard") } },
-        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep recording") } })
+        confirmButton = { TextButton(onClick = { vm.discardPrompt.value = false; actions.discardConfirmed() }) { Text("Discard") } },
+        dismissButton = { TextButton(onClick = { vm.discardPrompt.value = false }) { Text("Keep recording") } })
 }
 
 @Composable
