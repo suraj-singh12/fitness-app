@@ -170,6 +170,26 @@ class SchemaMigrationTest {
     }
 
     @Test
+    fun `v13 adds sync state to goals and the profile of a real version 12 database and marks existing rows for upload`() {
+        build { db ->
+            SchemaMigrations.migrate(db, 0, 12); db.version = 12
+            db.execSQL("INSERT INTO goals(id,period,target_type,target_value,created_at) VALUES('weekly-distance','weekly','distance_m',30000.0,5)")
+            db.execSQL("INSERT INTO athlete_profile(id,max_hr,updated_at) VALUES(1,188,7)")
+            db.execSQL("INSERT INTO training_docs(kind,id,name,data,version,updated_at,deleted,dirty) VALUES('workout','w','Old','{}',3,1,0,0)")
+        }
+        val helper = RecoveredFitnessDatabase(context)
+        assertEquals(SchemaMigrations.currentVersion, helper.readableDatabase.version)
+        assertTrue(SchemaMigrations.currentVersion >= 13)
+        assertEquals(30_000.0, GoalStore(helper).weeklyDistanceGoal()!!.targetValue, 0.0)
+        assertEquals(0 to true, GoalStore(helper).weeklyDistanceSync())
+        assertEquals(188, AthleteProfileStore(helper).load().maxHeartRate)
+        assertEquals(0 to true, AthleteProfileStore(helper).syncState())
+        assertEquals("already clean documents stay clean", false, TrainingStore(helper).isDirty("workout", "w"))
+        helper.readableDatabase.rawQuery("PRAGMA foreign_key_check", null).use { assertEquals(0, it.count) }
+        helper.close()
+    }
+
+    @Test
     fun `legacy v1 checkpoint payload is imported as an in-progress session`() {
         build {
             HistoricalSchemas.create(it, 1)

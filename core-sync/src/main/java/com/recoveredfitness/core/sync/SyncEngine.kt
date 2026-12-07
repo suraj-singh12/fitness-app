@@ -43,7 +43,7 @@ enum class SyncOutcome { OK, OFFLINE_RETRY, AUTH_REQUIRED, FAILED_PERMANENTLY_SO
 
 data class SyncReport(
     val outcome: SyncOutcome, val accepted: Int = 0, val duplicates: Int = 0, val conflictsResolved: Int = 0, val rejected: Int = 0, val pulled: Int = 0,
-    val nextAttemptAtMillis: Long? = null, val detail: String? = null
+    val nextAttemptAtMillis: Long? = null, val detail: String? = null, val docs: DocSyncReport? = null
 )
 
 /**

@@ -15,6 +15,8 @@ import com.recoveredfitness.app.data.SensorSampleStore
 import com.recoveredfitness.core.sync.ActivityDtoMapper
 import com.recoveredfitness.core.sync.Clock
 import com.recoveredfitness.core.sync.FeedEntry
+import com.recoveredfitness.core.sync.DocumentSyncEngine
+import com.recoveredfitness.core.sync.DocumentTransport
 import com.recoveredfitness.core.sync.HttpSyncTransport
 import com.recoveredfitness.core.sync.RemoteChangeApplier
 import com.recoveredfitness.core.sync.SyncEngine
@@ -106,11 +108,23 @@ class SyncCoordinator(
 
     fun disable() { settings.enabled = false }
 
+    /** Workouts, plans, the goal and the profile are saved with a dirty flag; this only asks for a sync run when sync is on. */
+    fun onDocumentsChanged() { if (settings.enabled) scheduler.schedule() }
+
+    val documents by lazy { AppDocumentStore(database) }
+
     fun runOnce(transport: SyncTransport? = null): SyncReport {
         val url = settings.baseUrl
         if (!settings.enabled || (transport == null && url == null)) return SyncReport(SyncOutcome.OK, detail = "sync is off")
-        val report = engine(transport ?: transportFactory(url!!, tokens)).runOnce()
-        settings.lastReport = "${report.outcome}: accepted=${report.accepted} duplicates=${report.duplicates} conflicts=${report.conflictsResolved} rejected=${report.rejected} pulled=${report.pulled}" + (report.detail?.let { " ($it)" } ?: "")
+        val t = transport ?: transportFactory(url!!, tokens)
+        val activities = engine(t).runOnce()
+        // Documents follow activities. A run that already needs a sign in does not try again with the same token.
+        val docs = if (activities.outcome != SyncOutcome.AUTH_REQUIRED && t is DocumentTransport) DocumentSyncEngine(documents, t).runOnce() else null
+        val outcome = when { activities.outcome != SyncOutcome.OK -> activities.outcome; docs != null -> docs.outcome; else -> SyncOutcome.OK }
+        val report = activities.copy(outcome = outcome, docs = docs)
+        settings.lastReport = "${report.outcome}: accepted=${report.accepted} duplicates=${report.duplicates} conflicts=${report.conflictsResolved} rejected=${report.rejected} pulled=${report.pulled}" +
+            (report.detail?.let { " ($it)" } ?: "") +
+            (docs?.let { "; documents: sent=${it.pushed + it.deleted} received=${it.pulled} conflicts=${it.conflicts}" + it.notes.joinToString("") { n -> "\n$n" } } ?: "")
         return report
     }
 

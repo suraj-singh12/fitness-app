@@ -66,15 +66,48 @@ class TrainingStore(private val database: RecoveredFitnessDatabase, private val 
         return out
     }
 
-    /** Records that the server accepted a document at [serverVersion]. A tombstone that was accepted is removed for good. */
-    fun markSynced(kind: String, id: String, serverVersion: Int) {
+    /**
+     * Records that the server accepted a document at [serverVersion]. A tombstone that was accepted is removed for good. A live document only becomes
+     * clean when it still holds what was sent ([sentName], [sentData]); an edit made during the request keeps it dirty.
+     */
+    fun markSynced(kind: String, id: String, serverVersion: Int, sentName: String? = null, sentData: String? = null) {
         val db = database.writableDatabase
         db.beginTransaction()
         try {
             db.execSQL("DELETE FROM training_docs WHERE kind=? AND id=? AND deleted=1", arrayOf(kind, id))
-            db.execSQL("UPDATE training_docs SET version=?, dirty=0 WHERE kind=? AND id=? AND deleted=0", arrayOf(serverVersion, kind, id))
+            if (sentName == null || sentData == null) db.execSQL("UPDATE training_docs SET version=?, dirty=0 WHERE kind=? AND id=? AND deleted=0", arrayOf(serverVersion, kind, id))
+            else db.execSQL("UPDATE training_docs SET version=?, dirty=CASE WHEN name=? AND data=? THEN 0 ELSE 1 END WHERE kind=? AND id=? AND deleted=0", arrayOf(serverVersion, sentName, sentData, kind, id))
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+    }
+
+    fun isDirty(kind: String, id: String): Boolean = db1("SELECT dirty FROM training_docs WHERE kind=? AND id=?", kind, id) { it.getInt(0) == 1 } ?: false
+    fun version(kind: String, id: String): Int? = db1("SELECT version FROM training_docs WHERE kind=? AND id=?", kind, id) { it.getInt(0) }
+
+    private fun <T> db1(sql: String, kind: String, id: String, read: (android.database.Cursor) -> T): T? =
+        database.readableDatabase.rawQuery(sql, arrayOf(kind, id)).use { if (it.moveToFirst()) read(it) else null }
+
+    /** Takes the server's document as it is. Returns false, and stores nothing, when its data is not a valid workout or plan, so a bad remote row cannot break the lists. */
+    fun applyRemote(kind: String, id: String, name: String, data: String, version: Int): Boolean {
+        val valid = try {
+            val json = JSONObject(data)
+            if (kind == "workout") TrainingJson.workout(id, name, json) else TrainingJson.plan(id, name, json)
+            true
+        } catch (e: Exception) { false }
+        if (!valid) return false
+        database.writableDatabase.execSQL(
+            "INSERT INTO training_docs(kind,id,name,data,version,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,0,0) " +
+                "ON CONFLICT(kind,id) DO UPDATE SET name=excluded.name, data=excluded.data, version=excluded.version, updated_at=excluded.updated_at, deleted=0, dirty=0",
+            arrayOf(kind, id, name, data, version, nowMillis()))
+        return true
+    }
+
+    fun applyRemoteDelete(kind: String, id: String) { database.writableDatabase.execSQL("DELETE FROM training_docs WHERE kind=? AND id=?", arrayOf(kind, id)) }
+
+    /** Saves a local edit that lost a conflict as a new document. Returns its id. */
+    fun saveConflictCopy(kind: String, name: String, data: String, newId: String = java.util.UUID.randomUUID().toString()): String {
+        upsert(kind, newId, "$name (this device)".take(200), JSONObject(data))
+        return newId
     }
 
     private fun upsert(kind: String, id: String, name: String, data: JSONObject) {
@@ -122,10 +155,26 @@ class AthleteProfileStore(private val database: RecoveredFitnessDatabase, privat
     }
     private fun i(c: android.database.Cursor, n: Int) = if (c.isNull(n)) null else c.getInt(n)
 
-    fun save(p: AthleteProfile) {
-        database.writableDatabase.insertWithOnConflict("athlete_profile", null, ContentValues().apply {
-            put("id", 1); put("max_hr", p.maxHeartRate); put("rest_hr", p.restingHeartRate); put("ftp_watts", p.ftpWatts)
-            put("threshold_pace_s_per_km", p.thresholdPaceSecondsPerKm); put("sex", p.sex); put("birth_year", p.birthYear); put("updated_at", nowMillis())
-        }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+    /** Saves the profile, keeps the synced version and marks it for the next sync. */
+    fun save(p: AthleteProfile) = write(p, version = null, dirty = true)
+
+    /** Takes the server's profile as it is and marks it clean. */
+    fun applyRemote(p: AthleteProfile, version: Int) = write(p, version, dirty = false)
+
+    private fun write(p: AthleteProfile, version: Int?, dirty: Boolean) {
+        database.writableDatabase.execSQL(
+            "INSERT INTO athlete_profile(id,max_hr,rest_hr,ftp_watts,threshold_pace_s_per_km,sex,birth_year,updated_at,version,dirty) VALUES(1,?,?,?,?,?,?,?,?,?) " +
+                "ON CONFLICT(id) DO UPDATE SET max_hr=excluded.max_hr, rest_hr=excluded.rest_hr, ftp_watts=excluded.ftp_watts, threshold_pace_s_per_km=excluded.threshold_pace_s_per_km, " +
+                "sex=excluded.sex, birth_year=excluded.birth_year, updated_at=excluded.updated_at, dirty=excluded.dirty" + (if (version != null) ", version=excluded.version" else ""),
+            arrayOf<Any?>(p.maxHeartRate, p.restingHeartRate, p.ftpWatts, p.thresholdPaceSecondsPerKm, p.sex, p.birthYear, nowMillis(), version ?: 0, if (dirty) 1 else 0))
+    }
+
+    /** Version and dirty flag of the stored profile, or null when the athlete never saved one. */
+    fun syncState(): Pair<Int, Boolean>? =
+        database.readableDatabase.rawQuery("SELECT version,dirty FROM athlete_profile WHERE id=1", null).use { c -> if (c.moveToFirst()) c.getInt(0) to (c.getInt(1) == 1) else null }
+
+    fun markSynced(version: Int, sent: AthleteProfile) {
+        val now = load()
+        database.writableDatabase.execSQL("UPDATE athlete_profile SET version=?, dirty=? WHERE id=1", arrayOf(version, if (now == sent) 0 else 1))
     }
 }

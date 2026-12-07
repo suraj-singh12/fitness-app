@@ -227,25 +227,26 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
         mutable.update { ui.copy(message = it.message) }
     }
 
-    fun saveWorkout(w: Workout) = viewModelScope.launch { withContext(c.io) { c.training.saveWorkout(w) }; say("Workout saved"); refresh() }
-    fun deleteWorkout(id: String) = viewModelScope.launch { withContext(c.io) { c.training.deleteWorkout(id) }; say("Workout deleted"); refresh() }
+    fun saveWorkout(w: Workout) = viewModelScope.launch { withContext(c.io) { c.training.saveWorkout(w); runCatching { c.sync.onDocumentsChanged() } }; say("Workout saved"); refresh() }
+    fun deleteWorkout(id: String) = viewModelScope.launch { withContext(c.io) { c.training.deleteWorkout(id); runCatching { c.sync.onDocumentsChanged() } }; say("Workout deleted"); refresh() }
 
     /** Adds the workout to the plan named [planName], creating the plan on first use. */
     fun schedule(workoutId: String, date: LocalDate, planName: String = "My plan") = viewModelScope.launch {
         withContext(c.io) {
             val plan = c.training.plans().firstOrNull { it.name == planName } ?: TrainingPlan(UUID.randomUUID().toString(), planName, emptyList(), date)
             c.training.savePlan(plan.copy(entries = plan.entries + PlanEntry(UUID.randomUUID().toString(), date, workoutId)))
+            runCatching { c.sync.onDocumentsChanged() }
         }
         say("Scheduled for $date"); refresh()
     }
 
     fun unschedule(planId: String, entryId: String) = viewModelScope.launch {
-        withContext(c.io) { c.training.plans().firstOrNull { it.id == planId }?.let { p -> c.training.savePlan(p.copy(entries = p.entries.filter { it.id != entryId })) } }
+        withContext(c.io) { c.training.plans().firstOrNull { it.id == planId }?.let { p -> c.training.savePlan(p.copy(entries = p.entries.filter { it.id != entryId })) }; runCatching { c.sync.onDocumentsChanged() } }
         refresh()
     }
 
     fun saveWeeklyGoalKm(km: Double?) = viewModelScope.launch {
-        if (km == null || km <= 0.0) { say("Enter a positive number of kilometres") } else { withContext(c.io) { c.goals.saveWeeklyDistanceGoal(km * 1000.0) }; say("Weekly goal saved"); refresh() }
+        if (km == null || km <= 0.0) { say("Enter a positive number of kilometres") } else { withContext(c.io) { c.goals.saveWeeklyDistanceGoal(km * 1000.0); runCatching { c.sync.onDocumentsChanged() } }; say("Weekly goal saved"); refresh() }
     }
 
     private fun say(m: String) = mutable.update { it.copy(message = m) }
@@ -278,7 +279,7 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
     fun saveProfile(p: AthleteProfile) = viewModelScope.launch {
         val problem = p.validate(currentYear)
         if (problem != null) { mutable.update { it.copy(profileMessage = problem) }; return@launch }
-        withContext(c.io) { c.profile.save(p) }
+        withContext(c.io) { c.profile.save(p); runCatching { c.sync.onDocumentsChanged() } }
         mutable.update { it.copy(profile = p, profileMessage = "Profile saved", hrZones = zonesHr(p), powerZones = zonesPower(p), paceZones = zonesPace(p)) }
     }
 

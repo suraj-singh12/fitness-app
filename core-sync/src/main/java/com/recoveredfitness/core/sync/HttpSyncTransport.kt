@@ -13,7 +13,7 @@ interface TokenStore {
 }
 
 /** HTTP implementation of [SyncTransport] for the backend described in docs/api/openapi.yaml. No endpoint or credential is built in. */
-class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private val connectTimeoutMillis: Int = 10_000, private val readTimeoutMillis: Int = 30_000) : SyncTransport {
+class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private val connectTimeoutMillis: Int = 10_000, private val readTimeoutMillis: Int = 30_000) : SyncTransport, DocumentTransport {
     private val base = baseUrl.trimEnd('/')
 
     override fun push(request: PushRequest): TransportResult<PushResponse> =
@@ -55,6 +55,60 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
             is TransportResult.Retry -> r.reason
             is TransportResult.Fatal -> r.reason
         }
+    }
+
+    // ---- documents and profile ----
+
+    private fun path(kind: String) = when (kind) { DocKinds.WORKOUT -> "workouts"; DocKinds.PLAN -> "plans"; DocKinds.GOAL -> "goals"; else -> throw IllegalArgumentException("unknown document kind $kind") }
+
+    override fun documentChanges(since: Long, limit: Int): DocResult<DocChangesPage> =
+        docCall("GET", "/api/v1/sync/documents?since=$since&limit=$limit", null) { j ->
+            val arr = j.getJSONArray("changes")
+            DocChangesPage((0 until arr.length()).map { i ->
+                val e = arr.getJSONObject(i); val deleted = e.getBoolean("deleted")
+                DocChange(e.getLong("revision"), e.getString("kind"), e.getString("id"), e.getInt("version"), deleted, if (deleted) null else e.getString("name"), if (deleted) null else e.getJSONObject("data").toString())
+            }, j.getLong("nextRevision"), j.getBoolean("hasMore"))
+        }
+
+    override fun getDocument(kind: String, id: String): DocResult<RemoteDoc> =
+        if (kind == DocKinds.PROFILE) docCall("GET", "/api/v1/profile", null) { j -> if (j.getInt("version") == 0) null else RemoteDoc(j.getInt("version"), "Profile", j.getJSONObject("profile").toString()) }.let { r ->
+            if (r is DocResult.Ok && r.value == null) DocResult.NotFound else @Suppress("UNCHECKED_CAST") (r as DocResult<RemoteDoc>)
+        } else docCall("GET", "/api/v1/${path(kind)}/$id", null) { j -> RemoteDoc(j.getInt("version"), j.getString("name"), j.getJSONObject("data").toString()) }
+
+    override fun createDocument(kind: String, id: String, name: String, data: String): DocResult<Int> =
+        if (kind == DocKinds.PROFILE) putProfile(data, 0)
+        else docCall("POST", "/api/v1/${path(kind)}", JSONObject().put("id", id).put("name", name).put("data", JSONObject(data)).toString()) { it.getInt("version") }
+
+    override fun updateDocument(kind: String, id: String, name: String, data: String, ifVersion: Int): DocResult<Int> =
+        if (kind == DocKinds.PROFILE) putProfile(data, ifVersion)
+        else docCall("PUT", "/api/v1/${path(kind)}/$id", JSONObject().put("name", name).put("data", JSONObject(data)).put("ifVersion", ifVersion).toString()) { it.getInt("version") }
+
+    override fun deleteDocument(kind: String, id: String): DocResult<Unit> =
+        if (kind == DocKinds.PROFILE) DocResult.Fatal("the profile cannot be deleted") else docCall("DELETE", "/api/v1/${path(kind)}/$id", null) { }
+
+    private fun putProfile(data: String, ifVersion: Int): DocResult<Int> =
+        docCall("PUT", "/api/v1/profile", JSONObject(data).put("ifVersion", ifVersion).toString()) { it.getInt("version") }
+
+    /** Like [call] but keeps the 404 and 409 answers and the server's error code, which the document sync acts on. */
+    private fun <T> docCall(method: String, path: String, body: String?, parse: (JSONObject) -> T): DocResult<T> {
+        val connection = try { URI("$base$path").toURL().openConnection() as HttpURLConnection } catch (e: Exception) { return DocResult.Fatal("invalid server address") }
+        return try {
+            connection.requestMethod = method; connection.connectTimeout = connectTimeoutMillis; connection.readTimeout = readTimeoutMillis
+            val token = tokens.accessToken ?: return DocResult.Unauthorized
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
+            val code = connection.responseCode
+            val text = (if (code in 200..299) connection.inputStream else connection.errorStream)?.use { it.readBytes() }?.toString(Charsets.UTF_8).orEmpty()
+            when {
+                code in 200..299 -> try { DocResult.Ok(parse(JSONObject(text))) } catch (e: JSONException) { DocResult.Fatal("unreadable server response") }
+                code == 401 -> DocResult.Unauthorized
+                code == 404 -> DocResult.NotFound
+                code == 409 -> DocResult.Conflict(try { JSONObject(text).optJSONObject("error")?.optString("code") ?: JSONObject(text).optString("code", "conflict") } catch (e: JSONException) { "conflict" })
+                code == 429 -> DocResult.Retry("rate limited", connection.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000))
+                code >= 500 -> DocResult.Retry("server error HTTP $code")
+                else -> DocResult.Fatal("server rejected request with HTTP $code")
+            }
+        } catch (e: IOException) { DocResult.Retry("network unavailable: ${e.javaClass.simpleName}") } finally { connection.disconnect() }
     }
 
     private fun <T> call(method: String, path: String, body: String?, authorized: Boolean, parse: (String) -> T): TransportResult<T> {

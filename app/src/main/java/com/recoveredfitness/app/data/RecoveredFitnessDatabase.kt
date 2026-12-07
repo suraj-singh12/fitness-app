@@ -23,7 +23,7 @@ import com.recoveredfitness.core.export.ExportedSensorSample
 import org.json.JSONObject
 
 /** Schema lives in [SchemaMigrations]; a fresh install and an upgrade run the same versioned statements. */
-class RecoveredFitnessDatabase(context: Context) : SQLiteOpenHelper(context, "recovered-fitness.db", null, SchemaMigrations.currentVersion) {
+class RecoveredFitnessDatabase(context: Context, name: String = "recovered-fitness.db") : SQLiteOpenHelper(context, name, null, SchemaMigrations.currentVersion) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -296,12 +296,29 @@ class RouteStore(private val database: RecoveredFitnessDatabase) {
 data class Goal(val id: String, val period: String, val targetType: String, val targetValue: Double, val createdAtMillis: Long)
 
 class GoalStore(private val database: RecoveredFitnessDatabase) {
+    /** Keeps the synced version when the goal already exists, and marks it for the next sync. */
     fun saveWeeklyDistanceGoal(distanceMeters: Double) {
-        database.writableDatabase.insertWithOnConflict("goals", null, ContentValues().apply {
-            put("id", "weekly-distance"); put("period", "weekly"); put("target_type", "distance_m")
-            put("target_value", distanceMeters); put("created_at", System.currentTimeMillis())
-        }, SQLiteDatabase.CONFLICT_REPLACE)
+        database.writableDatabase.execSQL(
+            "INSERT INTO goals(id,period,target_type,target_value,created_at,version,dirty) VALUES('weekly-distance','weekly','distance_m',?,?,0,1) " +
+                "ON CONFLICT(id) DO UPDATE SET target_value=excluded.target_value, dirty=1", arrayOf(distanceMeters, System.currentTimeMillis()))
     }
+
+    /** Version and dirty flag of the weekly goal row, or null when none exists. */
+    fun weeklyDistanceSync(): Pair<Int, Boolean>? =
+        database.readableDatabase.rawQuery("SELECT version,dirty FROM goals WHERE id='weekly-distance'", null).use { c -> if (c.moveToFirst()) c.getInt(0) to (c.getInt(1) == 1) else null }
+
+    fun markWeeklySynced(version: Int, sentValue: Double) {
+        database.writableDatabase.execSQL("UPDATE goals SET version=?, dirty=CASE WHEN target_value=? THEN 0 ELSE 1 END WHERE id='weekly-distance'", arrayOf(version, sentValue))
+    }
+
+    /** Takes the server's goal as it is and marks it clean. */
+    fun applyRemoteWeekly(distanceMeters: Double, version: Int) {
+        database.writableDatabase.execSQL(
+            "INSERT INTO goals(id,period,target_type,target_value,created_at,version,dirty) VALUES('weekly-distance','weekly','distance_m',?,?,?,0) " +
+                "ON CONFLICT(id) DO UPDATE SET target_value=excluded.target_value, version=excluded.version, dirty=0", arrayOf(distanceMeters, System.currentTimeMillis(), version))
+    }
+
+    fun removeWeekly() { database.writableDatabase.delete("goals", "id='weekly-distance'", null) }
     fun weeklyDistanceGoal(): Goal? =
         database.readableDatabase.rawQuery("SELECT id,period,target_type,target_value,created_at FROM goals WHERE id='weekly-distance'", null).use { c ->
             if (!c.moveToFirst()) null else Goal(c.getString(0), c.getString(1), c.getString(2), c.getDouble(3), c.getLong(4))

@@ -70,6 +70,14 @@ object SchemaMigrations {
             db.execSQL("CREATE TABLE activity_laps(activity_id TEXT NOT NULL, idx INTEGER NOT NULL, active_ms INTEGER NOT NULL, distance_m REAL NOT NULL, PRIMARY KEY(activity_id, idx), FOREIGN KEY(activity_id) REFERENCES activities(id) ON DELETE CASCADE)")
             // Laps are marked while the recording is in progress, so they are durable before the activity exists and are copied into activity_laps at finalization.
             db.execSQL("CREATE TABLE recording_laps(session_id TEXT NOT NULL, idx INTEGER NOT NULL, active_ms INTEGER NOT NULL, distance_m REAL NOT NULL, PRIMARY KEY(session_id, idx), FOREIGN KEY(session_id) REFERENCES recording_sessions(id) ON DELETE CASCADE)")
+        },
+        Migration(13, "sync state for goals and the athlete profile") { db, _ ->
+            // Same meaning as in training_docs: version is the last server version seen (0 = never synced), dirty marks a change the server has not accepted.
+            // Existing rows start dirty, so the first sync uploads what the athlete already saved.
+            db.execSQL("ALTER TABLE goals ADD COLUMN version INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE goals ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE athlete_profile ADD COLUMN version INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE athlete_profile ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1")
         }
     )
 

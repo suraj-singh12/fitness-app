@@ -114,15 +114,52 @@ paths:
       summary: Permanently delete the account and all of its data
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
       responses: { '200': { description: Deleted }, '403': { description: Password does not match, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/v1/sync/documents:
+    get:
+      summary: Change feed for goals, workouts, plans and the profile (ADR 0014)
+      description: >-
+        Latest state of every document changed after `since`, oldest revision first. Revisions are per user and separate from the activity feed. A profile is
+        reported with kind `profile` and id `profile`. A deleted document has `deleted: true` and no `name` or `data`.
+      parameters:
+        - { name: since, in: query, schema: { type: integer, format: int64, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: Page of changes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schemaVersion, changes, nextRevision, hasMore]
+                properties:
+                  schemaVersion: { type: integer, const: 1 }
+                  nextRevision: { type: integer, format: int64 }
+                  hasMore: { type: boolean }
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      required: [revision, kind, id, version, deleted, updatedAt]
+                      properties:
+                        revision: { type: integer, format: int64, minimum: 1 }
+                        kind: { type: string, enum: [workout, plan, goal, profile] }
+                        id: { type: string }
+                        version: { type: integer, minimum: 1 }
+                        deleted: { type: boolean }
+                        name: { type: string }
+                        data: { type: object }
+                        updatedAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
   /api/v1/profile:
     get:
       summary: Read the profile (empty with version 0 when never set)
       responses: { '200': { description: Profile } }
     put:
       summary: Replace the profile
-      description: 'Allowed fields: displayName, birthYear, weightKg, heightCm, restingHeartRate, maxHeartRate, preferredUnits (METRIC or IMPERIAL). Unknown fields are rejected.'
+      description: 'Allowed fields: displayName, birthYear, weightKg, heightCm, restingHeartRate, maxHeartRate, ftpWatts, thresholdPaceSecondsPerKm, sex (MALE or FEMALE), preferredUnits (METRIC or IMPERIAL). Unknown fields are rejected. Optional ifVersion (0 means no profile yet) makes the write conditional and a mismatch returns 409 version_conflict. The response carries version and revision.'
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
-      responses: { '200': { description: Saved }, '400': { $ref: '#/components/responses/Error' } }
+      responses: { '200': { description: Saved }, '400': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
   /health/live:
     get: { summary: Liveness, security: [], responses: { '200': { description: Process is up } } }
   /health/ready:
