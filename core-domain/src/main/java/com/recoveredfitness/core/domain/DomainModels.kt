@@ -56,7 +56,9 @@ data class ActivitySummary(
 
 data class RecordedActivity(
     val summary: ActivitySummary,
-    val points: List<GeoPoint>
+    val points: List<GeoPoint>,
+    val timing: ActivityTiming = ActivityTiming(),
+    val provenance: CalculationProvenance? = null
 )
 
 
@@ -66,3 +68,41 @@ data class SavedRoute(
     val createdAtMillis: Long,
     val points: List<GeoPoint>
 )
+
+/** Why a recording was not advancing. MANUAL is a user pause, AUTO a stationary pause, SYSTEM an OS or process interruption. */
+enum class PauseType { MANUAL, AUTO, SYSTEM }
+
+/** PROCESS_RESTART: same boot, monotonic clock still valid. REBOOT: monotonic clock reset or unknown, wall clock used for the gap. */
+enum class DiscontinuityKind { PROCESS_RESTART, REBOOT }
+
+/**
+ * A period in which the recording was advancing. Durations of closed segments are measured on the monotonic clock
+ * within one boot; [activeMillis] is fixed when the segment closes so it never depends on a later clock.
+ */
+data class RecordingSegment(
+    val index: Int,
+    val startedAtMillis: Long,
+    val startedMonotonicMillis: Long,
+    val endedAtMillis: Long? = null,
+    val activeMillis: Long? = null
+)
+
+data class PauseInterval(
+    val index: Int,
+    val type: PauseType,
+    val startedAtMillis: Long,
+    val startedMonotonicMillis: Long,
+    val endedAtMillis: Long? = null,
+    val durationMillis: Long? = null
+)
+
+data class Discontinuity(val atMillis: Long, val kind: DiscontinuityKind, val gapMillis: Long, val detail: String)
+
+data class ActivityTiming(
+    val segments: List<RecordingSegment> = emptyList(),
+    val pauses: List<PauseInterval> = emptyList(),
+    val discontinuities: List<Discontinuity> = emptyList()
+)
+
+/** Records how derived numbers were produced so they can be recomputed or audited. Original samples are never modified. */
+data class CalculationProvenance(val methodVersion: String, val parameters: Map<String, String>, val inputHash: String)

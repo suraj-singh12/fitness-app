@@ -1,0 +1,174 @@
+package com.recoveredfitness.app.data
+
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SchemaMigrationTest {
+    private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Before
+    fun cleanDatabase() { context.deleteDatabase("recovered-fitness.db") }
+
+    private fun fixtureFile() = context.getDatabasePath("recovered-fitness.db").also { it.parentFile?.mkdirs() }
+
+    private fun build(block: (SQLiteDatabase) -> Unit) {
+        context.deleteDatabase("recovered-fitness.db")
+        SQLiteDatabase.openOrCreateDatabase(fixtureFile(), null).use(block)
+    }
+
+    private fun masterRows(db: SQLiteDatabase): List<String> {
+        val out = mutableListOf<String>()
+        db.rawQuery("SELECT type,name,tbl_name,COALESCE(sql,'') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%' ORDER BY type,name", null).use { c ->
+            while (c.moveToNext()) out += "${c.getString(0)}|${c.getString(1)}|${c.getString(2)}|${c.getString(3).replace(Regex("\\s+"), " ").replace("\"", "")}"
+        }
+        return out
+    }
+
+    /** Column order independent description of tables, foreign keys, indexes and triggers. */
+    private fun structure(db: SQLiteDatabase): List<String> {
+        val out = mutableListOf<String>()
+        val tables = mutableListOf<String>()
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%' ORDER BY name", null).use { while (it.moveToNext()) tables += it.getString(0) }
+        tables.forEach { t ->
+            val cols = mutableListOf<String>()
+            db.rawQuery("PRAGMA table_info($t)", null).use { while (it.moveToNext()) cols += "${it.getString(1)} ${it.getString(2)} notnull=${it.getInt(3)} default=${it.getString(4)} pk=${it.getInt(5)}" }
+            out += "table $t: ${cols.sorted()}"
+            val fks = mutableListOf<String>()
+            db.rawQuery("PRAGMA foreign_key_list($t)", null).use { while (it.moveToNext()) fks += "${it.getString(3)}->${it.getString(2)}.${it.getString(4)} on_delete=${it.getString(6)}" }
+            out += "fk $t: ${fks.sorted()}"
+            val idx = mutableListOf<String>()
+            db.rawQuery("PRAGMA index_list($t)", null).use { while (it.moveToNext()) idx += it.getString(1).takeIf { n -> !n.startsWith("sqlite_autoindex") } ?: "auto" }
+            out += "idx $t: ${idx.sorted()}"
+        }
+        db.rawQuery("SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name", null).use { while (it.moveToNext()) out += "trigger ${it.getString(0)}: ${it.getString(1).replace(Regex("\\s+"), " ")}" }
+        return out
+    }
+
+    private fun freshDump(): Pair<List<String>, List<String>> {
+        context.deleteDatabase("recovered-fitness.db")
+        val helper = RecoveredFitnessDatabase(context)
+        val db = helper.readableDatabase
+        val r = masterRows(db) to structure(db)
+        helper.close()
+        return r
+    }
+
+    @Test
+    fun `D-001 fresh install creates integration_exports and every current table`() {
+        val helper = RecoveredFitnessDatabase(context)
+        val names = mutableSetOf<String>()
+        helper.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { while (it.moveToNext()) names += it.getString(0) }
+        listOf("integration_exports", "activity_splits", "activity_segments", "activity_pause_intervals", "activity_discontinuities", "activity_provenance", "recovery_diagnostics", "sensor_samples").forEach { assertTrue("missing $it", it in names) }
+        val activities = ActivityStore(helper)
+        activities.saveActivity(sampleActivity("a1"))
+        val exports = IntegrationExportStore(helper)
+        exports.markExported("a1", "health_connect")
+        assertTrue(exports.alreadyExported("a1", "health_connect"))
+        helper.close()
+    }
+
+    @Test
+    fun `D-002 fresh install schema equals the schema migrated from every historical version`() {
+        val (freshMaster, freshStructure) = freshDump()
+        for (version in HistoricalSchemas.versions) {
+            build { HistoricalSchemas.create(it, version); HistoricalSchemas.seed(it, version) }
+            val helper = RecoveredFitnessDatabase(context)
+            val db = helper.readableDatabase
+            assertEquals("sqlite_master differs after migrating from v$version", freshMaster, masterRows(db))
+            assertEquals("structure differs after migrating from v$version", freshStructure, structure(db))
+            assertEquals(SchemaMigrations.currentVersion, db.version)
+            helper.close()
+        }
+    }
+
+    @Test
+    fun `fresh install schema equals a baseline version 8 fresh install after migration by structure`() {
+        val (_, freshStructure) = freshDump()
+        // The baseline fresh install had no integration_exports table (D-001), so seed only what that schema can hold.
+        build { HistoricalSchemas.createBaselineFreshInstallV8(it); HistoricalSchemas.seed(it, 5) }
+        val helper = RecoveredFitnessDatabase(context)
+        assertEquals(freshStructure, structure(helper.readableDatabase))
+        helper.close()
+    }
+
+    @Test
+    fun `data survives migration from every historical version and orphans are cleaned and reported`() {
+        for (version in HistoricalSchemas.versions) {
+            build { HistoricalSchemas.create(it, version); HistoricalSchemas.seed(it, version) }
+            val helper = RecoveredFitnessDatabase(context)
+            val store = ActivityStore(helper)
+            val loaded = store.loadActivity("kept")!!
+            assertEquals("v$version points", 2, loaded.points.size)
+            assertEquals("v$version active_ms backfilled", 10_000L, loaded.summary.metrics.activeMillis)
+            val db = helper.readableDatabase
+            if (version >= 5) {
+                assertEquals(1, SensorSampleStore(helper).heartRatesForSession("kept").size)
+                assertEquals("in-progress session samples kept", 1, SensorSampleStore(helper).heartRatesForSession("live").size)
+                assertEquals("orphans removed", 0, SensorSampleStore(helper).heartRatesForSession("deleted-long-ago").size)
+                assertTrue(RecoveryDiagnosticsStore(helper).list().any { it.source == "migration-v9" })
+            }
+            if (version >= 6) {
+                assertTrue(IntegrationExportStore(helper).alreadyExported("kept", "health_connect"))
+                assertEquals(false, IntegrationExportStore(helper).alreadyExported("deleted-long-ago", "health_connect"))
+            }
+            if (version >= 2) assertEquals("v$version in-progress session", "live", RecordingCheckpointStore(helper).load()?.sessionId)
+            if (version >= 2) {
+                val restored = RecordingCheckpointStore(helper).load()!!
+                assertEquals("legacy session gets synthesized timing", 1, restored.segments.size)
+                assertEquals(null, restored.bootId)
+            }
+            db.rawQuery("PRAGMA foreign_key_check", null).use { assertEquals("v$version fk violations", 0, it.count) }
+            helper.close()
+        }
+    }
+
+    @Test
+    fun `legacy v1 checkpoint payload is imported as an in-progress session`() {
+        build {
+            HistoricalSchemas.create(it, 1)
+            it.execSQL("INSERT INTO recording_checkpoint(id,state,payload,updated_at) VALUES(1,'RECORDING','{\"state\":\"RECORDING\",\"type\":\"RUN\",\"started\":1000,\"paused\":0,\"breaks\":[],\"points\":[{\"time\":2000,\"lat\":51.5,\"lon\":0.0},{\"time\":3000,\"lat\":51.5001,\"lon\":0.0}]}',4000)")
+        }
+        val helper = RecoveredFitnessDatabase(context)
+        val restored = RecordingCheckpointStore(helper).load()!!
+        assertEquals(2, restored.points.size)
+        assertEquals(com.recoveredfitness.core.domain.ActivityType.RUN, restored.activityType)
+        helper.close()
+    }
+
+    @Test
+    fun `D-016 malformed legacy checkpoint is kept untouched and reported instead of swallowed`() {
+        build {
+            HistoricalSchemas.create(it, 1)
+            it.execSQL("INSERT INTO recording_checkpoint(id,state,payload,updated_at) VALUES(1,'RECORDING','{not json',4000)")
+        }
+        val helper = RecoveredFitnessDatabase(context)
+        val diagnostics = RecoveryDiagnosticsStore(helper).list()
+        assertTrue(diagnostics.any { it.source == "legacy-checkpoint-import" })
+        assertEquals(null, RecordingCheckpointStore(helper).load())
+        helper.readableDatabase.rawQuery("SELECT payload FROM recording_checkpoint WHERE id=1", null).use { c ->
+            assertTrue(c.moveToFirst()); assertEquals("{not json", c.getString(0))
+        }
+        helper.close()
+    }
+
+    @Test
+    fun `a v1 checkpoint whose samples are half broken rolls the whole import back`() {
+        build {
+            HistoricalSchemas.create(it, 1)
+            it.execSQL("INSERT INTO recording_checkpoint(id,state,payload,updated_at) VALUES(1,'RECORDING','{\"state\":\"RECORDING\",\"type\":\"RUN\",\"started\":1000,\"points\":[{\"time\":2000,\"lat\":51.5,\"lon\":0.0},{\"lat\":1}]}',4000)")
+        }
+        val helper = RecoveredFitnessDatabase(context)
+        helper.readableDatabase.rawQuery("SELECT COUNT(*) FROM recording_sessions", null).use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        assertTrue(RecoveryDiagnosticsStore(helper).list().any { it.source == "legacy-checkpoint-import" })
+        helper.close()
+    }
+}
