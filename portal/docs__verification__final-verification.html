@@ -1,0 +1,60 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/verification/final-verification.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a><a href="docs__architecture__mechanism-catalogue.html">docs/architecture/mechanism-catalogue.md</a><a href="docs__architecture__security-architecture.html">docs/architecture/security-architecture.md</a></nav><main><h1>Final verification (FEAT-007)</h1>
+<p>Date: 2026-12-07T18:18:29Z (UTC)</p>
+<p>Branch: <code>product/integration</code></p>
+<p>Code revision: <code>a7878d60ae54a92059df58c76dfa5081e3d29574</code> (<code>a7878d6</code>). The FEAT-007 working tree changed only documentation, diagrams, <code>tools/</code> scripts and <code>benchmarks/results/</code>. No file under <code>app/</code>, <code>backend/</code> or <code>core-*/</code> differed from that commit (checked with <code>git diff --stat a7878d6 -- app backend core-domain core-recording core-analytics core-export core-sensors core-sync core-maps reference-server benchmarks/src</code>, empty).</p>
+<p>Environment: JDK 17.0.2, Gradle 8.13 wrapper with <code>--no-daemon</code>, Android SDK platform 36 and build-tools 35/36, PostgreSQL 16.2 from the <code>pgserver</code> wheel started by <code>scripts/test-postgres.sh</code> (trust auth on 127.0.0.1, port 54329) in the same shell as Gradle. 8 CPUs, Linux. No Android device, no <code>/dev/kvm</code>, no container daemon.</p>
+<h2>Command</h2>
+<pre><code>
+source /projects/sandbox/.tc/env.sh
+export PG_BIN=/projects/sandbox/.tc/pgserver/pgserver/pginstall/bin
+eval &quot;$(scripts/test-postgres.sh start)&quot;
+./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home --rerun-tasks \
+  :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest \
+  :core-domain:test :core-recording:test :core-export:test :core-sensors:test :core-sync:test \
+  :core-analytics:test :core-maps:test :reference-server:build :backend:build :benchmarks:build
+scripts/test-postgres.sh stop
+</code></pre>
+<h2>Result</h2>
+<p>Gradle: <code>BUILD SUCCESSFUL in 1m 46s</code>, <code>174 actionable tasks: 174 executed</code>, exit code 0. <code>--rerun-tasks</code> forced every task to execute, so no result came from a cache.</p>
+<h2>Test results (from the JUnit XML in each module&#x27;s `build/test-results`)</h2>
+<table>
+<tr><td>Task</td><td>Result files</td><td>Tests</td><td>Failures</td><td>Errors</td><td>Skipped</td></tr>
+<tr><td>`:app:test`DebugUnitTest</td><td>28</td><td>168</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:backend:test`</td><td>5</td><td>32</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:core-analytics:test`</td><td>2</td><td>33</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:core-domain:test`</td><td>3</td><td>19</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:core-export:test`</td><td>3</td><td>30</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:core-maps:test`</td><td>3</td><td>10</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:core-recording:test`</td><td>9</td><td>51</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:core-sensors:test`</td><td>5</td><td>23</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>`:core-sync:test`</td><td>8</td><td>43</td><td>0</td><td>0</td><td>0</td></tr>
+</table>
+<p>Total: 409 tests, 0 failures, 0 errors, 0 skipped. <code>reference-server</code> has no tests of its own (<code>:reference-server:test NO-SOURCE</code>); its contract is exercised by <code>core-sync</code> tests. The backend tests ran against the real PostgreSQL 16 (none skipped; they skip only when <code>BACKEND_TEST_PG_URL</code> is unset).</p>
+<p>Earlier documentation quoted 50 tests (baseline) and 30 backend tests. Those numbers are historical.</p>
+<h2>Build artefacts</h2>
+<p>All of the following were produced: debug APKs (universal, arm64-v8a, armeabi-v7a, x86_64), unsigned release APKs (the same four), and the androidTest APK. <code>lintVitalRelease</code> ran as part of <code>assembleRelease</code> and passed. SHA-256 values: <code>docs/verification/artifact-checksums.md</code>.</p>
+<h2>Benchmarks</h2>
+<p><code>:benchmarks:run</code> was executed separately. Raw output is in <code>benchmarks/results/2026-12-07-calculation.txt</code>:</p>
+<pre><code>
+# Raw output of ./gradlew :benchmarks:run at a7878d6 (working tree with FEAT-007 documentation changes), 2026-12-07T18:08:51Z
+# Host: 8 CPUs, AMD EPYC 7R13 Processor, JDK 17.0.2, shared build sandbox, no device. Synthetic deterministic data, JVM only.
+benchmark=calculation points=100000 accepted=100000 rejected=0 elapsedMs=79 memoryDeltaMb=3.42
+benchmark=gpx-export points=100000 bytes=12512480 elapsedMs=317
+benchmark=gpx-import points=100000 elapsedMs=890
+environment=jvm-17.0.2 host-utc-2026-12-07T18:08:46.216358896Z deterministic-synthetic
+</code></pre>
+<p>These are JVM timings on synthetic data on a shared sandbox host. They are not device measurements. The Robolectric incremental persistence benchmark (<code>RecordingPersistenceBenchmarkTest</code>) runs inside <code>:app:testDebugUnitTest</code>; its earlier recorded result is in <code>benchmarks/results/2026-12-06-calculation.txt</code>.</p>
+<h2>What was not run</h2>
+<ul>
+<li><code>:app:connectedDebugAndroidTest</code> and any device test (no device).</li>
+<li><code>docker build</code> and <code>docker compose up</code> (no container daemon).</li>
+<li>A dependency vulnerability scan.</li>
+<li>Any load, penetration or fuzz test.</li>
+</ul>
+<h2>Other checks in FEAT-007</h2>
+<ul>
+<li>Diagrams: five Mermaid sources rendered to SVG with <code>@mermaid-js/mermaid-cli</code> 12.2.0 and its headless Chrome (installed with npm from the public registry, the same <code>mmdc</code> invocation as <code>tools/render_diagrams.sh</code>; the SVG files in <code>docs/diagrams/</code> are that tool&#x27;s output, not hand-written).</li>
+<li>Portal: regenerated with <code>python3 tools/generate_portal.py</code> (60 pages). A scripted check of every <code>href</code> and <code>src</code> in <code>portal/*.html</code> found 1369 internal references and 0 missing targets.</li>
+<li>Licence inventory: <code>tools/licence_inventory.py</code> over four resolved classpaths.</li>
+</ul></main></body></html>

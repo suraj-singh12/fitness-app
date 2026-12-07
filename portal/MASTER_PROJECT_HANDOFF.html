@@ -1,57 +1,80 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MASTER_PROJECT_HANDOFF.md</title><style>
 body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a></nav><main><h1>Master project handoff</h1>
-<h2>Canonical repository and baseline</h2>
-<p>Canonical development repository: <code>https://github.com/suraj-singh12/fitness-app</code></p>
-<p>Default branch: <code>main</code></p>
-<p>Baseline tag: <code>engineering-baseline-1</code> — engineering baseline only, not a production release.</p>
-<p>The published repository uses a sanitized publication history because earlier private engineering history contained reference-derived proprietary carousel assets and package-path material that must not be published. Content baseline before sanitation was private revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code>. The private unsanitized repository/bundle remains outside GitHub in the owner&#x27;s private archive; do not push it.</p>
-<h2>Verified implementation baseline</h2>
-<p>Before sanitization, a fresh clone of private revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code> completed the full build with 50 automated tests and 0 failures/errors. Sanitization removed reference forensic material and machine-specific raw runtime logs; it did not intentionally change application source behavior. Re-run the full verification command on the published baseline before new feature work.</p>
+<p>This is the current-state entry point. Read it after <code>README.md</code> and <code>START_HERE.md</code>.</p>
+<h2>Repository and branches</h2>
+<ul>
+<li>Canonical repository: <code>https://github.com/suraj-singh12/fitness-app</code>. Default branch <code>main</code> (published sanitized baseline, tag <code>engineering-baseline-1</code>).</li>
+<li>Product work lives on branch <code>product/integration</code>. It is local to the engineering sandbox until the owner or the orchestrator pushes it. Nothing from FEAT-001 to FEAT-008 has been pushed or merged by the engineers.</li>
+<li>The published history is sanitized. Private pre-publication revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code> stays outside GitHub in the owner&#x27;s archive. Do not push it.</li>
+</ul>
+<h2>Exact revisions</h2>
+<p>Verified code revision: <code>a7878d60ae54a92059df58c76dfa5081e3d29574</code> (<code>a7878d6</code>). The FEAT-007 commits after it change only documentation, diagrams, generated portal, <code>tools/</code> scripts and <code>benchmarks/results/</code>. List them with <code>git log a7878d6..HEAD --oneline</code>. Full verification of that code is recorded in <code>docs/verification/final-verification.md</code>: 409 tests, 0 failures (app 168, backend 32 on real PostgreSQL 16, core-recording 51, core-sync 43, core-analytics 33, core-export 30, core-sensors 23, core-domain 19, core-maps 10), plus assembleDebug, assembleRelease (unsigned), assembleDebugAndroidTest, reference-server and benchmarks builds.</p>
+<table>
+<tr><td>Commit</td><td>Feature</td></tr>
+<tr><td>`98f079f`</td><td>sanitized publication baseline</td></tr>
+<tr><td>`2bbffa3`</td><td>FEAT-001 environment baseline: Robolectric offline, emulator probe</td></tr>
+<tr><td>`e8959f3`, `f94298c`</td><td>FEAT-002 Stage 0 recording, persistence and sensor fixes, time semantics (ADR 0006), defect register</td></tr>
+<tr><td>`e35e2a9`, `3b6d618`</td><td>FEAT-003 `core-analytics`, sync contract, OpenAPI, ADRs 0007 to 0009</td></tr>
+<tr><td>`efa75a0`</td><td>FEAT-004 backend module (Ktor, PostgreSQL, Flyway; ADR 0010)</td></tr>
+<tr><td>`a90f77f`, `d74ab29`, `de04ed1`, `7ee516a`, `59786ec`</td><td>FEAT-005 interoperability (FIT subset ADR 0011, backup ADR 0012), MapLibre (ADR 0013), sync engine, outbox, Keystore token vault</td></tr>
+<tr><td>`fa0218b`, `61d6e20`, `490883d`</td><td>FEAT-006 Compose UI, training domain, sync, backup and profile screens, reference study, design system</td></tr>
+<tr><td>`2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6`</td><td>FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v13), calendar, remaining Compose screens</td></tr>
+<tr><td>after `a7878d6`</td><td>FEAT-007 integration hardening and documentation (this refresh)</td></tr>
+</table>
+<p>Feature numbering FEAT-001 to FEAT-008 is the orchestrator&#x27;s task plan (<code>.agents/tasks/task-product-delivery/</code>).</p>
 <h2>What exists</h2>
-<p>A multi-module offline-first fitness application with foreground recording, incremental crash-recovery persistence, sport-aware metrics, MapLibre rendering, GPX/TCX/FIT-subset interoperability, durable sync client, encrypted backup, BLE heart-rate implementation, Health Connect export integration, analytics, goals, saved routes, owner-controlled reference sync, privacy hardening, tests, benchmarks, documentation portal and engineering handoff documentation.</p>
-<h2>Runtime truth</h2>
-<p>No application runtime video exists. A prior emulator attempt failed environmentally because the nested Apple VM had no hardware acceleration and Android never completed boot. Physical-device or accelerated-emulator acceptance remains mandatory.</p>
-<h2>Recommended development sequence</h2>
-<p>1. Comprehensive Android runtime acceptance and defect triage.</p>
-<p>2. Recording lifecycle/reliability verification on physical hardware.</p>
-<p>3. GPS field accuracy and long-duration battery/thermal/database measurement.</p>
-<p>4. Production UI/UX and accessibility hardening.</p>
-<p>5. Map renderer evaluation, offline packaging and attribution/tile-policy review.</p>
-<p>6. BLE hardware and Health Connect provider acceptance.</p>
-<p>7. Interoperability expansion and FIT licensing decision.</p>
-<p>8. Backend authentication/synchronization production design.</p>
-<p>9. Security/privacy/dependency review.</p>
-<p>10. Release signing/deployment readiness only after the above evidence exists.</p>
+<p>Offline-first Android app (Compose, schema v13), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Diagrams: <code>docs/diagrams/*.svg</code> (rendered from the <code>.mmd</code> sources with the official Mermaid CLI in this refresh).</p>
+<h2>Verification status and truth about evidence</h2>
+<ul>
+<li>Automated: passing, see above.</li>
+<li>Device: none. No physical device, accelerated emulator or container daemon was available. Every hardware-dependent item is <code>awaiting device</code> in <code>docs/verification/acceptance-status.md</code>. Do not move an item to accepted without the evidence record in <code>docs/testing/physical-device-acceptance.md</code>.</li>
+<li>Security and privacy: static self-audit only (<code>docs/security/security-privacy-audit.md</code>). No vulnerability scan, penetration test or load test.</li>
+<li>Performance: JVM benchmark only (<code>benchmarks/results/2026-12-07-calculation.txt</code>).</li>
+<li>Artefacts: checksums in <code>docs/verification/artifact-checksums.md</code>. APKs are git-ignored. Release APKs are unsigned.</li>
+<li>GitHub issues #1 to #13 are open and reconciled in <code>docs/verification/issue-reconciliation.md</code>, with proposed <code>gh api</code> commands and a master issue body. The engineers did not modify any issue.</li>
+</ul>
+<h2>Reference investigation: what was and was not available</h2>
+<ul>
+<li>The original investigation archive (<code>fitness-product-investigation.zip</code>) and the earlier working directory were never available to the engineering team. Nothing was reconstructed from them and the Stage 0 defect IDs are derived by symptom (OI-122).</li>
+<li>REA and ArtCraft-REA were not installed and could not be obtained from a documented source in the build environment. They were not used. No finding is attributed to them.</li>
+<li>The owner&#x27;s local reference XAPK (<code>original.xapk</code>, SHA-256 <code>ed9211266b9969bd407ab3ed6345057c4ea2213633515ef68b425cb9978226c3</code> as recorded in the study) was studied statically and only for orientation: archive listing, manifest and resource names. No decompilation, execution, network contact or bypass. The unpacked files were deleted. A later Drive link to a second copy was not fetched. The archive is outside the repository and must stay outside.</li>
+<li>All implementation is independent, built from public standards, published research and our own requirements. Provenance is in ADR 0011, 0013, 0014, <code>docs/algorithms/</code> and <code>docs/reference/reference-derived-understanding.md</code>.</li>
+</ul>
+<p>If the owner wants more reference-derived detail, supply the investigation archive and extend the reference document with dated, evidence-labelled findings.</p>
 <h2>Architectural invariants</h2>
 <ul>
-<li><code>RecordingService</code> is authoritative for active recording state.</li>
-<li>UI observes <code>RecordingStateCenter</code> rather than owning contradictory recording state.</li>
-<li>Recording samples are append-only rows; no whole-session rewrite amplification.</li>
-<li>Finished activity writes are transactional and idempotent through stable IDs.</li>
-<li>Original observations are immutable; metadata edits do not alter samples.</li>
-<li>Schema changes require explicit migrations and fixture tests.</li>
-<li>Health/location data leaves the device only through explicit user action.</li>
+<li><code>RecordingService</code> is authoritative for active recording state. The UI observes <code>RecordingStateCenter</code>.</li>
+<li>Recording samples are append-only rows. Finished activity writes are transactional and idempotent through stable ids.</li>
+<li>Original observations are immutable. Metadata edits do not alter samples.</li>
+<li>Schema changes need an explicit migration and fixture or upgrade tests (current schema v13).</li>
+<li>Health and location data leaves the device only by explicit user action (export, share, backup, sign-in to sync).</li>
 <li>Online map tiles are opt-in and disabled by default.</li>
-<li>FIT remains unimplemented until licensing review.</li>
-<li>Reference sync is local contract-test infrastructure, not production deployment.</li>
+<li>FIT is an independent subset (ADR 0011). The Garmin SDK is not used.</li>
+<li>Sync is off until sign-in. Tokens are stored encrypted by <code>TokenVault</code>.</li>
+<li><code>reference-server/</code> is test infrastructure. <code>backend/</code> is the real service.</li>
+<li>No proprietary assets, credentials, endpoints or identity. No equivalence claims.</li>
 </ul>
-<h2>Required workflow</h2>
-<p>Use one focused branch per GitHub issue and one scoped pull request back to <code>main</code>. Do not commit uncontrolled feature work directly to <code>main</code>. Do not merge without explicit owner approval. Update docs, feature matrix, issue register and generated portal with behavior changes. Avoid unnecessary CI runs and paid services.</p>
+<h2>How to resume</h2>
+<p>1. <code>git checkout product/integration</code> (or the branch the owner chose). Read <code>AGENTS.md</code>, this file, <code>FEATURE_MATRIX.md</code>, <code>OUTSTANDING_ISSUES.md</code>.</p>
+<p>2. Set up the toolchain (JDK 17, Android SDK 36). In the project sandbox: <code>source /projects/sandbox/.tc/env.sh</code>; run Gradle with <code>./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home</code>.</p>
+<p>3. Re-run the verification command from <code>docs/verification/final-verification.md</code>. Backend tests need <code>scripts/test-postgres.sh start</code> and its exported variables in the same shell command.</p>
+<p>4. Highest value next step: run <code>docs/testing/physical-device-acceptance.md</code> on an owner-controlled phone and record results in <code>docs/verification/acceptance-status.md</code>. Triage defects as new issues.</p>
+<p>5. Then, in order: owner decisions listed in the master issue body in <code>docs/verification/issue-reconciliation.md</code> (backend scope and hosting, tile provider, database encryption, privacy policy, release signing, project licence), the dependency vulnerability scan, the Docker run for the backend, and the open items in <code>OUTSTANDING_ISSUES.md</code>.</p>
+<p>6. After any change: update the matrix, issues, handoff, diagrams (<code>tools/render_diagrams.sh</code>), and regenerate the portal (<code>python3 tools/generate_portal.py</code>).</p>
 <h2>Documentation entry points</h2>
-<ul>
-<li>Overview/build: <code>README.md</code> and <code>START_HERE.md</code></li>
-<li>Feature truth: <code>FEATURE_MATRIX.md</code></li>
-<li>Outstanding work: <code>OUTSTANDING_ISSUES.md</code></li>
-<li>Architecture: <code>docs/architecture/system-architecture.md</code></li>
-<li>Mechanisms/workflows: <code>docs/architecture/mechanism-catalogue.md</code></li>
-<li>Data/schema: <code>docs/architecture/data-architecture.md</code></li>
-<li>Algorithms: <code>docs/algorithms/activity-calculations.md</code></li>
-<li>Security/privacy/release: <code>docs/security/privacy-and-release.md</code></li>
-<li>Testing/acceptance: <code>docs/testing/testing-guide.md</code></li>
-<li>Dependencies/licensing: <code>docs/development/dependencies.md</code></li>
-<li>Offline portal: <code>portal/index.html</code> after running <code>python3 tools/generate_portal.py</code></li>
-</ul>
-<h2>Stage 1 and Stage 5 contracts and analytics (FEAT-003)</h2>
-<p><code>core-analytics</code> holds the pure training-intelligence engine (ADR 0007, <code>docs/algorithms/training-analytics.md</code>). The sync contract (OpenAPI in <code>docs/api/openapi.yaml</code>, DTOs and <code>ConflictResolver</code> in <code>core-sync</code>, ADR 0008 and 0009, <code>docs/architecture/canonical-data-model.md</code>) is ready for the backend. Neither is wired into the app yet (OI-123). Regenerate golden fixtures with <code>python3 tools/golden/generate_analytics_fixtures.py</code>; validate the API with <code>PYTHONPATH=&lt;dir with openapi-spec-validator, jsonschema, pyyaml&gt; python3 tools/validate_openapi.py</code>.</p>
-<h2>Premium frontend, training domain (FEAT-006)</h2>
-<p>The launcher is now <code>ui/AppActivity</code>, a Compose shell with five tabs (Today, Activities, Record, Training, You). See <code>docs/architecture/ui-architecture.md</code> and <code>docs/design/design-system.md</code>. The old View <code>MainActivity</code> is removed: sensors, saved routes and file import are Compose screens opened from You, Health Connect export is on the activity detail, and the notification discard opens <code>AppActivity</code> (OI-134 closed apart from device checks). Schema v11 adds <code>training_docs</code> (workouts and plans, backend-shaped JSON, dirty flags) and <code>athlete_profile</code>. Pure workout, plan, adherence and step guidance logic is in <code>core-domain/Training.kt</code>. Sync of workouts and plans is not implemented (OI-135). The reference study is in <code>docs/reference/reference-derived-understanding.md</code>; the owner&#x27;s archive was never copied into the repository. UI evidence is Robolectric and compiled androidTest only (OI-105). Open: OI-134 to OI-139.</p></main></body></html>
+<table>
+<tr><td>Topic</td><td>File</td></tr>
+<tr><td>Overview, build</td><td>`README.md`, `START_HERE.md`</td></tr>
+<tr><td>Feature truth</td><td>`FEATURE_MATRIX.md`</td></tr>
+<tr><td>Outstanding work</td><td>`OUTSTANDING_ISSUES.md`</td></tr>
+<tr><td>Acceptance</td><td>`docs/verification/acceptance-status.md`, `docs/testing/physical-device-acceptance.md`</td></tr>
+<tr><td>Architecture, mechanisms, workflows</td><td>`docs/architecture/`</td></tr>
+<tr><td>Data and schema</td><td>`docs/architecture/data-architecture.md`, `docs/architecture/canonical-data-model.md`</td></tr>
+<tr><td>Algorithms</td><td>`docs/algorithms/`</td></tr>
+<tr><td>API and backend operations</td><td>`docs/api/`, `docs/operations/`</td></tr>
+<tr><td>Decisions</td><td>`docs/adr/` (0001 to 0014)</td></tr>
+<tr><td>Security and privacy</td><td>`docs/security/`</td></tr>
+<tr><td>Users</td><td>`docs/user/`</td></tr>
+<tr><td>Licences</td><td>`docs/development/dependency-licences.md`</td></tr>
+<tr><td>Offline portal</td><td>`portal/index.html` (generated)</td></tr>
+</table></main></body></html>

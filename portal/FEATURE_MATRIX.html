@@ -1,6 +1,18 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FEATURE_MATRIX.md</title><style>
 body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a></nav><main><h1>Feature matrix</h1>
 <p>This matrix tracks the independent engineering application only. Status categories are explicit: **implemented+automatically verified**, **implemented+runtime verified**, **implemented awaiting hardware/runtime**, **partial**, **externally blocked**, **outside scope**, or **not implemented**.</p>
+<h2>Evidence classes</h2>
+<p>Rows in the second table use these labels. They are the same labels as <code>docs/reference/reference-derived-understanding.md</code>.</p>
+<table>
+<tr><td>Label</td><td>Meaning</td></tr>
+<tr><td>directly observed</td><td>read from the reference package metadata (manifest, resource names, archive listing) in a bounded static study. Nothing was run</td></tr>
+<tr><td>static</td><td>concluded from those names and counts, or from our own source, without running anything</td></tr>
+<tr><td>public doc</td><td>taken from Android documentation, Bluetooth specifications, file format documentation or published research</td></tr>
+<tr><td>inference</td><td>our own reasoning, unchecked against the reference</td></tr>
+<tr><td>independent</td><td>what this repository does, built from our own requirements</td></tr>
+</table>
+<p>The first table below (&quot;Implementation status&quot;) records only our implementation and its evidence. It makes no claim of parity. &quot;Evidence&quot; in it means tests, not reference observations. Hardware-dependent items are never marked accepted (<code>docs/verification/acceptance-status.md</code>).</p>
+<h2>Implementation status</h2>
 <table>
 <tr><td>Capability</td><td>Evidence</td><td>Status</td></tr>
 <tr><td>Independent application identity `com.recoveredfitness.app`</td><td>Gradle manifest; debug APK builds</td><td>implemented+automatically verified</td></tr>
@@ -22,7 +34,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Finished activity transactional/idempotent save, including fault injection</td><td>Robolectric tests (`ActivityStoreStage0Test`, `RecordingLifecycleTest`)</td><td>implemented+automatically verified</td></tr>
 <tr><td>Activity deletion cascades to points, splits, timing, provenance, exports and sensor samples</td><td>Robolectric test</td><td>implemented+automatically verified</td></tr>
 <tr><td>Persisted splits and calculation provenance</td><td>Robolectric round trip</td><td>implemented+automatically verified</td></tr>
-<tr><td>Database migrations through v9, one list for fresh install and upgrade</td><td>real SQLite fixtures for v1 to v8 plus baseline fresh v8, `sqlite_master` comparison</td><td>implemented+automatically verified; fixtures are reconstructed, not from shipped builds</td></tr>
+<tr><td>Database migrations through v13, one list for fresh install and upgrade</td><td>real SQLite fixtures for v1 to v8 plus baseline fresh v8, upgrade tests for v9 to v13, `sqlite_master` comparison</td><td>implemented+automatically verified; fixtures are reconstructed, not from shipped builds</td></tr>
 <tr><td>Activity history/detail/delete/edit</td><td>persistence tests plus functional UI</td><td>implemented+automatically verified at data layer; runtime UX outstanding</td></tr>
 <tr><td>Distance/speed/pace/moving/active duration</td><td>synthetic JVM tests</td><td>implemented+automatically verified</td></tr>
 <tr><td>Sport-specific plausibility/moving policies</td><td>JVM tests</td><td>implemented+automatically verified</td></tr>
@@ -69,7 +81,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Sync of workouts, plans, goal and profile through a document change feed with tombstones, conditional writes and copy-on-conflict</td><td>backend `DocumentFeedTest`, `DocumentClientIntegrationTest` (real PostgreSQL, two devices), `DocumentSyncEngineTest`, `DocumentSyncTest`; ADR 0014</td><td>implemented+automatically verified; not run from a device (OI-135)</td></tr>
 <tr><td>Month calendar of plan and activities, missed-session move and skip, skipped status, recovery weeks with suggestion and warning</td><td>`PlanCalendarTest`, `PlanCalendarComposeTest`, `PlanEditingViewModelTest`; `docs/algorithms/plan-calendar.md`</td><td>implemented+automatically verified; recovery thresholds are defaults (OI-141); not run on a device</td></tr>
 <tr><td>Training load (sRPE, Edwards and Banister TRIMP), zones, ATL/CTL-style trends with missing-history vs rest, monotony and strain</td><td>`GoldenAnalyticsTest`; `docs/algorithms/training-analytics.md`</td><td>implemented+automatically verified; formulas need domain review (OI-124)</td></tr>
-<tr><td>Rolling best efforts, PR detection, HR drift, aerobic efficiency and decoupling, critical speed and critical power</td><td>`GoldenAnalyticsTest`</td><td>implemented+automatically verified; not wired into the app</td></tr>
+<tr><td>Rolling best efforts, PR detection, HR drift, aerobic efficiency and decoupling, critical speed and critical power</td><td>`GoldenAnalyticsTest`</td><td>implemented+automatically verified; best efforts, drift, decoupling, efficiency and critical speed are on screen (FEAT-008); critical power and Banister TRIMP are not shown (OI-137)</td></tr>
 <tr><td>Grade-adjusted pace</td><td>none</td><td>not implemented (no validated model adopted)</td></tr>
 <tr><td>Versioned sync contract (OpenAPI 3, DTOs, conflict resolver, tombstones) ADR 0008 and 0009</td><td>`SyncContractTest`, `ContractExamplesTest`, `tools/validate_openapi.py`</td><td>implemented+automatically verified; implemented by `backend/`; app client is `SyncEngine` and `SyncCoordinator` (FEAT-005)</td></tr>
 <tr><td>Persistent backend `backend/` (Ktor, PostgreSQL, Flyway; ADR 0010): auth with refresh rotation and revocation, account delete, sync push/changes, activities REST, profile, goals, workouts, plans, rate and size limits, health, backup and restore scripts</td><td>`backend` integration tests against real PostgreSQL 16 (23 tests including restart persistence, isolation, conflict, tombstones, migration, backup and restore); `docs/operations/`</td><td>implemented+automatically verified; Docker image and compose file written but not built or run (no daemon); no TLS, load or penetration test; app has no sync client yet</td></tr>
@@ -80,4 +92,22 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Sensors, routes, file import, Health Connect, notification discard confirmation, delete all, totals, in Compose (the View `MainActivity` is removed)</td><td>`ToolsComposeTest`, `ImportViewModelTest`, `ShellComposeTest`</td><td>implemented+automatically verified; Bluetooth, Health Connect, file picker and share sheet not run on a device (OI-134)</td></tr>
 <tr><td>Live cadence and power on the recording screen, laps, auto-pause, keep-screen-on, target check and cues</td><td>`ShellComposeTest`, `WorkoutCuesTest`, `AutoPauseAndLapTest`</td><td>implemented+automatically verified; no device evidence, laps not persisted (OI-136)</td></tr>
 <tr><td>Internal HTML design prototype with synthetic data</td><td>`docs/design/prototype.html`</td><td>prototype only; not the app</td></tr>
+</table>
+<h2>Reference-informed capability coverage</h2>
+<p>The reference product was studied statically and only for orientation. REA and ArtCraft-REA were unavailable, the original investigation archive was unavailable, and no reference behaviour was observed at run time. Parity means &quot;we have a capability that serves the same user need in our scope&quot;. It does not mean equivalence, and it is never claimed for behaviour, accuracy or quality.</p>
+<table>
+<tr><td>Capability area</td><td>Reference evidence class</td><td>What we know about the reference</td><td>Our implementation</td><td>Our evidence class</td><td>Gap</td></tr>
+<tr><td>Record, view, analyse core</td><td>directly observed, static</td><td>feature-named component groups centred on recording, activity detail, analysis</td><td>Recording service, detail with charts and analysis, insights</td><td>independent</td><td>no device run</td></tr>
+<tr><td>Social, clubs, chats, challenges, competitions, subscriptions</td><td>directly observed (names only)</td><td>a large layer around the core</td><td>not built, outside scope (OI-117)</td><td>inference</td><td>by decision</td></tr>
+<tr><td>Five-destination navigation with record in the middle</td><td>directly observed, public doc (Material guidance)</td><td>bottom bar</td><td>five tabs Today, Activities, Record, Training, You</td><td>independent</td><td>visuals unseen</td></tr>
+<tr><td>Recording screen states (GPS state, auto-pause, laps, recovery message, spoken cues)</td><td>directly observed (resource names), inference</td><td>the states exist</td><td>GPS state, auto-pause, laps, recovery banner, sound and vibration cues. Spoken cues not built</td><td>independent</td><td>OI-136</td></tr>
+<tr><td>Activity type taxonomy</td><td>directly observed (about 55 types)</td><td>flat list with variants</td><td>12 sports</td><td>independent</td><td>water, winter, racket, gym not built</td></tr>
+<tr><td>Permissions footprint</td><td>directly observed</td><td>many, partly for social and commercial features</td><td>minimal set (see audit)</td><td>independent</td><td>none</td></tr>
+<tr><td>Trend views, best efforts, personal records, goals</td><td>directly observed (names), public doc (models)</td><td>present</td><td>training load, best efforts, critical speed, personal bests, weekly goal</td><td>independent</td><td>charts for load history not built</td></tr>
+<tr><td>Structured workouts and plans</td><td>directly observed (workout and plan names)</td><td>present</td><td>workouts, plans, calendar, adherence, recovery weeks</td><td>independent</td><td>coach review of thresholds (OI-141)</td></tr>
+<tr><td>Sensors</td><td>public doc (Bluetooth SIG)</td><td>n/a</td><td>heart rate, CSC, power, RSC</td><td>independent</td><td>no real sensor</td></tr>
+<tr><td>Health integration</td><td>public doc (Health Connect)</td><td>reads many record types</td><td>writes exercise, distance, heart rate</td><td>independent</td><td>no provider run</td></tr>
+<tr><td>Sync and accounts</td><td>inference</td><td>server side not observable</td><td>own backend and client</td><td>independent</td><td>deployment</td></tr>
+<tr><td>Maps and route features</td><td>directly observed (names), public doc</td><td>map destination exists</td><td>MapLibre track map, saved routes</td><td>independent</td><td>no route planning, no heatmaps, no offline packs</td></tr>
+<tr><td>Grade-adjusted pace, segments, photos, widgets, strength training, gear</td><td>directly observed (names only)</td><td>present</td><td>not built</td><td>inference</td><td>no validated model or scope decision</td></tr>
 </table></main></body></html>
