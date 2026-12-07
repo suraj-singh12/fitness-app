@@ -15,7 +15,7 @@ This matrix tracks the independent engineering application only. Status categori
 | Permission contextual UX | source implementation; sport choice kept across the permission prompt (Robolectric test) | implemented awaiting runtime |
 | Confirmation before discard recording and delete route | Robolectric view tests | implemented+automatically verified |
 | GPX/TCX import off the main thread with size limit and cancel | reader tested; threading by code review | implemented+automatically verified in part |
-| Monotonic elapsed time, recording segments, typed pause intervals (manual, auto, system) | JVM synthetic-clock tests (`RecordingTimeSemanticsTest`); ADR 0006. Auto pause is modelled but nothing produces it yet | implemented+automatically verified |
+| Monotonic elapsed time, recording segments, typed pause intervals (manual, auto, system) | JVM synthetic-clock tests (`RecordingTimeSemanticsTest`); ADR 0006. Auto pause is produced by `AutoPauseDetector` when the user enables it (`AutoPauseAndLapTest`) | implemented+automatically verified |
 | Restart and reboot handling with discontinuity markers | JVM and Robolectric tests with a synthetic clock; real reboot not run | implemented+automatically verified in logic; awaiting hardware |
 | Pause-aware geographic boundaries | JVM calculator tests | implemented+automatically verified |
 | Incremental recording persistence | Robolectric tests and benchmark | implemented+automatically verified |
@@ -40,7 +40,7 @@ This matrix tracks the independent engineering application only. Status categori
 | TCX export/import | round-trip tests | implemented+automatically verified |
 | Rich GPX/TCX (heart rate, cadence, power, TCX laps), streaming bounded import with cancellation | `ExchangeRoundTripTest` | implemented+automatically verified; GPX has no laps, TCX needs lap calories (see activity-formats.md) |
 | FIT subset import/export, independent implementation after licence review (ADR 0011) | `ExchangeRoundTripTest` (round trip, CRC check value, big endian, compressed timestamps, unknown messages, corruption) | implemented+automatically verified against our own vectors; no real device or third-party file tested |
-| BLE cycling speed/cadence (CSC), cycling power and running speed/cadence parsers with rollover handling | `CyclingSensorsTest` | implemented+automatically verified; the Android BLE client does not subscribe to these characteristics yet (OI-129) |
+| BLE cycling speed/cadence (CSC), cycling power and running speed/cadence parsers with rollover handling | `CyclingSensorsTest` | implemented+automatically verified; the Android BLE client subscribes and stores samples (`LiveSensorHubTest`, `LiveSensorStoreTest`); not verified with real sensors (OI-129) |
 | Full machine-readable export and passphrase-encrypted backup/restore (ADR 0012) | `BackupTest`, `AppBackupTest` (byte identical re-export after restore into an empty database) | implemented+automatically verified; screens in You (FEAT-006), `YouViewModelTest` covers backup and restore through the view model, pickers not run on a device (OI-130) |
 | Android sync client: durable SQLite outbox (schema v10), WorkManager worker, Keystore token vault, remote change applier, `SyncEngine` with backoff, token refresh, tombstones | `SyncEngineTest`, `SyncTests`, `TokenVaultTest`, `SyncClientIntegrationTest` (real engine and HTTP transport against the backend and PostgreSQL) | implemented+automatically verified; sign-in, server address and status in You (`YouViewModelTest` against a mock server); Keystore not run on a device (OI-127, OI-131) |
 | BLE heart-rate parser | byte-level JVM tests | implemented+automatically verified |
@@ -75,5 +75,5 @@ This matrix tracks the independent engineering application only. Status categori
 | Workouts (warm-up, repeated intervals, cool-down, optional target), plans, schedule, adherence, step guidance during recording | `TrainingTest` (core-domain), `TrainingStoreTest` (schema v11), `ShellComposeTest` | implemented+automatically verified; no sync of workouts and plans yet (OI-135) |
 | Athlete profile and HR, power and pace zones | `YouViewModelTest`, `TrainingStoreTest` | implemented+automatically verified |
 | Sensors, routes, file import, Health Connect screens | classic View screens, `MainActivityBehaviorTest` | implemented+automatically verified; not yet in Compose (OI-134) |
-| Live cadence and power on the recording screen | none | not implemented; the screen says so (OI-136) |
+| Live cadence and power on the recording screen, laps, auto-pause, keep-screen-on, target check and cues | `ShellComposeTest`, `WorkoutCuesTest`, `AutoPauseAndLapTest` | implemented+automatically verified; no device evidence, laps not persisted (OI-136) |
 | Internal HTML design prototype with synthetic data | `docs/design/prototype.html` | prototype only; not the app |

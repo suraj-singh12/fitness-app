@@ -16,6 +16,15 @@ android {
         versionName '0.2.0-independent'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
+    // Per-ABI release APKs keep native MapLibre libraries out of devices that cannot use them. Debug stays a single APK for tests.
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            universalApk true
+        }
+    }
     buildTypes {
         debug { minifyEnabled false }
         release { minifyEnabled false }
