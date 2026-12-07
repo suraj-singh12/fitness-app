@@ -9,7 +9,7 @@ This repository is an engineering baseline, not a production release. It does no
 - Foreground GPS activity recording with start, pause, resume, stop, discard, quality filtering and interruption recovery.
 - Sport-aware distance, speed, pace, moving time, elevation and split calculations.
 - Incremental SQLite persistence, explicit migrations, transactional saves, activity history, editing, deletion, goals and saved routes.
-- osmdroid/OpenStreetMap map rendering with privacy-preserving offline geometry and user-controlled online-tile opt-in.
+- MapLibre map rendering with privacy-preserving offline geometry and user-controlled online-tile opt-in.
 - GPX and TCX import/export with validation and hardened XML parsing.
 - Bluetooth Low Energy heart-rate scanning, connection, parsing and local sample persistence.
 - Health Connect exercise, distance and heart-rate export through official AndroidX APIs.
@@ -29,7 +29,7 @@ The project is a Kotlin multi-module Gradle build:
 
 | Module | Responsibility |
 |---|---|
-| `app/` | Android UI, foreground service, SQLite adapter, BLE transport, osmdroid rendering, Health Connect, sharing and settings |
+| `app/` | Android UI, foreground service, SQLite adapter, BLE transport, MapLibre rendering, sync client, Health Connect, sharing and settings |
 | `core-domain/` | validated platform-independent domain models |
 | `core-recording/` | recording state machine, calculations, ingestion policy and analytics |
 | `core-export/` | GPX/TCX codecs and import validation |

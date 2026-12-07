@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/adr/0012-backup-encryption-and-token-storage.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a></nav><main><h1>ADR 0012: Passphrase backup container and Keystore token storage</h1>
+<h2>Status</h2>
+<p>Accepted</p>
+<h2>Decision</h2>
+<p>Backup file format, produced by <code>core-export/BackupCrypto</code>:</p>
+<ul>
+<li>Header (authenticated as AES-GCM associated data): magic <code>RFBK</code>, version 1, KDF id 1, iteration count, 16 byte random salt, 12 byte random nonce.</li>
+<li>Key derivation: PBKDF2-HMAC-SHA256, 600,000 iterations by default, 256 bit key. Accepted on read between 1,000 and 10,000,000 iterations so a hostile header cannot force unbounded work.</li>
+<li>Encryption: AES-256-GCM over the gzip compressed export JSON (<code>FullExport</code>). Wrong passphrase, flipped bits and altered header all fail authentication and raise <code>BackupException</code>.</li>
+<li>Passphrases shorter than 8 characters are refused.</li>
+<li>Argon2id would resist GPU attacks better, but it needs a native or third-party library on Android and the JDK has no implementation. PBKDF2 is available on all supported API levels and in the JVM tests. The KDF id byte allows adding Argon2id later without breaking old backups.</li>
+</ul>
+<p>Sync tokens: access and refresh tokens are encrypted with an AES-256-GCM key generated inside the Android Keystore (<code>KeystoreSecretCipher</code>) and stored as ciphertext in app private preferences (<code>TokenVault</code>). Keystore keys are not exportable. If decryption fails the token reads as absent and the user signs in again. <code>allowBackup</code> stays false so ciphertext does not reach cloud backup.</p>
+<h2>Consequences</h2>
+<ul>
+<li>A backup is only as strong as its passphrase. There is no recovery if the passphrase is lost.</li>
+<li>Compression before encryption reveals approximate payload size only.</li>
+<li>The plain export (<code>FullExport</code>) is unencrypted and is written only on explicit user request.</li>
+<li>Keystore behaviour (hardware backing, key invalidation after lock screen changes) was not exercised on a device. The JVM tests use the same AES-GCM layout with a software key.</li>
+</ul></main></body></html>

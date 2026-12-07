@@ -82,3 +82,7 @@ Version 9 adds the tables and index above, rebuilds `integration_exports` with a
 ## Privacy and deletion
 
 Cloud/device backup is disabled because precise location history is sensitive. Activity deletion cascades observations, derived rows, export markers and sensor samples. Route deletion cascades route points. Health Connect export happens only through explicit user action and is recorded locally. GPX/TCX files are created only when requested in app-specific storage and are shareable only through user-initiated FileProvider grants.
+
+## Schema version 10 (FEAT-005)
+
+`sync_outbox(seq, activity_id, change_json, attempts, next_attempt_at, last_error, state PENDING|FAILED, created_at)` holds unacknowledged changes. It has no foreign key to `activities` so delete tombstones survive. `sync_versions(activity_id, version)` records the last known server or queued version used as `baseVersion` of the next change. `sync_state(key, value)` holds the change feed cursor. Completed outbox rows are deleted. `SchemaMigrationTest` checks a v9 database upgrades with its data intact and that fresh and migrated schemas stay identical.

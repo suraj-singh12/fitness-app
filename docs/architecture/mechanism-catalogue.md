@@ -17,7 +17,7 @@ This catalogue maps implemented mechanisms to triggers, inputs, rules, state, fa
 | Deletion | explicit confirmation | activity/route ID | delete parent; cascade or explicit child removal | local rows removed | user confirmation; no remote deletion implied | UI/store |
 | Distance/metrics | stop or import | ordered observations | validation, haversine, antimeridian normalization, moving/active time, elevation, speed | metrics object | invalid/nonmonotonic/implausible points rejected | `ActivityCalculator`; extensive JVM tests |
 | Split generation | metrics calculation | accepted segments and break indices | constant-speed interpolation to exact 1 km boundaries; final partial marked incomplete | split list | sparse input approximation documented | calculator tests |
-| Map rendering | record/detail/route screen | track points | osmdroid `MapView`, polyline, camera bounding; geometry module supplies bounds | interactive map | empty track renders without a polyline; online tiles require explicit opt-in and otherwise geometry remains local/offline | `OsmTrackMapView`, `TrackGeometry` |
+| Map rendering | record/detail/route screen | track points | MapLibre `MapView` with GeoJSON track source and camera bounds (`MapLibreTrackMapView`); `core-maps` generates the style and GeoJSON | interactive map | empty track renders without a polyline; online tiles require explicit opt-in and otherwise geometry remains local/offline | `TrackMapRenderer`, `MapStyles`, `TrackGeometry` |
 | Track simplification | future/large track rendering | points, tolerance | Ramer-Douglas-Peucker in lon/lat space | simplified geometry | <=2 points unchanged | `TrackGeometry`; JVM tests |
 | GPX export | explicit export/share | activity | XML escaping, GPX 1.1 track serialization | app-private GPX file | explicit user action only | `GpxCodec`; round-trip tests |
 | GPX import | SAF file selection | XML <=30MB | hardened XML parser, namespace-tolerant track/route point extraction, timestamp validation, recalculation, deterministic content ID | imported activity or precise failure/warnings | DTD/entities disabled; invalid/missing timestamps reported | `GpxCodec`, `ActivityImportService`; security/namespace tests |
@@ -34,3 +34,13 @@ This catalogue maps implemented mechanisms to triggers, inputs, rules, state, fa
 | Reference deletion/export | client method | bearer token/remote ID | owner-scoped deletion and full activity listing | deletion/export JSON | unauthorized/not found errors | reference server/client methods |
 | Weekly goal | user saves positive km goal | goal input | local goal row and trailing 7-day distance calculation | visible progress | invalid input rejected with message | `GoalStore`, Robolectric test |
 | Saved routes | user saves activity track | activity points | copies timeless geometry into route tables | reusable route map | no backend/social dependency | `RouteStore`, Robolectric test |
+
+## FEAT-005 additions
+
+| Mechanism | Trigger | Behaviour | Code |
+|---|---|---|---|
+| Durable sync | activity saved, edited or deleted while sync is enabled; user enables sync | change appended to `sync_outbox`, unique WorkManager job (network required, exponential backoff) pushes batches, refreshes the token once on 401, pulls the change feed and applies it | `SyncCoordinator`, `SqliteSyncOutbox`, `SyncWorker`, core-sync `SyncEngine`, `HttpSyncTransport` |
+| Token storage | sign-in or refresh | tokens encrypted with a Keystore AES-GCM key | `TokenVault` |
+| BLE cycling sensors | notification bytes | CSC, cycling power and RSC parsing, rollover-safe rates | core-sensors `CyclingSensors.kt` |
+| Import | user picks a file | format detection, bounded streaming parse, deterministic id, sensor samples stored with the activity | `ActivityImportService.importStream` |
+| Backup | user request (no UI yet) | deterministic JSON export, optional PBKDF2/AES-GCM container, idempotent restore | `FullExport`, `BackupCrypto`, `AppDataExporter` |

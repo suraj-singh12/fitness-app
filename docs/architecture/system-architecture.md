@@ -16,7 +16,7 @@ This is an independent offline-first fitness and activity tracking application, 
 | Room | Deferred, not rejected | Useful when schema stabilizes; no unnecessary framework migration | documented decision |
 | Recording | Foreground service plus pure state machine | Platform lifecycle isolation and deterministic unit tests | implemented |
 | State propagation | `RecordingStateCenter` StateFlow | Service is authoritative; UI observes rather than owning conflicting recording state | implemented |
-| Mapping | osmdroid/OpenStreetMap renderer plus geometry fallback | Maintained open-source rendering without proprietary SDK credentials | implemented; tile policy/offline packaging pending |
+| Mapping | MapLibre Native renderer (ADR 0013) plus canvas geometry fallback | Maintained open-source rendering without proprietary SDK credentials | implemented; tile policy/offline packaging pending |
 | Sensors | Android BLE transport plus pure parser | Official Bluetooth SIG format parsing is independently testable; hardware is replaceable | implemented; hardware acceptance pending |
 | Health | AndroidX Health Connect official client | User-controlled export with provenance and permissions | implemented; device acceptance pending |
 | Sync | Owner-controlled local reference service | Offline-first, no proprietary backend contact, no production endpoint embedded | reference implementation and tests |
@@ -53,7 +53,7 @@ Dependency direction is inward: app depends on pure modules; pure modules do not
 
 ## Data and integration flows
 
-- History/detail read SQLite and render osmdroid geometry, metrics, splits and measured heart-rate summaries.
+- History/detail read SQLite and render MapLibre geometry, metrics, splits and measured heart-rate summaries.
 - Metadata editing updates only metadata columns; original observations remain unchanged.
 - Routes are copied from activities into independent timeless geometry tables.
 - GPX/TCX exports are generated explicitly and shared through FileProvider only by user action.
@@ -67,7 +67,7 @@ No analytics SDK, advertising identifier, account requirement, proprietary crede
 ## Known architectural limitations
 
 - UI remains a functional engineering implementation, not a completed production visual design system.
-- osmdroid online tile behavior depends on network/provider policy; no curated offline map package is bundled.
+- MapLibre online tile behavior depends on network/provider policy; no curated offline map package is bundled.
 - BLE collection is application-process scoped rather than a dedicated sensor foreground service.
 - Health Connect acceptance requires physical hardware/provider installation.
 - Reference server is contract-test infrastructure and lacks production hardening, persistence, rate limiting and operational controls.

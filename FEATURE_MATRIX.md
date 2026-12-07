@@ -33,13 +33,16 @@ This matrix tracks the independent engineering application only. Status categori
 | Incremental O(1) live metrics | JVM equivalence test against batch calculation | implemented+automatically verified; no device profiling |
 | Functional navigation shell | source and build evidence | implemented awaiting runtime; production visual acceptance partial |
 | Adaptive light/dark colors | implementation evidence | partial; accessibility audit pending |
-| osmdroid map tile rendering | dependency/integration compile evidence | implemented awaiting runtime |
+| MapLibre Native track map behind `TrackMapRenderer` (ADR 0013; osmdroid removed) | `MapStylesTest` (style and GeoJSON, offline style has no URL), APK builds with the native library; view not rendered on a device | implemented awaiting runtime; production tile provider undecided (OI-106) |
 | Offline track geometry fallback | geometry tests and renderer implementation | implemented+automatically verified |
 | Curated offline map package | none | not implemented |
 | GPX export/import | round-trip, namespace, XXE and diagnostic tests | implemented+automatically verified |
 | TCX export/import | round-trip tests | implemented+automatically verified |
-| Rich TCX extension preservation | documented data-loss limitation | partial |
-| FIT | precise licensing/specification blocker documented | externally blocked |
+| Rich GPX/TCX (heart rate, cadence, power, TCX laps), streaming bounded import with cancellation | `ExchangeRoundTripTest` | implemented+automatically verified; GPX has no laps, TCX needs lap calories (see activity-formats.md) |
+| FIT subset import/export, independent implementation after licence review (ADR 0011) | `ExchangeRoundTripTest` (round trip, CRC check value, big endian, compressed timestamps, unknown messages, corruption) | implemented+automatically verified against our own vectors; no real device or third-party file tested |
+| BLE cycling speed/cadence (CSC), cycling power and running speed/cadence parsers with rollover handling | `CyclingSensorsTest` | implemented+automatically verified; the Android BLE client does not subscribe to these characteristics yet (OI-129) |
+| Full machine-readable export and passphrase-encrypted backup/restore (ADR 0012) | `BackupTest`, `AppBackupTest` (byte identical re-export after restore into an empty database) | implemented+automatically verified; no UI yet (OI-130) |
+| Android sync client: durable SQLite outbox (schema v10), WorkManager worker, Keystore token vault, remote change applier, `SyncEngine` with backoff, token refresh, tombstones | `SyncEngineTest`, `SyncTests`, `TokenVaultTest`, `SyncClientIntegrationTest` (real engine and HTTP transport against the backend and PostgreSQL) | implemented+automatically verified; no sign-in or settings UI, Keystore not run on a device (OI-127, OI-131) |
 | BLE heart-rate parser | byte-level JVM tests | implemented+automatically verified |
 | Android BLE scan, user selection by address, connect timeout, bounded reconnect | compile-tested implementation; retry logic JVM tested (`ReconnectPolicyTest`) | implemented awaiting hardware |
 | Sensor persistence/session association | heart-rate stored only while recording, keyed to the session id; JVM/Robolectric test of the binding | implemented+automatically verified in logic; awaiting hardware |
@@ -48,7 +51,7 @@ This matrix tracks the independent engineering application only. Status categori
 | Historical statistics/personal records/trends | JVM analytics tests plus UI integration | implemented+automatically verified |
 | Weekly distance goals | Robolectric persistence test and UI | implemented+automatically verified |
 | Saved reusable routes | Robolectric persistence test and map UI | implemented+automatically verified at data layer |
-| Offline retry queue/backoff | JVM tests | implemented+automatically verified |
+| Offline retry queue/backoff (legacy in-memory `UploadQueue`) | JVM tests | implemented+automatically verified; superseded by the durable sync outbox |
 | Owner-controlled reference authentication | PBKDF2/token integration test | implemented+automatically verified |
 | Reference activity upload/idempotency/conflict | integration tests | implemented+automatically verified |
 | Reference export/deletion methods | implementation/compile verification | partial; additional integration coverage pending |
@@ -65,5 +68,5 @@ This matrix tracks the independent engineering application only. Status categori
 | Training load (sRPE, Edwards and Banister TRIMP), zones, ATL/CTL-style trends with missing-history vs rest, monotony and strain | `GoldenAnalyticsTest`; `docs/algorithms/training-analytics.md` | implemented+automatically verified; formulas need domain review (OI-124) |
 | Rolling best efforts, PR detection, HR drift, aerobic efficiency and decoupling, critical speed and critical power | `GoldenAnalyticsTest` | implemented+automatically verified; not wired into the app |
 | Grade-adjusted pace | none | not implemented (no validated model adopted) |
-| Versioned sync contract (OpenAPI 3, DTOs, conflict resolver, tombstones) ADR 0008 and 0009 | `SyncContractTest`, `ContractExamplesTest`, `tools/validate_openapi.py` | implemented+automatically verified; implemented by `backend/`, no app client yet |
+| Versioned sync contract (OpenAPI 3, DTOs, conflict resolver, tombstones) ADR 0008 and 0009 | `SyncContractTest`, `ContractExamplesTest`, `tools/validate_openapi.py` | implemented+automatically verified; implemented by `backend/`; app client is `SyncEngine` and `SyncCoordinator` (FEAT-005) |
 | Persistent backend `backend/` (Ktor, PostgreSQL, Flyway; ADR 0010): auth with refresh rotation and revocation, account delete, sync push/changes, activities REST, profile, goals, workouts, plans, rate and size limits, health, backup and restore scripts | `backend` integration tests against real PostgreSQL 16 (23 tests including restart persistence, isolation, conflict, tombstones, migration, backup and restore); `docs/operations/` | implemented+automatically verified; Docker image and compose file written but not built or run (no daemon); no TLS, load or penetration test; app has no sync client yet |

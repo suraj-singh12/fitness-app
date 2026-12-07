@@ -39,7 +39,7 @@ This is a private independent Android engineering project. Treat source, documen
 - Database schema changes require explicit migration and fixture tests.
 - Location/health data never leaves the device except explicit user-controlled export/share/sync.
 - Online map tiles remain disabled by default unless the user opts in.
-- FIT remains unimplemented until licensing review is recorded in an ADR.
+- FIT is an independent minimal subset (ADR 0011); do not add the Garmin SDK without owner approval of its licence.
 - `reference-server/` is local contract-test infrastructure, not production deployment.
 
 ## Development workflow

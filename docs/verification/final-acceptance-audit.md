@@ -16,7 +16,7 @@ The repository is a substantial, buildable, independently maintainable fitness a
 | Incremental persistence/recovery | implemented+automatically verified by Robolectric fixture/benchmark; physical process-death acceptance outstanding |
 | Calculation engine | implemented+automatically verified; field calibration outstanding |
 | UI/navigation | implemented functionally; production visual/accessibility acceptance partial |
-| Map rendering | implemented with osmdroid and privacy-preserving offline default; runtime visual verification outstanding |
+| Map rendering | implemented with MapLibre (ADR 0013) and privacy-preserving offline default; runtime visual verification outstanding |
 | GPX/TCX | implemented+automatically verified; richer TCX metadata partial |
 | FIT | externally blocked pending owner licensing/specification decision |
 | BLE | parser implemented+automatically verified; Android transport implemented awaiting hardware |

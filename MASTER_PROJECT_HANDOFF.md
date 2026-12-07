@@ -16,7 +16,7 @@ Before sanitization, a fresh clone of private revision `b1a6bab61abea6d374978afe
 
 ## What exists
 
-A multi-module offline-first fitness application with foreground recording, incremental crash-recovery persistence, sport-aware metrics, osmdroid rendering, GPX/TCX interoperability, BLE heart-rate implementation, Health Connect export integration, analytics, goals, saved routes, owner-controlled reference sync, privacy hardening, tests, benchmarks, documentation portal and engineering handoff documentation.
+A multi-module offline-first fitness application with foreground recording, incremental crash-recovery persistence, sport-aware metrics, MapLibre rendering, GPX/TCX/FIT-subset interoperability, durable sync client, encrypted backup, BLE heart-rate implementation, Health Connect export integration, analytics, goals, saved routes, owner-controlled reference sync, privacy hardening, tests, benchmarks, documentation portal and engineering handoff documentation.
 
 ## Runtime truth
 

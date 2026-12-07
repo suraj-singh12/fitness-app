@@ -11,7 +11,7 @@ Implemented now:
 - Incremental SQLite recording persistence, transactional activity storage, explicit migrations through schema v8, metadata editing, deletion, goals and saved routes.
 - Sport-aware distance, speed, pace, moving/active time, elevation, noise rejection, antimeridian-safe haversine, interpolated/partial splits and deterministic benchmarks.
 - Functional navigation shell covering dashboard, recording, history, detail, files/sync, progress, routes, sensors and settings with adaptive light/dark coloring.
-- osmdroid/OpenStreetMap track rendering, camera fitting and geometry fallback.
+- MapLibre track rendering, camera fitting and geometry fallback.
 - GPX import/export with validation, diagnostics, deterministic duplicate IDs and sharing; TCX import/export.
 - Android BLE heart-rate transport, Bluetooth SIG parser, sensor persistence and measured heart-rate zone summaries.
 - User-controlled Health Connect exercise/distance/heart-rate export using official AndroidX APIs.

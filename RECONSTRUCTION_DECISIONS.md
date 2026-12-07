@@ -10,7 +10,7 @@
 | Dual wall/monotonic time | Wall time for user timestamps, monotonic elapsed realtime for pause arithmetic | implemented/tested |
 | Sport-specific calculation policies | One threshold is inappropriate for walk/run/ride | implemented; field calibration pending |
 | Platform `LocationManager` | No proprietary SDK/credential dependency | accuracy differs from fused commercial implementations; runtime validation pending |
-| osmdroid/OpenStreetMap | Maintained open renderer without proprietary map SDK credentials | implemented; online tiles disabled by default for privacy; offline packaging pending |
+| MapLibre Native (ADR 0013) | Maintained open renderer without proprietary map SDK credentials | implemented; online tiles disabled by default for privacy; offline packaging pending |
 | GPX/TCX first, FIT deferred | XML formats implementable now; FIT requires licensing/specification review | FIT externally blocked pending owner ADR |
 | Official BLE/Health Connect APIs | Standards-based integration without proprietary backend access | implemented; hardware/provider acceptance pending |
 | Owner-controlled reference sync only | Offline-first privacy and no proprietary backend contact | local contract service/tests implemented; production sync externally blocked |

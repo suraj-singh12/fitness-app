@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted provisionally
+Renderer choice superseded by ADR 0013 (MapLibre). The privacy rule remains in force
 
 ## Decision
 

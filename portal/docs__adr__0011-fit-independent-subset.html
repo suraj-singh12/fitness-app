@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/adr/0011-fit-independent-subset.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a></nav><main><h1>ADR 0011: FIT support through an independent minimal implementation</h1>
+<h2>Status</h2>
+<p>Accepted. Supersedes ADR 0005. Owner legal review of the points marked &quot;owner decision&quot; is still recommended before a public release.</p>
+<h2>Evidence</h2>
+<p>The licence text was fetched on the day of the decision from the official Garmin repository ([fit-java-sdk LICENSE.txt](https://raw.githubusercontent.com/garmin/fit-java-sdk/main/LICENSE.txt), &quot;Last updated: October 12, 2022&quot;). It is the &quot;Flexible and Interoperable Data Transfer (FIT) Protocol License Agreement&quot;. The same licence applies to the other Garmin FIT SDKs. This is a reading of the text by engineers, not legal advice.</p>
+<h2>What the licence says that matters here</h2>
+<ul>
+<li>Section 1 grants a non-exclusive, non-transferable, **non-sublicensable** licence &quot;for Licensee&#x27;s internal business purposes, including to use the FIT protocol in any software created by Licensee&quot;.</li>
+<li>Section 2(c) forbids to &quot;distribute, publish, transfer or otherwise make available the Licensed Technology, or any features or functionality of the Licensed Technology, to any third party&quot;. An app published to users would distribute SDK code, and the grant is not sublicensable to those users.</li>
+<li>Section 4 declares the Licensed Technology (SDK including its documentation and source) Confidential Information of Garmin.</li>
+<li>Section 5 gives Garmin a perpetual licence to every Modification and to Feedback.</li>
+<li>Section 7 makes the licensee indemnify Garmin, section 9 allows termination on 30 days notice after which the licensee must delete all copies and stop &quot;product development&quot;, and section 11(g) lets Garmin amend the terms at will.</li>
+<li>Section 2(h) and section 3 require compliance with the FIT protocol and interoperability.</li>
+</ul>
+<h2>Options considered</h2>
+<p>1. Embed the official SDK (Maven <code>com.garmin:fit</code>). Rejected: distribution to users conflicts with 2(c) and the non-sublicensable grant, the project has no licence selected and the owner has not accepted the agreement, and the termination, indemnity and unilateral amendment terms are open ended.</p>
+<p>2. A third-party open-source FIT library. Rejected: none of the evaluated candidates is clearly independent of the Garmin SDK code or profile tables, so the provenance and licence chain cannot be verified here.</p>
+<p>3. Implement the public binary format independently from the public protocol description. **Chosen.**</p>
+<p>4. Omit FIT. Rejected: FIT is the main device interchange format.</p>
+<h2>Decision</h2>
+<p><code>core-export/FitExchange.kt</code> is an independent reader and writer of a documented subset. It was written from the public description of the format (file header, definition and data messages, base types and invalid values, CRC-16, compressed timestamp headers) and uses no SDK source, no SDK binaries, no copied profile spreadsheet and no SDK text. Only the small set of message and field numbers it needs is hard coded and commented. The reference investigation of the owner supplied application was not used for FIT.</p>
+<p>Supported subset:</p>
+<ul>
+<li>Read and write: <code>file_id</code>, <code>record</code> (timestamp, position, altitude, heart rate, cadence, distance, power), <code>lap</code>, <code>session</code>, <code>activity</code>.</li>
+<li>Read only: big endian definitions, compressed timestamp headers, developer data fields (skipped by size), unknown messages and fields (skipped by size), arrays and strings (skipped).</li>
+<li>Not supported: chained files, units conversion beyond what is listed, <code>event</code>, <code>device_info</code>, <code>hrv</code>, <code>sport</code>, workout and course files, multi session files (first session sport is used), FIT output claims of certification.</li>
+<li>Timestamps have one second resolution because the format stores seconds. Altitude resolution is 0.2 m and position resolution about 1e-7 degrees.</li>
+<li>Written files declare manufacturer 255 (development) and are not presented as made by any vendor.</li>
+</ul>
+<h2>Consequences</h2>
+<ul>
+<li>No Garmin code or Confidential Information is in the tree, so the licence agreement is not accepted by building or distributing the app.</li>
+<li>Compatibility is demonstrated only by our own round trip tests and by hand built vectors in the test suite. No file produced by a third-party device or by the Garmin SDK was available to test against, so interoperability with real devices is **not claimed**. This is recorded in OUTSTANDING_ISSUES.md.</li>
+<li>Owner decision: if the owner wants certified compatibility, the route is to accept the Garmin agreement and use the SDK in a server-side or tooling context under its terms, which this ADR does not do.</li>
+</ul></main></body></html>
