@@ -38,4 +38,11 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>accessibility scan, font scaling, dark/light themes and rotation.</li>
 </ul>
 <h2>Evidence rules</h2>
-<p>Record exact build revision, APK SHA-256, device model/OS, date, test account/environment and limitations. Never present mockups, synthetic tests or compilation as runtime proof.</p></main></body></html>
+<p>Record exact build revision, APK SHA-256, device model/OS, date, test account/environment and limitations. Never present mockups, synthetic tests or compilation as runtime proof.</p>
+<h2>Local JVM baseline and emulator probe</h2>
+<p>Recorded on the <code>product/integration</code> baseline, Java 17:</p>
+<ul>
+<li><code>:app:testDebugUnitTest</code> uses Robolectric 4.14.1. <code>app/build.gradle</code> resolves the <code>android-all-instrumented</code> jars for SDK 34 and 35 through Gradle (configuration <code>robolectricAndroidAll</code>) into <code>app/build/robolectric-deps</code> and runs Robolectric offline against that directory. This avoids Robolectric&#x27;s own resolver writing to <code>~/.m2</code>, which fails when the Maven home is read-only.</li>
+<li>Test counts: core-recording 19, core-export 9, core-maps 6, core-sensors 4, core-sync 4, app 8; 50 in total, 0 failures. <code>core-domain</code> and <code>reference-server</code> have no tests at this revision.</li>
+<li>Emulator probe (bounded): <code>/dev/kvm</code> does not exist and <code>/proc/cpuinfo</code> shows no <code>vmx</code> or <code>svm</code> flags, so hardware-accelerated emulation is unavailable in this environment. Software (TCG) emulation was not retried, per OI-102. Connected tests (<code>:app:connectedDebugAndroidTest</code>) were therefore not run and no runtime evidence exists from this environment.</li>
+</ul></main></body></html>
