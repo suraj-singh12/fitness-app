@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovered Fitness: internal design prototype</title>
+<style>
+:root{--bg:#f7f9fa;--surface:#fff;--variant:#e4ebee;--ink:#14202a;--muted:#3c4a53;--primary:#0b5c63;--onprimary:#fff;--accent:#b45f06;--error:#b3261e}
+[data-theme=dark]{--bg:#0f161b;--surface:#182229;--variant:#26343d;--ink:#e8eef1;--muted:#b9c6ce;--primary:#7fd4db;--onprimary:#00363b;--accent:#f2c07a;--error:#ffb4ab}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,sans-serif;background:#cfd8dc;color:var(--ink);display:flex;flex-direction:column;align-items:center;padding:12px}
+.banner{max-width:420px;width:100%;background:#fff3cd;color:#3b2f00;border:2px solid #b45f06;padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:14px}
+.phone{width:100%;max-width:420px;height:760px;background:var(--bg);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;border:1px solid #90a4ae}
+main{flex:1;overflow:auto;padding:16px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:17px;margin:16px 0 4px}
+.card{background:var(--surface);border-radius:12px;padding:14px;margin:8px 0}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.stat small{display:block;color:var(--muted);font-size:12px}.stat b{font-size:22px}
+nav{display:flex;background:var(--surface);border-top:1px solid var(--variant)}
+nav button{flex:1;border:0;background:none;color:var(--muted);padding:10px 2px;font:inherit;font-size:12px;cursor:pointer;min-height:48px}
+nav button[aria-current=page]{color:var(--primary);font-weight:700;box-shadow:inset 0 3px 0 var(--primary)}
+button.p{background:var(--primary);color:var(--onprimary);border:0;border-radius:20px;padding:10px 18px;font:inherit;cursor:pointer;min-height:44px}
+button.s{background:none;color:var(--primary);border:1px solid var(--primary);border-radius:20px;padding:10px 18px;font:inherit;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chip{display:inline-block;border:1px solid var(--muted);border-radius:8px;padding:6px 10px;margin:2px;cursor:pointer;background:none;color:var(--ink);font:inherit;font-size:14px}
+.chip[aria-pressed=true]{background:var(--primary);color:var(--onprimary);border-color:var(--primary)}
+.note{color:var(--muted);font-size:13px}
+.unavail{border:1px dashed var(--muted)}
+progress{width:100%;accent-color:var(--primary)}
+svg{width:100%;height:auto;background:var(--variant);border-radius:8px}
+input[type=text],input[type=number]{width:100%;padding:8px;margin:4px 0;border:1px solid var(--muted);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+.tools{margin-top:10px;display:flex;gap:8px}
+</style>
+</head>
+<body>
+<div class="banner"><b>PROTOTYPE.</b> Internal design prototype, not the app. All numbers, routes and names are <b>synthetic</b>. It shows structure and interaction only. Nothing here was run on a device. Controls that the app cannot do yet are shown as "unavailable" with a reason.</div>
+<div class="phone" id="phone" data-theme="light">
+  <main id="screen" tabindex="-1"></main>
+  <nav aria-label="Main">
+    <button data-tab="today">Today</button><button data-tab="activities">Activities</button><button data-tab="record">Record</button><button data-tab="training">Training</button><button data-tab="you">You</button>
+  </nav>
+</div>
+<div class="tools"><button class="s" id="theme">Switch light or dark</button></div>
+<p class="note">Design notes: <code>docs/design/design-system.md</code>. Implemented screens: <code>app/src/main/java/com/recoveredfitness/app/ui/</code>.</p>
+<script>
+// Synthetic data. Every value is made up for this prototype.
+const N=41, pts=[], elev=[], speed=[], hr=[];
+for(let i=0;i<N;i++){const t=i/(N-1);pts.push([40+Math.sin(t*6.28)*22+t*20,50+Math.cos(t*6.28*1.5)*18-t*10]);elev.push(100+30*Math.sin(t*5)+t*20);speed.push(10+2*Math.sin(t*9));hr.push(i<4?null:130+25*t+4*Math.sin(t*14));}
+const acts=[{id:'a1',name:'Morning loop (synthetic)',sport:'Run',km:8.2,min:44},{id:'a2',name:'Hill repeats (synthetic)',sport:'Run',km:6.1,min:38},{id:'a3',name:'Long ride (synthetic)',sport:'Ride',km:52.4,min:121}];
+const state={tab:'today',open:null,cursor:null,sport:'Run',filter:'All',q:'',recording:'idle',workouts:[{n:'Tempo 4x3 (synthetic)',min:46}],today:true,theme:'light'};
+const $=s=>document.querySelector(s), screen=$('#screen');
+function stat(l,v,u=''){return `<div class="stat" role="group" aria-label="${l} ${v} ${u}"><small>${l}</small><b>${v}</b> <small style="display:inline">${u}</small></div>`}
+function chart(label,arr,unit){
+  const vals=arr.filter(v=>v!==null),lo=Math.min(...vals),hi=Math.max(...vals);let d='',pen=false;
+  arr.forEach((v,i)=>{if(v===null){pen=false;return}const x=i/(N-1)*300,y=80-(v-lo)/(hi-lo||1)*80;d+=(pen?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);pen=true});
+  const c=state.cursor,x=c===null?null:c/(N-1)*300,r=c===null?'Touch the chart to inspect':(arr[c]===null?'no reading':arr[c].toFixed(1)+' '+unit)+' at '+(c/(N-1)*8.2).toFixed(2)+' km';
+  return `<h2>${label} (${lo.toFixed(0)} to ${hi.toFixed(0)} ${unit})</h2><svg viewBox="0 0 300 80" class="chart" role="img" aria-label="${label} chart" data-n="${N}" tabindex="0"><path d="${d}" fill="none" stroke="var(--primary)" stroke-width="2"/>${x===null?'':`<line x1="${x}" x2="${x}" y1="0" y2="80" stroke="var(--accent)" stroke-width="2"/>`}</svg><div class="row"><button class="s" data-step="-1">Earlier point</button><span class="note" aria-live="polite">${r}</span><button class="s" data-step="1">Later point</button></div>`;
+}
+function map(){
+  const path=pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' '),c=state.cursor;
+  return `<svg viewBox="0 0 100 100" role="img" aria-label="Route map, schematic"><path d="${path}" fill="none" stroke="var(--primary)" stroke-width="2"/>${c===null?'':`<circle cx="${pts[c][0]}" cy="${pts[c][1]}" r="3.5" fill="var(--accent)"/>`}</svg><p class="note">Schematic track. The real app draws the track with MapLibre on a plain offline background unless online tiles are switched on in You.</p>`;
+}
+const views={
+ today(){return `<h1>Today</h1>
+  <h2>Planned for today</h2>${state.today?`<div class="card"><b>${state.workouts[0].n}</b><div class="note">Run, ${state.workouts[0].min} min</div><button class="p" data-go="record">Go to Record</button></div>`:'<div class="card">Nothing planned. Schedule a workout in Training.</div>'}
+  <h2>Last 7 days</h2><div class="card"><div class="row">${stat('Activities','3')}${stat('Distance','66.7','km')}${stat('Moving','3:23:00')}</div><div class="note">Weekly goal 70.0 km</div><progress max="70" value="66.7" aria-label="Weekly goal progress"></progress></div>
+  <h2>Latest activity</h2>${actRow(acts[0])}`},
+ activities(){const list=acts.filter(a=>(state.filter==='All'||a.sport===state.filter)&&a.name.toLowerCase().includes(state.q.toLowerCase()));
+  return `<h1>Activities</h1><input type="text" id="q" placeholder="Search name or notes" aria-label="Search name or notes" value="${state.q}">
+  <div>${['All','Run','Ride'].map(f=>`<button class="chip" aria-pressed="${state.filter===f}" data-filter="${f}">${f}</button>`).join('')}</div>
+  ${list.length?list.map(actRow).join(''):'<div class="card">No match. Change the search or sport filter.</div>'}`},
+ detail(){const a=acts.find(x=>x.id===state.open);return `<button class="s" data-back>Back to activities</button><h1>${a.name}</h1>
+  <div class="card"><div class="row">${stat('Distance',a.km,'km')}${stat('Moving',a.min+' min')}${stat('Climb','412','m')}</div></div>${map()}
+  <h2>Charts</h2>${chart('Elevation',elev,'m')}${chart('Speed',speed,'km/h')}${chart('Heart rate',hr,'bpm')}
+  <p class="note">The cursor on any chart marks the same point on the map. Heart rate has gaps where the strap sent no reading.</p>`},
+ record(){const rec=state.recording;return `<h1>Record</h1>
+  ${rec==='idle'?`<h2>Sport</h2><div>${['Run','Ride','Walk','Hike','Other'].map(s=>`<button class="chip" aria-pressed="${state.sport===s}" data-sport="${s}">${s}</button>`).join('')}</div>
+   <h2>Follow a workout</h2><div><button class="chip" aria-pressed="true">Free recording</button><button class="chip" aria-pressed="false">${state.workouts[0].n}</button></div>
+   <div class="card"><small class="note">GPS</small><div>GPS is on. Signal quality is only known once recording starts.</div></div>`:`<h2 aria-live="polite">${rec==='paused'?'Paused':'Recording Run'}</h2>`}
+  <div class="card"><div class="row">${stat('Time',rec==='idle'?'\u2013':'12:04')}${stat('Distance',rec==='idle'?'\u2013':'2.41','km')}${stat('Pace',rec==='idle'?'\u2013':'5:00','/km')}</div><div class="row">${stat('Heart rate',rec==='idle'?'\u2013':'148','bpm')}${stat('Climb','12','m')}${stat('Samples',rec==='idle'?'0':'724')}</div></div>
+  <div class="row"><span>${rec==='idle'?'<button class="p" data-rec="recording">Start</button>':rec==='recording'?'<button class="s" data-rec="paused">Pause</button>':'<button class="p" data-rec="recording">Resume</button>'}${rec!=='idle'?'<button class="p" data-rec="idle">Stop and save</button>':''}</span></div>
+  <div class="card unavail"><b>Live cadence and power: unavailable</b><div class="note">The app can decode these sensors but does not subscribe to them yet, so no value is shown.</div></div>`},
+ training(){return `<h1>Training</h1><h2>Weekly distance goal</h2><div class="card">66.7 of 70.0 km in the last 7 days<progress max="70" value="66.7" aria-label="goal progress"></progress></div>
+  <h2>Plan</h2><div class="card"><b>Today: ${state.workouts[0].n}</b><div class="note">Due today. Adherence so far: 75% of due sessions completed (synthetic).</div></div>
+  <h2>Workouts</h2><div class="card"><b>${state.workouts[0].n}</b><div class="note">10:00 warm-up; 4 x (3:00 work, 2:00 recovery); 10:00 cool-down</div><button class="p" data-go="record">Record this</button> <button class="s" data-toggle-today>${state.today?'Remove from today':'Schedule today'}</button></div>`},
+ you(){return `<h1>You</h1><h2>Athlete profile and zones</h2><div class="card"><label>Maximum heart rate (bpm)<input type="number" id="hrmax" value="190"></label><div id="zones" class="note"></div></div>
+  <h2>Sync</h2><div class="card"><b>Sync is off</b><div class="note">Sends your activities to a server you choose. There is no default server.</div></div>
+  <h2>Your data</h2><div class="card"><div class="note">Export everything as a portable file, or keep an encrypted backup.</div></div>
+  <h2>Privacy</h2><div class="card"><label><input type="checkbox" id="tiles"> Online map tiles</label><div class="note">Off by default. When on, tile requests reveal the viewed area to the tile provider.</div></div>`}
+};
+function actRow(a){return `<div class="card" role="button" tabindex="0" data-open="${a.id}"><b>${a.name}</b><div class="note">${a.sport}</div><div class="row">${stat('Distance',a.km,'km')}${stat('Moving',a.min+' min')}</div></div>`}
+function zones(){const m=+($('#hrmax')||{value:190}).value;const b=[.5,.6,.7,.8,.9].map(f=>Math.round(f*m));$('#zones').innerHTML=b.map((v,i)=>`Zone ${i+1}: ${i?b[i-1]+' to ':'under '}${v} bpm${i?'':''}`).join('<br>')+`<br>Zone 6: ${b[4]} bpm and above`}
+function render(){const v=state.open&&state.tab==='activities'?'detail':state.tab;screen.innerHTML=views[v]();document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',false)||(b.dataset.tab===state.tab&&b.setAttribute('aria-current','page')));if(v==='you'){zones();$('#hrmax').oninput=zones}
+  const q=$('#q');if(q){q.oninput=e=>{state.q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)}}}
+function setCursor(i){state.cursor=Math.max(0,Math.min(N-1,i));const y=screen.scrollTop;render();screen.scrollTop=y}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data-open],[data-back],[data-filter],[data-sport],[data-rec],[data-go],[data-step],[data-toggle-today]');if(!t)return;
+  if(t.dataset.tab){state.tab=t.dataset.tab;state.open=null}else if(t.dataset.open){state.open=t.dataset.open;state.cursor=null;state.tab='activities'}else if('back' in t.dataset){state.open=null}
+  else if(t.dataset.filter){state.filter=t.dataset.filter}else if(t.dataset.sport){state.sport=t.dataset.sport}else if(t.dataset.rec){state.recording=t.dataset.rec}else if(t.dataset.go){state.tab=t.dataset.go}
+  else if(t.dataset.step){setCursor((state.cursor===null?(t.dataset.step>0?-1:1):state.cursor)+ +t.dataset.step);return}else if('toggleToday' in t.dataset){state.today=!state.today}
+  render()});
+document.addEventListener('pointerdown',e=>{const c=e.target.closest('.chart');if(c)move(e,c)});document.addEventListener('pointermove',e=>{const c=e.target.closest('.chart');if(c&&e.buttons)move(e,c)});
+function move(e,c){const r=c.getBoundingClientRect();setCursor(Math.round((e.clientX-r.left)/r.width*(N-1)))}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.open)e.target.click();if(e.target.classList&&e.target.classList.contains('chart')){if(e.key==='ArrowRight')setCursor((state.cursor??-1)+1);if(e.key==='ArrowLeft')setCursor((state.cursor??1)-1)}});
+$('#theme').onclick=()=>{state.theme=state.theme==='light'?'dark':'light';$('#phone').dataset.theme=state.theme;document.documentElement.dataset.theme=state.theme};
+render();
+</script>
+</body>
+</html>

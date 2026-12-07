@@ -69,3 +69,7 @@ Use one focused branch per GitHub issue and one scoped pull request back to `mai
 ## Stage 1 and Stage 5 contracts and analytics (FEAT-003)
 
 `core-analytics` holds the pure training-intelligence engine (ADR 0007, `docs/algorithms/training-analytics.md`). The sync contract (OpenAPI in `docs/api/openapi.yaml`, DTOs and `ConflictResolver` in `core-sync`, ADR 0008 and 0009, `docs/architecture/canonical-data-model.md`) is ready for the backend. Neither is wired into the app yet (OI-123). Regenerate golden fixtures with `python3 tools/golden/generate_analytics_fixtures.py`; validate the API with `PYTHONPATH=<dir with openapi-spec-validator, jsonschema, pyyaml> python3 tools/validate_openapi.py`.
+
+## Premium frontend, training domain (FEAT-006)
+
+The launcher is now `ui/AppActivity`, a Compose shell with five tabs (Today, Activities, Record, Training, You). See `docs/architecture/ui-architecture.md` and `docs/design/design-system.md`. The old View `MainActivity` stays as "classic tools" for sensor pairing, saved routes, file import and Health Connect (OI-134). Schema v11 adds `training_docs` (workouts and plans, backend-shaped JSON, dirty flags) and `athlete_profile`. Pure workout, plan, adherence and step guidance logic is in `core-domain/Training.kt`. Sync of workouts and plans is not implemented (OI-135). The reference study is in `docs/reference/reference-derived-understanding.md`; the owner's archive was never copied into the repository. UI evidence is Robolectric and compiled androidTest only (OI-105). Open: OI-134 to OI-139.

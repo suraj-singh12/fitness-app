@@ -86,3 +86,7 @@ Cloud/device backup is disabled because precise location history is sensitive. A
 ## Schema version 10 (FEAT-005)
 
 `sync_outbox(seq, activity_id, change_json, attempts, next_attempt_at, last_error, state PENDING|FAILED, created_at)` holds unacknowledged changes. It has no foreign key to `activities` so delete tombstones survive. `sync_versions(activity_id, version)` records the last known server or queued version used as `baseVersion` of the next change. `sync_state(key, value)` holds the change feed cursor. Completed outbox rows are deleted. `SchemaMigrationTest` checks a v9 database upgrades with its data intact and that fresh and migrated schemas stay identical.
+
+### Schema v11 (training)
+
+`training_docs(kind workout|plan, id, name, data JSON, version, updated_at, deleted, dirty)` stores workouts and plans in the shape the backend keeps in `user_documents`. `version` is the last server version seen (0 means never synced). `dirty=1` marks changes the server has not accepted. Deleting a document the server knows about sets `deleted=1` (a tombstone); deleting one it never saw removes the row. A plan holds its dated entries inside `data`, so a plan and its schedule change atomically. `athlete_profile` is a single row (`id=1`) with optional max and resting heart rate, FTP, threshold pace, sex and birth year. Adherence is derived from activities at read time and is not stored.
