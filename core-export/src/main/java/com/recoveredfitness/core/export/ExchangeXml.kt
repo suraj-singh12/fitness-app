@@ -17,6 +17,34 @@ private fun saxParser(): javax.xml.parsers.SAXParser {
     return factory.newSAXParser()
 }
 
+/**
+ * Refuses documents that declare a DOCTYPE or an entity, whichever XML parser reads them. GPX and TCX never need either, and the parser features above are
+ * not honoured everywhere (Android's parser ignores them), so internal entity expansion (a "billion laughs" file) would otherwise be limited only by the
+ * input size cap. The check looks at the bytes, so it also refuses UTF-16 and UTF-32 documents (ASCII markers would not be visible in them).
+ * A text that merely contains `<!DOCTYPE` or `<!ENTITY` inside a CDATA section is refused as well; that is an accepted cost.
+ */
+internal class DoctypeGuardInputStream(input: InputStream) : java.io.FilterInputStream(input) {
+    private var doctype = 0; private var entity = 0; private var seen = 0
+    private val head = IntArray(4)
+
+    private fun feed(b: Int) {
+        if (seen < 4) {
+            head[seen++] = b
+            if (seen == 4 || b < 0) {
+                val wide = (head[0] == 0xFE && head[1] == 0xFF) || (head[0] == 0xFF && head[1] == 0xFE) || (head[0] == 0 && head[1] == 0x3C) || (head[0] == 0x3C && head[1] == 0)
+                if (wide) throw org.xml.sax.SAXException("only UTF-8 and other ASCII compatible encodings are accepted")
+            }
+        }
+        doctype = advance(DOCTYPE, doctype, b); entity = advance(ENTITY, entity, b)
+        if (doctype == DOCTYPE.size || entity == ENTITY.size) throw org.xml.sax.SAXException("DOCTYPE and entity declarations are not accepted")
+    }
+    private fun advance(pattern: ByteArray, at: Int, b: Int): Int = if (b == pattern[at].toInt()) at + 1 else if (b == '<'.code) 1 else 0
+
+    override fun read(): Int = super.read().also { if (it >= 0) feed(it) }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { n -> for (i in 0 until n) feed(b[off + i].toInt() and 0xFF) }
+    private companion object { val DOCTYPE = "<!DOCTYPE".toByteArray(); val ENTITY = "<!ENTITY".toByteArray() }
+}
+
 private fun timeOrNull(text: String): Long? = runCatching { Instant.parse(text.trim()).toEpochMilli() }.getOrNull()
 
 /** Base handler: collects element text, tracks the element path by local name and refuses external entities. */
@@ -100,7 +128,7 @@ object GpxExchange {
                 }
             }
         }
-        saxParser().parse(BoundedInputStream(input, limitBytes, isCancelled), handler)
+        saxParser().parse(DoctypeGuardInputStream(BoundedInputStream(input, limitBytes, isCancelled)), handler)
         val warnings = buildList {
             if (handler.missingTime > 0) add("${handler.missingTime} GPX points omitted because timestamps were missing or invalid")
             if (handler.invalid > 0) add("${handler.invalid} GPX points omitted because coordinates were invalid")
@@ -210,7 +238,7 @@ object TcxExchange {
                 }
             }
         }
-        saxParser().parse(BoundedInputStream(input, limitBytes, isCancelled), handler)
+        saxParser().parse(DoctypeGuardInputStream(BoundedInputStream(input, limitBytes, isCancelled)), handler)
         val warnings = buildList {
             if (handler.missingTime > 0) add("${handler.missingTime} TCX trackpoints omitted because timestamps were missing or invalid")
             if (handler.invalid > 0) add("${handler.invalid} TCX trackpoints omitted because coordinates were invalid")

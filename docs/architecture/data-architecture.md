@@ -77,7 +77,7 @@ The legacy `recording_checkpoint` table may remain in upgraded databases for evi
 
 Schema migrations are one ordered list in `SchemaMigrations`. A fresh install runs the list from version 0, and an upgrade runs the steps after the stored version, so both paths use the same statements. `SchemaMigrationTest` builds real SQLite files for every historical version from v1 to v8, plus the exact baseline fresh-install v8 shape, migrates each with `RecoveredFitnessDatabase`, and compares `sqlite_master` and table structure with a fresh install. The historical DDL is reconstructed from the baseline upgrade code, not from shipped builds.
 
-Version 9 adds the tables and index above, rebuilds `integration_exports` with a foreign key (creating it first for baseline v8 installs that never had it), backfills `active_ms` from `elapsed_ms`, and removes sensor samples that belong to no activity and no recording. The number removed is written to `recovery_diagnostics`. A legacy v1 checkpoint that cannot be imported stays untouched and is reported there too. New migrations require fixture tests and must not silently drop completed activities or original observations.
+Version 9 adds the tables and index above, rebuilds `integration_exports` with a foreign key (creating it first for baseline v8 installs that never had it), backfills `active_ms` from `elapsed_ms` (so for activities recorded before v9, active time includes any time the recording was paused; pause intervals were not stored then and cannot be reconstructed, while new activities exclude paused time), and removes sensor samples that belong to no activity and no recording. The number removed is written to `recovery_diagnostics`. A legacy v1 checkpoint that cannot be imported stays untouched and is reported there too. New migrations require fixture tests and must not silently drop completed activities or original observations.
 
 ## Privacy and deletion
 
@@ -98,3 +98,7 @@ Cloud/device backup is disabled because precise location history is sensitive. A
 ## Schema version 13 (document sync state)
 
 `goals` and `athlete_profile` gain `version` (last server version seen, 0 = never) and `dirty`, with the same meaning as in `training_docs`. Existing rows start dirty, so the first sync uploads them. The document change feed cursor is `sync_state` key `doc_cursor`. A plan document may carry `skipped` on entries and a `recoveryWeeks` list (`docs/algorithms/plan-calendar.md`). See ADR 0014 for the feed and the conflict rule.
+
+### Sync bookkeeping reset
+
+`sync_outbox`, `sync_versions`, `sync_state` (activity and document cursors), the `version` and `dirty` columns of `training_docs`, `goals` and `athlete_profile` all describe one server account. `SyncSettings.accountKey` holds a SHA-256 of the server address and email they belong to. `SyncCoordinator.enable` compares it with the account being signed in and, when it differs (or is unknown), calls `resetSyncState()` in one transaction: it deletes the three sync tables, drops document tombstones, and sets every document to version 0 and dirty, so local data is uploaded to the new account instead of being treated as already synced.

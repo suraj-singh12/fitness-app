@@ -5,7 +5,7 @@
 - Independent package identity `com.recoveredfitness.app`.
 - No embedded production endpoints, API keys, analytics SDKs or extracted credentials.
 - Runtime permissions are requested in context: location/notification when recording; Bluetooth permissions when scanning; Health Connect permissions when exporting.
-- XML parsing disables doctype, external entities, XInclude and entity expansion.
+- XML parsing refuses any document that declares a DOCTYPE or an entity (a byte-level guard, `DoctypeGuardInputStream`, that does not depend on parser features, which Android's parser may ignore), refuses UTF-16/32 documents, and also sets the parser feature switches where supported.
 - Cloud backup and cleartext traffic are disabled.
 - Only the launcher activity is exported; recording service is not exported.
 - Online map tiles are disabled by default because tile requests can expose coarse viewport areas. Users can explicitly opt in.
@@ -22,7 +22,7 @@
 - BLE privacy assessment, including device-name/address display and retention.
 - Health Connect permission minimization and runtime revocation testing.
 - Dependency vulnerability and license review automation before release.
-- Tile-provider terms, attribution and offline-map packaging review.
+- Tile-provider terms, attribution and offline-map packaging review. Release gate: the public OpenStreetMap tile servers do not permit a distributed app to use them as its default backend (their usage policy forbids heavy use and requires a valid identifying User-Agent and attribution). Before any distribution, choose a commercial or self-hosted tile provider, or ship with online tiles unavailable (OI-106).
 
 ## Release boundary
 

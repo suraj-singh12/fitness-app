@@ -16,21 +16,42 @@ interface TokenStore {
 class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private val connectTimeoutMillis: Int = 10_000, private val readTimeoutMillis: Int = 30_000) : SyncTransport, DocumentTransport {
     private val base = baseUrl.trimEnd('/')
 
+    private companion object { val REFRESH_LOCK = Any() }
+
     override fun push(request: PushRequest): TransportResult<PushResponse> =
         call("POST", "/api/v1/sync/push", SyncContractJson.toJson(request).toString(), true) { SyncContractJson.pushResponse(JSONObject(it)) }
 
     override fun changes(sinceRevision: Long, limit: Int): TransportResult<ChangesResponse> =
         call("GET", "/api/v1/sync/changes?since=$sinceRevision&limit=$limit", null, true) { SyncContractJson.changesResponse(JSONObject(it)) }
 
+    /**
+     * Rotates the session tokens. The server treats a replayed refresh token as theft, so refreshes are single-flight for the whole process: a run that
+     * waited on the lock finds that the stored refresh token already changed and uses the new pair instead of presenting the old token again.
+     * Every [TokenStore] reads and writes the same storage, so this holds across the foreground sync and the background worker.
+     */
     override fun refreshSession(): Boolean {
-        val refresh = tokens.refreshToken ?: return false
-        val r = call("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", refresh).toString(), false) { JSONObject(it) }
-        if (r !is TransportResult.Ok) {
-            if (r is TransportResult.Fatal || r is TransportResult.Unauthorized) { tokens.accessToken = null; tokens.refreshToken = null }
-            return false
+        val seen = tokens.refreshToken ?: return false
+        synchronized(REFRESH_LOCK) {
+            val refresh = tokens.refreshToken ?: return false
+            if (refresh != seen) return true
+            val r = call("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", refresh).toString(), false) { JSONObject(it) }
+            if (r !is TransportResult.Ok) {
+                if (r is TransportResult.Fatal || r is TransportResult.Unauthorized) { tokens.accessToken = null; tokens.refreshToken = null }
+                return false
+            }
+            tokens.accessToken = r.value.getString("accessToken"); tokens.refreshToken = r.value.getString("refreshToken")
+            return true
         }
-        tokens.accessToken = r.value.getString("accessToken"); tokens.refreshToken = r.value.getString("refreshToken")
-        return true
+    }
+
+    /**
+     * Ends this device's session on the server so the refresh token that is about to be discarded stops working. Best effort: an expired access token
+     * is refreshed once first. Returns true when the server confirmed. The caller clears the local tokens whatever the result.
+     */
+    fun logout(): Boolean {
+        var result = call("POST", "/api/v1/auth/logout", "{}", true) { JSONObject(it) }
+        if (result is TransportResult.Unauthorized && refreshSession()) result = call("POST", "/api/v1/auth/logout", "{}", true) { JSONObject(it) }
+        return result is TransportResult.Ok
     }
 
     /** Creates an account on the server the user configured, then signs in. Returns null on success or a message. */
@@ -93,7 +114,7 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
     private fun <T> docCall(method: String, path: String, body: String?, parse: (JSONObject) -> T): DocResult<T> {
         val connection = try { URI("$base$path").toURL().openConnection() as HttpURLConnection } catch (e: Exception) { return DocResult.Fatal("invalid server address") }
         return try {
-            connection.requestMethod = method; connection.connectTimeout = connectTimeoutMillis; connection.readTimeout = readTimeoutMillis
+            connection.instanceFollowRedirects = false; connection.requestMethod = method; connection.connectTimeout = connectTimeoutMillis; connection.readTimeout = readTimeoutMillis
             val token = tokens.accessToken ?: return DocResult.Unauthorized
             connection.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
@@ -114,7 +135,7 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
     private fun <T> call(method: String, path: String, body: String?, authorized: Boolean, parse: (String) -> T): TransportResult<T> {
         val connection = try { URI("$base$path").toURL().openConnection() as HttpURLConnection } catch (e: Exception) { return TransportResult.Fatal("invalid server address") }
         return try {
-            connection.requestMethod = method; connection.connectTimeout = connectTimeoutMillis; connection.readTimeout = readTimeoutMillis
+            connection.instanceFollowRedirects = false; connection.requestMethod = method; connection.connectTimeout = connectTimeoutMillis; connection.readTimeout = readTimeoutMillis
             if (authorized) { val token = tokens.accessToken ?: return TransportResult.Unauthorized; connection.setRequestProperty("Authorization", "Bearer $token") }
             if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
             val code = connection.responseCode
@@ -123,6 +144,8 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
                 code == 401 -> TransportResult.Unauthorized
                 code == 429 -> TransportResult.Retry("rate limited", connection.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000))
                 code >= 500 -> TransportResult.Retry("server error HTTP $code")
+                // The API itself answers none of these for a well formed sync request, so they come from a proxy or gateway and clear up by themselves.
+                code == 403 || code == 404 || code == 408 -> TransportResult.Retry("gateway answered HTTP $code")
                 else -> TransportResult.Fatal("server rejected request with HTTP $code")
             }
         } catch (e: IOException) { TransportResult.Retry("network unavailable: ${e.javaClass.simpleName}") } finally { connection.disconnect() }

@@ -78,6 +78,11 @@ class SyncTests {
         assertNotNull(c)
     }
 
+    @Test fun `a summary is read by id and a missing id is null`() {
+        val store = ActivityStore(db); store.saveActivity(sampleActivity("a1")); store.saveActivity(sampleActivity("a2", 50_000))
+        assertEquals("a2", store.summary("a2")!!.id); assertNull(store.summary("nope"))
+    }
+
     @Test fun `sync is off by default and queues nothing`() {
         val store = ActivityStore(db)
         store.saveActivity(sampleActivity("a1"))

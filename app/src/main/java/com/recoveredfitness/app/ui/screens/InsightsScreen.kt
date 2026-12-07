@@ -155,9 +155,13 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
             Text("${Fmt.pace(1000.0 / fit.rate)} /km (${Fmt.speedKmh(fit.rate)} km/h)", style = MaterialTheme.typography.titleLarge)
             Text("D' ${"%.0f".format(Locale.ROOT, fit.reserve)} m, fit R squared ${"%.3f".format(Locale.ROOT, fit.r2)} from ${fit.effortCount} efforts")
         }
+        Text(CRITICAL_SPEED_CAVEAT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("critical-speed-caveat"))
         if (critical.efforts.isNotEmpty()) Text("Efforts used: " + critical.efforts.joinToString { effortLabel(it.amount) + " in " + effortTime(it.durationSec) }, style = MaterialTheme.typography.bodySmall)
     }
 }
+
+/** The fit uses the fastest recorded time per distance. Those are the athlete's best, which is not always a maximal effort, and the label says so. */
+const val CRITICAL_SPEED_CAVEAT = "Only as good as the efforts behind it. It uses your fastest recorded time for each distance, and if you have not raced or tested yourself at those distances it describes your recorded runs, not your limit."
 
 /** The per-activity analysis block on the detail screen. */
 @Composable

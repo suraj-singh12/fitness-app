@@ -83,7 +83,7 @@ Not implemented. A validated model (for example Minetti et al. 2002 energy cost 
 - **Monotony and strain**: `LoadTrends.monotonyStrain`, insufficient when any of the last 7 days is unknown or has no variance.
 - **Best efforts and personal bests**: for running, walking and hiking with a track. `distanceSeries` replays the track through the recording accumulator with pause intervals as breaks, then `BestEfforts.fastestForDistance` runs for the standard distances. The board takes the fastest time per distance over all activities. An activity gets a record mark when its time beats the best of every other activity (`PersonalRecords.detect`); a distance no other activity covers is marked as a first effort, not an improvement. Manual activities and activities without a track are skipped and counted.
 - **Drift, efficiency, decoupling**: `Physiology` over the whole activity with pauses excluded and the 10 minute warm-up and 20 minute minimum from `SteadyWindow`. Output is power when it covers at least half the activity, otherwise speed derived from consecutive fixes that pass the accuracy and plausible speed gates. Insufficient when there is no heart rate, no output, too short a window, or coverage under 80% of a half. The numbers assume steady effort and are not terrain corrected.
-- **Critical speed**: `CriticalModels.criticalSpeed` over the board's best efforts at 1 km, 1 mile, 3 km and 5 km whose duration is 2 to 20 minutes. Insufficient with fewer than three, durations too close, or an implausible fit. Best-effort times are taken as maximal efforts, which they may not be; the fit quality is shown.
+- **Critical speed**: `CriticalModels.criticalSpeed` over the board's best efforts at 1 km, 1 mile, 3 km and 5 km whose duration is 2 to 20 minutes. Insufficient with fewer than three, durations too close, or an implausible fit. Best-effort times are taken as maximal efforts, which they may not be; the fit quality is shown. The Insights screen states beside the result that it is only as good as those efforts (tag `critical-speed-caveat`).
 
 Evidence: `InsightsTest` (16 JVM tests with synthetic tracks and hand-computed EWMA) and `InsightsComposeTest` (Robolectric, real stores). No device run.
 
@@ -98,3 +98,7 @@ Evidence: `InsightsTest` (16 JVM tests with synthetic tracks and hand-computed E
 - Coggan A, Allen H (2010). Training and Racing with a Power Meter (power levels, load trend charts).
 
 The scientific reference package was unavailable. Every formula above is from public literature as remembered by the implementer. Items marked unverified need an owner check before any claim of conformance.
+
+## Indoor activities without a track
+
+An indoor activity (treadmill, indoor ride) that has no location track but has heart rate and power covering at least half of its elapsed time gets aerobic efficiency and decoupling from power (W per bpm), with the same warm-up, window and coverage rules as above. `ActivityInsight.outputUnit` is "W per bpm". Without power, or with less coverage, both stay `Insufficient` ("this activity has no location track"). No distance efforts are produced without a track. A treadmill run without power remains without efficiency because no speed source exists.

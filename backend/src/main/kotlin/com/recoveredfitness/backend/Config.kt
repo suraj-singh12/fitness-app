@@ -16,11 +16,22 @@ data class AppConfig(
     val authRateLimitPerMinute: Int = 10,
     val apiRateLimitPerMinute: Int = 600,
     val trustProxyHeader: Boolean = false,
-    val maxDocumentsPerKind: Int = 1000
+    val maxDocumentsPerKind: Int = 1000,
+    /** Live activities one account may store. Tombstones are not counted (they hold no personal content and are needed for convergence). */
+    val maxActivitiesPerUser: Int = 20_000,
+    /** Stored stream points (all kinds, all live activities) one account may hold. 20 million points is roughly 320 MB of raw samples. */
+    val maxStreamPointsPerUser: Long = 20_000_000,
+    /** Stream points one `/sync/changes` page may carry. A page always holds at least one change, so one oversized activity is still delivered. */
+    val maxChangesPagePoints: Long = 1_000_000,
+    /** Requests with a missing, malformed or unknown bearer token one client address may make per minute before they are refused without a database lookup. */
+    val invalidTokenLimitPerMinute: Int = 60,
+    /** A just-rotated refresh token is still accepted for this long, once more, so a lost refresh response or two racing clients do not look like theft. 0 disables. */
+    val refreshReuseGraceSeconds: Long = 10
 ) {
     init {
         require(bcryptCost in 4..16) { "BCRYPT_COST must be between 4 and 16" }
         require(port in 0..65535) { "PORT out of range" }
+        require(refreshReuseGraceSeconds >= 0) { "REFRESH_REUSE_GRACE_SECONDS must not be negative" }
     }
 
     companion object {
@@ -44,7 +55,12 @@ data class AppConfig(
                 authRateLimitPerMinute = int("AUTH_RATE_LIMIT_PER_MINUTE", d.authRateLimitPerMinute),
                 apiRateLimitPerMinute = int("API_RATE_LIMIT_PER_MINUTE", d.apiRateLimitPerMinute),
                 trustProxyHeader = env["TRUST_PROXY_HEADER"].equals("true", ignoreCase = true),
-                maxDocumentsPerKind = int("MAX_DOCUMENTS_PER_KIND", d.maxDocumentsPerKind)
+                maxDocumentsPerKind = int("MAX_DOCUMENTS_PER_KIND", d.maxDocumentsPerKind),
+                maxActivitiesPerUser = int("MAX_ACTIVITIES_PER_USER", d.maxActivitiesPerUser),
+                maxStreamPointsPerUser = long("MAX_STREAM_POINTS_PER_USER", d.maxStreamPointsPerUser),
+                maxChangesPagePoints = long("MAX_CHANGES_PAGE_POINTS", d.maxChangesPagePoints),
+                invalidTokenLimitPerMinute = int("INVALID_TOKEN_LIMIT_PER_MINUTE", d.invalidTokenLimitPerMinute),
+                refreshReuseGraceSeconds = long("REFRESH_REUSE_GRACE_SECONDS", d.refreshReuseGraceSeconds)
             )
         }
     }

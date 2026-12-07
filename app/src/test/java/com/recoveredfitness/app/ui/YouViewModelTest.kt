@@ -37,6 +37,7 @@ class YouViewModelTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
                 "/api/v1/auth/register" -> { seen += "register"; MockResponse().setResponseCode(201).setBody("""{"userId":"u"}""") }
+                "/api/v1/auth/logout" -> { seen += "logout:" + request.getHeader("Authorization"); MockResponse().setBody("""{"loggedOut":true}""") }
                 "/api/v1/auth/login" -> { seen += "login"; if (request.body.readUtf8().contains("wrong")) MockResponse().setResponseCode(401).setBody("""{"error":"bad"}""") else MockResponse().setBody("""{"accessToken":"acc","refreshToken":"ref"}""") }
                 else -> MockResponse().setResponseCode(404)
             }
@@ -50,7 +51,7 @@ class YouViewModelTest {
 
     @Test fun `server address rules`() {
         assertNull(vm.validateServer("https://sync.example.org")); assertNull(vm.validateServer("http://127.0.0.1:8080")); assertNull(vm.validateServer("http://192.168.1.4"))
-        assertNotNull(vm.validateServer("http://sync.example.org")); assertNotNull(vm.validateServer("ftp://x")); assertNotNull(vm.validateServer("not a url")); assertNotNull(vm.validateServer(""))
+        assertNotNull(vm.validateServer("http://sync.example.org")); assertNotNull(vm.validateServer("http://10.evil.example")); assertNotNull(vm.validateServer("http://192.168.evil.example")); assertNotNull(vm.validateServer("ftp://x")); assertNotNull(vm.validateServer("not a url")); assertNotNull(vm.validateServer(""))
     }
 
     @Test fun `sign in stores tokens, turns sync on and keeps the password out of state`() {
@@ -78,6 +79,54 @@ class YouViewModelTest {
         vm.signOut(); idle()
         assertFalse(vm.state.value.sync.signedIn); assertFalse(vm.state.value.sync.enabled); assertNull(tokens.refreshToken)
         assertNotNull(container.activities.loadActivity("keep"))
+    }
+
+    @Test fun `sign out ends the session on the server before the tokens are dropped`() {
+        vm.signIn(url, "me@example.org", "correct-password", false); idle()
+        vm.signOut(); idle()
+        assertEquals(listOf("login", "logout:Bearer acc"), seen)
+        assertNull(tokens.refreshToken); assertNull(tokens.accessToken)
+        assertTrue(vm.state.value.sync.message!!.contains("server session was ended"))
+    }
+
+    @Test fun `sign out still clears the tokens when the server cannot be reached and says so`() {
+        vm.signIn(url, "me@example.org", "correct-password", false); idle()
+        server.shutdown()
+        vm.signOut(); idle()
+        assertNull(tokens.refreshToken); assertFalse(vm.state.value.sync.enabled)
+        assertTrue(vm.state.value.sync.message!!.contains("could not be reached"))
+    }
+
+    @Test fun `signing in to another account resets the sync bookkeeping, signing back in to the same one keeps it`() {
+        container.activities.saveActivity(UiTestSupport.run("local"))
+        vm.signIn(url, "a@example.org", "correct-password", false); idle()
+        val outbox = container.sync.outbox
+        outbox.setLatestVersion("local", 3); outbox.pullCursor = 42
+        vm.signOut(); idle()
+        vm.signIn(url, "A@example.org", "correct-password", false); idle()
+        assertEquals(3, outbox.latestVersion("local")); assertEquals(42L, outbox.pullCursor)
+        vm.signIn(url, "b@example.org", "correct-password", false); idle()
+        assertEquals(0L, outbox.pullCursor)
+        assertEquals(1, outbox.counts().pending) // the local activity is queued for the new account, not skipped as already synced
+        assertTrue(vm.state.value.sync.message!!.contains("different account"))
+        assertTrue(seen.contains("logout:Bearer acc")) // the first account's session was ended on the way out
+    }
+
+    @Test fun `a different server address also resets the bookkeeping`() {
+        vm.signIn(url, "a@example.org", "correct-password", false); idle()
+        container.sync.outbox.pullCursor = 7
+        val other = MockWebServer().apply { dispatcher = server.dispatcher; start() }
+        try {
+            val otherUrl = other.url("/").toString().trimEnd('/').replace("localhost", "127.0.0.1")
+            vm.signIn(otherUrl, "a@example.org", "correct-password", false); idle()
+            assertEquals(0L, container.sync.outbox.pullCursor)
+        } finally { other.shutdown() }
+    }
+
+    @Test fun `a release configuration refuses cleartext addresses at sign in`() {
+        val release = YouViewModel(container, 2025, allowCleartext = false) { HttpSyncTransport(it, tokens) }
+        release.signIn(url, "me@example.org", "correct-password", false); idle()
+        assertEquals("This build only connects over https.", release.state.value.sync.message); assertTrue(seen.isEmpty())
     }
 
     @Test fun `profile validation blocks saving and zones follow saved values`() {

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.recoveredfitness.app.data.AthleteProfile
+import com.recoveredfitness.app.sync.ServerAddress
 import com.recoveredfitness.app.sync.SyncSettings
 import com.recoveredfitness.core.analytics.Insights
 import com.recoveredfitness.core.analytics.ZoneModel
@@ -331,7 +332,8 @@ data class YouUi(val profile: AthleteProfile = AthleteProfile(), val profileMess
                  val hrZones: List<String> = emptyList(), val powerZones: List<String> = emptyList(), val paceZones: List<String> = emptyList(),
                  val dataMessage: String? = null, val onlineTiles: Boolean = false)
 
-class YouViewModel(private val c: AppContainer, private val currentYear: Int = java.time.Year.now().value, private val syncServer: (String) -> HttpSyncTransport = { HttpSyncTransport(it, c.tokens) }) : ViewModel() {
+class YouViewModel(private val c: AppContainer, private val currentYear: Int = java.time.Year.now().value, private val allowCleartext: Boolean = com.recoveredfitness.app.BuildConfig.DEBUG,
+                   private val syncServer: (String) -> HttpSyncTransport = { HttpSyncTransport(it, c.tokens) }) : ViewModel() {
     private val mutable = MutableStateFlow(YouUi())
     val state: StateFlow<YouUi> = mutable
 
@@ -359,28 +361,36 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
         mutable.update { it.copy(onlineTiles = enabled) }
     }
 
-    /** Validates the address before anything is sent: only http(s), and cleartext http only for loopback and private network hosts. */
-    fun validateServer(url: String): String? {
-        val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return "Server address is not a valid URL"
-        val host = uri.host ?: return "Server address needs a host name"
-        return when {
-            uri.scheme == "https" -> null
-            uri.scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" || host.startsWith("192.168.") || host.startsWith("10.")) -> null
-            uri.scheme == "http" -> "Plain http is only accepted for local test servers. Use https."
-            else -> "Server address must start with https://"
-        }
-    }
+    /** Validates the address before anything is sent. See [ServerAddress] for the policy, which release builds and the manifest share. */
+    fun validateServer(url: String): String? = ServerAddress.validate(url, allowCleartext)
 
     fun signIn(url: String, email: String, password: String, register: Boolean) = viewModelScope.launch {
         validateServer(url)?.let { m -> mutable.update { it.copy(sync = syncUi(m)) }; return@launch }
         if (email.isBlank() || password.isEmpty()) { mutable.update { it.copy(sync = syncUi("Enter an email address and password")) }; return@launch }
         mutable.update { it.copy(sync = syncUi(busy = true)) }
+        val base = url.trim().trimEnd('/')
+        val key = c.sync.accountKeyFor(base, email)
+        val different = c.sync.isDifferentAccount(key)
+        val switched = different && c.syncSettings.accountKey != null
+        if (different) withContext(c.io) { endCurrentSession() }
         val problem = withContext(c.io) {
-            val transport = syncServer(url.trim().trimEnd('/'))
+            val transport = syncServer(base)
             if (register) transport.register(email.trim(), password, "Android") else transport.login(email.trim(), password, "Android")
         }
-        if (problem == null) withContext(c.io) { c.sync.enable(url.trim().trimEnd('/')) }
-        mutable.update { it.copy(sync = syncUi(problem ?: "Signed in. Sync is on.")) }
+        if (problem == null) withContext(c.io) { c.sync.enable(base, key) }
+        mutable.update { it.copy(sync = syncUi(problem ?: if (switched) "Signed in to a different account or server. This device's activities will be uploaded to it." else "Signed in. Sync is on.")) }
+    }
+
+    /**
+     * Ends the signed-in session on its own server (best effort), clears the local tokens and turns sync off. Returns false only when a session existed
+     * and the server could not confirm that it ended it; the local tokens are cleared either way.
+     */
+    private fun endCurrentSession(): Boolean {
+        val url = c.syncSettings.baseUrl
+        val ended = if (!signedIn() || url == null) true else runCatching { syncServer(url).logout() }.getOrDefault(false)
+        c.sync.disable()
+        runCatching { c.tokens.accessToken = null; c.tokens.refreshToken = null }
+        return ended
     }
 
     fun syncNow() = viewModelScope.launch {
@@ -390,8 +400,10 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
     }
 
     fun signOut() = viewModelScope.launch {
-        withContext(c.io) { c.sync.disable(); runCatching { c.tokens.accessToken = null; c.tokens.refreshToken = null } }
-        mutable.update { it.copy(sync = syncUi("Signed out. Sync is off; data on this device is unchanged.")) }
+        val ended = withContext(c.io) { endCurrentSession() }
+        val message = if (ended) "Signed out and the server session was ended. Sync is off; data on this device is unchanged."
+        else "Signed out on this device, but the server could not be reached to end the session. It stays valid on the server until it expires (30 days by default). Sync is off; data on this device is unchanged."
+        mutable.update { it.copy(sync = syncUi(message)) }
     }
 
     /** The caller has asked the user to confirm. Deletes every saved activity on this device and queues the deletions for sync. */

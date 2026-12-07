@@ -3,11 +3,13 @@
 | Area | Behaviour |
 | --- | --- |
 | Passwords | bcrypt, 10 to 72 bytes. Unknown emails still cost a hash verification to reduce timing differences |
-| Tokens | 256-bit random opaque tokens. Only SHA-256 digests are stored. Access 15 minutes, refresh 30 days, refresh rotates and reuse revokes the session |
+| Tokens | 256-bit random opaque tokens. Only SHA-256 digests are stored. Access 15 minutes, refresh 30 days, refresh rotates; a replay of a rotated token outside the 10 second grace period revokes the session. Inside the grace period (a lost response or two racing clients) the holder gets the next pair instead |
 | Account deletion | Requires the password. Deletes all rows of the user through foreign key cascades |
 | Isolation | All queries filter on the authenticated user id. Foreign ids return 404 |
-| Rate limits | Auth endpoints per address, other endpoints per user, 429 with `Retry-After`. In memory, one process |
+| Rate limits | Auth endpoints per address, other endpoints per user, 429 with `Retry-After`. Requests with a missing, malformed or unknown bearer token are counted per address (60 a minute) and, over the limit, refused before the database is queried. In memory, one process. Behind a proxy set `TRUST_PROXY_HEADER`, see `configuration.md` |
 | Size limits | 64 KiB default, 20 MiB sync, 50 changes per push, 500000 points per stream, 1000 documents per kind |
+| Account quotas | 20000 live activities and 20 million stored stream points per account (configurable). Over quota a change is `REJECTED`, which the client treats as permanent. `/sync/changes` pages are cut at 1 million stream points. Tombstones are not counted: they hold no personal content and are needed for convergence, and their growth is bounded by the creation quota and request limits. Pruning is OI-126 |
+| Tombstones | A deleted activity keeps id, version, revision and deletion time. A deleted document keeps the same and an empty name and data. Neither keeps personal text |
 | Responses | `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`. Errors have the shape `{"error":{"code","message"}}` and 500s do not leak exception text |
 | SQL | Parameterised statements only. Text filters escape `%`, `_` and `\` |
 | Logs | Method, templated path (UUIDs replaced), status, duration, user id |

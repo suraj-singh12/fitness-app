@@ -42,6 +42,7 @@ class InsightsComposeTest {
         rule.onNodeWithTag("load-monotony-insufficient").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("pb-empty").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("critical-speed-insufficient").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("critical-speed-caveat").performScrollTo().assertIsDisplayed()
         assertTrue(rule.onAllNodes(hasText("Not enough data: no activities in the last 120 days", substring = true)).fetchSemanticsNodes().isNotEmpty())
     }
 

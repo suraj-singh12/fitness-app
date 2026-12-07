@@ -21,7 +21,7 @@ Two parts: problems you may meet when using the app, and problems when building 
 | Import says the file is invalid | Malformed XML or FIT, file over 30 MB, unsupported content | Read the message, which names the first problem. Try re-exporting from the source. FIT support is a subset (ADR 0011) |
 | Imported activity has no heart rate or laps | The format or file lacks them | GPX has no laps. TCX laps need calories. Laps and calories of imports are not stored (OI-133) |
 | Health Connect export unavailable | Health Connect not installed or permission denied | Install or update Health Connect, then export from the activity detail and grant exercise, distance and heart-rate write access |
-| Sync sign-in fails | Wrong address, server unreachable, wrong password, plain http | Use https. The platform blocks cleartext http even for local servers (audit item S-03). Check `GET /health/ready` on the server |
+| Sync sign-in fails | Wrong address, server unreachable, wrong password, plain http | Use https. Release builds refuse http addresses. Debug builds accept http only to localhost, loopback and private network addresses (10.x, 172.16 to 31.x, 192.168.x). Check `GET /health/ready` on the server |
 | Sync says "rate limited" | Too many requests from one address | Wait for the `Retry-After` period |
 | Activities do not appear on the second device | Sync disabled on one device, or the worker has not run | Press Sync now. WorkManager runs when the network is available, and Android may delay it in Doze mode |
 | Backup restore fails | Wrong passphrase or damaged file | Passphrases cannot be recovered. Use the right file. Restore does not delete existing data |

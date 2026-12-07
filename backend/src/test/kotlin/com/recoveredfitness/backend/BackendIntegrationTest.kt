@@ -71,6 +71,7 @@ class BackendIntegrationTest {
     }
 
     @Test fun refreshRotatesAndReuseRevokesTheSession() {
+        server.close(); boot { it.copy(refreshReuseGraceSeconds = 0) } // strict mode; the grace behaviour is tested in AuthAndQuotaHardeningTest
         val a = http.register("ann@example.com")
         val first = a.refresh
         val r1 = http.post("/api/v1/auth/refresh", JSONObject().put("refreshToken", first))

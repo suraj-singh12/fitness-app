@@ -35,6 +35,13 @@ class RateLimiter(private val clock: () -> Long = System::currentTimeMillis, pri
     private class Window(val start: Long, var count: Int)
     private val windows = ConcurrentHashMap<String, Window>()
 
+    /** Seconds until the window resets when [key] has already reached [limit], otherwise 0. Does not count a request. */
+    fun peek(key: String, limit: Int): Long {
+        val w = windows[key] ?: return 0
+        val now = clock()
+        return if (now - w.start >= windowMillis || w.count < limit) 0 else ((w.start + windowMillis - now) / 1000).coerceAtLeast(1)
+    }
+
     /** Returns 0 when allowed, otherwise the number of seconds until the window resets. */
     fun check(key: String, limit: Int): Long {
         val now = clock()

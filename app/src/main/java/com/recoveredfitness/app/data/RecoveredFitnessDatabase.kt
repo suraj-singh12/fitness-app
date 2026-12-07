@@ -154,6 +154,10 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
         return out
     }
 
+    /** One activity's summary by primary key, without reading the others. Null when it is not stored. */
+    fun summary(id: String): ActivitySummary? =
+        database.readableDatabase.rawQuery("SELECT $summaryColumns FROM activities WHERE id=?", arrayOf(id)).use { c -> if (c.moveToFirst()) readSummary(c, emptyList()) else null }
+
     fun loadActivity(id: String): RecordedActivity? {
         val db = database.readableDatabase
         val splits = mutableListOf<Split>()

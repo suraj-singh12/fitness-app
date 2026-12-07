@@ -68,23 +68,39 @@ class AuthService(private val db: Db, private val config: AppConfig, private val
                 ps.executeQuery().use { rs -> if (rs.next()) Triple(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getObject(3, OffsetDateTime::class.java) to (rs.getObject(4) != null)) else null }
             }
             if (current == null) {
-                c.prepareStatement("UPDATE sessions SET revoked_at = ? WHERE previous_refresh_hash = ? AND revoked_at IS NULL").use { it.setObject(1, now()); it.setBytes(2, digest); it.executeUpdate() }
-                failure = unauthorized("invalid refresh token")
-                null
+                // A rotated-out token. Within the grace period its holder is most likely a client that lost the response or raced another run, so it
+                // gets the next pair. Outside it, or after the session was revoked, the replay is treated as theft and the session is revoked.
+                val prior = c.prepareStatement("SELECT id, user_id, refresh_hash, refresh_expires_at, revoked_at, last_refreshed_at FROM sessions WHERE previous_refresh_hash = ? FOR UPDATE").use { ps ->
+                    ps.setBytes(1, digest)
+                    ps.executeQuery().use { rs -> if (rs.next()) Prior(rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getBytes(3), rs.getObject(4, OffsetDateTime::class.java), rs.getObject(5) != null, rs.getObject(6, OffsetDateTime::class.java)) else null }
+                }
+                val within = prior != null && !prior.revoked && prior.refreshExpiresAt.isAfter(now()) && prior.lastRefreshedAt != null &&
+                    config.refreshReuseGraceSeconds > 0 && !now().isAfter(prior.lastRefreshedAt.plusSeconds(config.refreshReuseGraceSeconds))
+                if (within) rotate(c, prior!!.sessionId, prior.userId, prior.currentRefreshHash)
+                else {
+                    c.prepareStatement("UPDATE sessions SET revoked_at = ? WHERE previous_refresh_hash = ? AND revoked_at IS NULL").use { it.setObject(1, now()); it.setBytes(2, digest); it.executeUpdate() }
+                    failure = unauthorized("invalid refresh token")
+                    null
+                }
             } else if (current.third.second || !current.third.first.isAfter(now())) {
                 failure = unauthorized("refresh token expired or revoked")
                 null
-            } else {
-                val access = Tokens.newToken(); val refresh = Tokens.newToken(); val t = now()
-                c.prepareStatement("UPDATE sessions SET access_hash = ?, refresh_hash = ?, previous_refresh_hash = ?, access_expires_at = ?, refresh_expires_at = ?, last_refreshed_at = ? WHERE id = ?").use {
-                    it.setBytes(1, Tokens.digest(access)); it.setBytes(2, Tokens.digest(refresh)); it.setBytes(3, digest)
-                    it.setObject(4, t.plusSeconds(config.accessTtlSeconds)); it.setObject(5, t.plusSeconds(config.refreshTtlSeconds)); it.setObject(6, t); it.setObject(7, current.first); it.executeUpdate()
-                }
-                tokenJson(current.second, current.first, access, refresh)
-            }
+            } else rotate(c, current.first, current.second, digest)
         }
         failure?.let { throw it }
         return result!!
+    }
+
+    private class Prior(val sessionId: UUID, val userId: UUID, val currentRefreshHash: ByteArray, val refreshExpiresAt: OffsetDateTime, val revoked: Boolean, val lastRefreshedAt: OffsetDateTime?)
+
+    /** Issues a new pair for the session; [replacedRefreshHash] becomes the previous token, so a holder of the pair it replaces is still recognised. */
+    private fun rotate(c: Connection, sessionId: UUID, userId: UUID, replacedRefreshHash: ByteArray): JSONObject {
+        val access = Tokens.newToken(); val refresh = Tokens.newToken(); val t = now()
+        c.prepareStatement("UPDATE sessions SET access_hash = ?, refresh_hash = ?, previous_refresh_hash = ?, access_expires_at = ?, refresh_expires_at = ?, last_refreshed_at = ? WHERE id = ?").use {
+            it.setBytes(1, Tokens.digest(access)); it.setBytes(2, Tokens.digest(refresh)); it.setBytes(3, replacedRefreshHash)
+            it.setObject(4, t.plusSeconds(config.accessTtlSeconds)); it.setObject(5, t.plusSeconds(config.refreshTtlSeconds)); it.setObject(6, t); it.setObject(7, sessionId); it.executeUpdate()
+        }
+        return tokenJson(userId, sessionId, access, refresh)
     }
 
     fun authenticate(accessToken: String): Principal {

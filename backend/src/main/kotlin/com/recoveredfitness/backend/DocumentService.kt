@@ -80,7 +80,7 @@ class DocumentService(private val db: Db, private val config: AppConfig, private
         db.tx { c ->
             val revision = nextRevision(c, userId)
             if (fetch(c, userId, kind, id) == null) throw notFound("$kind not found")
-            c.prepareStatement("UPDATE user_documents SET deleted = true, data = '{}'::jsonb, version = version + 1, revision = ?, updated_at = ? WHERE user_id = ? AND kind = ? AND id = ?").use {
+            c.prepareStatement("UPDATE user_documents SET deleted = true, name = '', data = '{}'::jsonb, version = version + 1, revision = ?, updated_at = ? WHERE user_id = ? AND kind = ? AND id = ?").use {
                 it.setLong(1, revision); it.setObject(2, now()); it.setObject(3, userId); it.setString(4, kind); it.setObject(5, id); it.executeUpdate()
             }
         }

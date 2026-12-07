@@ -173,4 +173,24 @@ class InsightsTest {
         val r = Insights.criticalSpeed(board).fit as Metric.Insufficient
         assertTrue(r.reason.contains("three distances")); assertEquals(listOf("maximal efforts"), r.missing)
     }
+
+    private fun indoor(power: (Int) -> Double?, hr: (Int) -> Double?, seconds: Int = 3000): InsightInput {
+        val start = millisOf(today)
+        val hrs = (0..seconds).mapNotNull { t -> hr(t)?.let { TimedReading(start + t * 1000L, it) } }
+        val pw = (0..seconds).mapNotNull { t -> power(t)?.let { TimedReading(start + t * 1000L, it) } }
+        return InsightInput("in", "in", ActivityType.INDOOR_RIDE, start, start + seconds * 1000L, seconds * 1000L, null, false, emptyList(), { emptyList() }, { hrs }, { pw })
+    }
+
+    @Test fun `an indoor ride with power and heart rate but no track gets efficiency and decoupling from power`() {
+        val r = Insights.activityInsight(indoor({ 200.0 }, { t -> if (t < 1800) 140.0 else 150.0 }))
+        assertEquals("W per bpm", r.outputUnit)
+        val d = (r.decoupling as Metric.Value).value; val e = (r.efficiency as Metric.Value).value
+        assertTrue(d.decouplingPercent > 0); assertTrue(e.efficiency in 1.2..1.5)
+        assertTrue(r.efforts.isEmpty())
+    }
+
+    @Test fun `an indoor ride with too little power coverage still reports that no output is available`() {
+        val r = Insights.activityInsight(indoor({ t -> if (t < 600) 200.0 else null }, { 140.0 }))
+        assertTrue(r.decoupling is Metric.Insufficient); assertNull(r.outputUnit)
+    }
 }

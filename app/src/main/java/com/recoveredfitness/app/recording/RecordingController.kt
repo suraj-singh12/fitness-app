@@ -24,6 +24,10 @@ sealed interface StopOutcome {
 /**
  * Owns the state machine and its durable checkpoint. RecordingService only forwards Android callbacks to it,
  * so all lifecycle rules (paused samples, recovery, finalization, discard) are testable on the JVM with a synthetic clock.
+ *
+ * Every state-changing entry point is synchronized. Today the service calls them all from the main thread (location callbacks arrive on the main looper),
+ * so the lock is uncontended. It exists so a later move to a background looper or a fused provider cannot let a sample slip in between the staged
+ * snapshot that [stop] finalizes and the moment the machine is replaced, which would write a sample to the checkpoint that the saved activity lacks.
  */
 class RecordingController(
     private val checkpointStore: RecordingCheckpointStore,
@@ -41,6 +45,7 @@ class RecordingController(
     val isActive: Boolean get() = snapshot.state == RecordingState.RECORDING || snapshot.state == RecordingState.PAUSED
 
     /** Loads an interrupted recording, records the interruption with a discontinuity marker and persists that marker. */
+    @Synchronized
     fun recover(): RecoveryResult {
         if (isActive) return RecoveryResult.Recovered(snapshot)
         val result = checkpointStore.recover()
@@ -57,6 +62,7 @@ class RecordingController(
         return result
     }
 
+    @Synchronized
     fun start(type: ActivityType): Boolean {
         if (isActive) return false
         machine = RecordingStateMachine()
@@ -66,8 +72,10 @@ class RecordingController(
         return true
     }
 
+    @Synchronized
     fun pause(type: com.recoveredfitness.core.domain.PauseType = com.recoveredfitness.core.domain.PauseType.MANUAL): Boolean =
         guarded(RecordingState.RECORDING) { machine.transition(RecordingEvent.Pause(clock.wallMillis(), clock.monotonicMillis(), type)) }
+    @Synchronized
     fun resume(): Boolean = guarded(RecordingState.PAUSED) { machine.transition(RecordingEvent.Resume(clock.wallMillis(), clock.monotonicMillis())) }
 
     private fun guarded(required: RecordingState, block: () -> Unit): Boolean {
@@ -79,6 +87,7 @@ class RecordingController(
     }
 
     /** Returns true when the sample was accepted into the recording and made durable. Samples while paused or idle are dropped. */
+    @Synchronized
     fun onSample(point: GeoPoint): Boolean {
         if (snapshot.state != RecordingState.RECORDING) return false
         machine.transition(RecordingEvent.Sample(point, clock.monotonicMillis(), clock.wallMillis()))
@@ -93,6 +102,7 @@ class RecordingController(
     }
 
     /** Stops, calculates and persists in one transaction. Failure leaves the recording intact. */
+    @Synchronized
     fun stop(): StopOutcome {
         if (!isActive) return StopOutcome.NotSaved("no active recording")
         val before = machine
@@ -129,6 +139,7 @@ class RecordingController(
     }
 
     /** Discarding loses data, so the caller must pass the user's explicit confirmation. */
+    @Synchronized
     fun discard(confirmed: Boolean): Boolean {
         if (!isActive) return false
         if (!confirmed) { notifier("Discard needs confirmation in the app"); return false }

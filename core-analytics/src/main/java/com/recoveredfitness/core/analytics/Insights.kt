@@ -198,6 +198,10 @@ object Insights {
             val hrOnly = hrSegments(a)
             val window = SteadyWindow(0.0, a.elapsedSec, excluded = a.pauseRanges())
             val drift = if (hrOnly.isEmpty()) Metric.Insufficient("no heart rate recorded", listOf("heart rate samples")) else Physiology.heartRateDrift(hrOnly, window)
+            // An indoor ride with power and heart rate has no track but still has a usable output, so efficiency and decoupling come from power.
+            val power = if (a.manual) emptyList() else powerSegments(a)
+            if (hrOnly.isNotEmpty() && power.isNotEmpty() && Streams.covered(power) >= 0.5 * a.elapsedSec)
+                return ActivityInsight(emptyList(), "No track, so no distance efforts.", drift, Physiology.aerobicDecoupling(hrOnly, power, window), Physiology.aerobicEfficiency(hrOnly, power, window), "W per bpm")
             return ActivityInsight(emptyList(), "No track, so no distance efforts.", drift, noTrack, noTrack, null)
         }
         val points = a.points()

@@ -273,4 +273,26 @@ class RecordingLifecycleTest {
         assertEquals(live.distanceMeters, saved.summary.metrics.distanceMeters, 1e-9)
         assertEquals(live.movingMillis, saved.summary.metrics.movingMillis)
     }
+
+    @Test
+    fun `a sample that arrives on another thread while stop is finalizing waits and is then dropped, not half saved`() {
+        var lateResult: Boolean? = null
+        var worker: Thread? = null
+        val c = controller(fault = {
+            // Runs inside stop(), after the snapshot to finalize was taken. A competing sample must not be accepted into the recording now.
+            worker = Thread { lateResult = c0!!.onSample(fix(99)) }.also { it.start() }
+            worker!!.join(300)
+        })
+        c0 = c
+        c.start(ActivityType.RUN)
+        recordSomeSamples(c, 5)
+        val outcome = c.stop()
+        worker?.join(5_000)
+        assertTrue(outcome is StopOutcome.Saved)
+        assertEquals("the late sample was refused", false, lateResult)
+        val saved = ActivityStore(db).loadActivity((outcome as StopOutcome.Saved).activityId)!!
+        assertEquals(5, saved.points.size)
+        assertEquals(0, count("recording_samples"))
+    }
+    private var c0: RecordingController? = null
 }

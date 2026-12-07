@@ -41,10 +41,11 @@ import org.json.JSONObject
 class BackendServer(private val config: AppConfig, private val clock: Clock = Clock.systemUTC()) : AutoCloseable {
     val db = Db(config)
     private val auth = AuthService(db, config, PasswordHasher(config.bcryptCost), clock)
-    private val sync = SyncService(db, clock)
+    private val sync = SyncService(db, clock, config)
     private val docs = DocumentService(db, config, clock)
     private val authLimiter = RateLimiter(clock = { clock.millis() })
     private val apiLimiter = RateLimiter(clock = { clock.millis() })
+    private val invalidTokenLimiter = RateLimiter(clock = { clock.millis() })
     private var engine: NettyApplicationEngine? = null
     val port: Int get() = runBlocking { engine!!.resolvedConnectors().first().port }
 
@@ -83,9 +84,14 @@ class BackendServer(private val config: AppConfig, private val clock: Clock = Cl
     private suspend fun ApplicationCall.reply(status: Int, json: Any) = respondText(json.toString(), ContentType.Application.Json, HttpStatusCode.fromValue(status))
 
     private suspend fun ApplicationCall.principal(): Principal {
-        val h = request.header(HttpHeaders.Authorization) ?: throw unauthorized()
-        if (!h.startsWith("Bearer ")) throw unauthorized()
-        val p = blocking { auth.authenticate(h.removePrefix("Bearer ").trim()) }
+        // Failed attempts are counted per client address and, once over the limit, refused before the database is touched.
+        val key = "ip:${clientIp(this)}"
+        val blocked = invalidTokenLimiter.peek(key, config.invalidTokenLimitPerMinute)
+        if (blocked > 0) throw ApiException(429, "rate_limited", "too many invalid credentials, retry later", blocked)
+        fun invalid(): Nothing { invalidTokenLimiter.check(key, config.invalidTokenLimitPerMinute); throw unauthorized() }
+        val h = request.header(HttpHeaders.Authorization) ?: invalid()
+        if (!h.startsWith("Bearer ")) invalid()
+        val p = try { blocking { auth.authenticate(h.removePrefix("Bearer ").trim()) } } catch (e: ApiException) { if (e.status == 401) invalid() else throw e }
         val retry = apiLimiter.check("u:${p.userId}", config.apiRateLimitPerMinute)
         if (retry > 0) throw ApiException(429, "rate_limited", "too many requests", retry)
         attributes.put(UserKey, p.userId.toString())

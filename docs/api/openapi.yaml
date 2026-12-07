@@ -39,7 +39,7 @@ paths:
       summary: Push client changes
       description: |
         Idempotent. Each change is evaluated independently; a rejected change does not fail the batch. Clients retry the
-        same change unchanged after a timeout. Maximum 50 changes and 5 MiB per request.
+        same change unchanged after a timeout. Maximum 50 changes and 5 MiB per request. A new activity is `REJECTED` with a reason that starts `quota exceeded` when the account is at its activity or stored-stream-point limit; clients treat that as permanent.
       operationId: pushChanges
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PushRequest' } } } }
       responses:
@@ -52,7 +52,7 @@ paths:
   /api/v1/sync/changes:
     get:
       summary: Read the change feed
-      description: Returns changes with revision greater than `since`, ordered by revision. Includes tombstones.
+      description: Returns changes with revision greater than `since`, ordered by revision. Includes tombstones. A page may hold fewer than `limit` changes when their streams are large (the server caps stream points per page); `hasMore` is then true and `nextRevision` is the last revision returned.
       operationId: getChanges
       parameters:
         - { name: since, in: query, required: false, schema: { type: integer, format: int64, minimum: 0, default: 0 } }
@@ -86,7 +86,7 @@ paths:
   /api/v1/auth/refresh:
     post:
       summary: Rotate tokens (backend)
-      description: Returns a new access and refresh token. The old refresh token is invalid afterwards. Presenting an already rotated refresh token revokes the session.
+      description: Returns a new access and refresh token. The old refresh token is invalid afterwards. Presenting an already rotated refresh token revokes the session, except that a token rotated less than `REFRESH_REUSE_GRACE_SECONDS` (default 10) ago is accepted once more and receives the next pair. Clients must still serialize refreshes.
       security: []
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } } }
       responses:
@@ -255,7 +255,7 @@ components:
     bearerAuth: { type: http, scheme: bearer }
   responses:
     Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-    RateLimited: { description: Too many requests, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    RateLimited: { description: Too many requests (also returned for an address that has sent too many invalid bearer tokens), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
     Error:
       type: object

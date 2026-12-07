@@ -25,7 +25,7 @@ import org.json.JSONObject
  * Applies the sync contract (docs/api/openapi.yaml, ADR 0008). Decisions come from the pure
  * [ConflictResolver]; this class only persists them and assigns per-user revisions.
  */
-class SyncService(private val db: Db, private val clock: Clock) {
+class SyncService(private val db: Db, private val clock: Clock, private val config: AppConfig = AppConfig(jdbcUrl = "", dbUser = "", dbPassword = "")) {
     companion object {
         const val MAX_CHANGES = 50
         const val MAX_POINTS_PER_STREAM = 500_000
@@ -44,12 +44,27 @@ class SyncService(private val db: Db, private val clock: Clock) {
             // Serialises concurrent pushes of the same user so revisions are strictly increasing and gap free.
             c.prepareStatement("INSERT INTO sync_counters (user_id) VALUES (?) ON CONFLICT DO NOTHING").use { it.setObject(1, userId); it.executeUpdate() }
             c.prepareStatement("SELECT last_revision FROM sync_counters WHERE user_id = ? FOR UPDATE").use { it.setObject(1, userId); it.executeQuery().use { rs -> rs.next() } }
-            request.changes.map { applyChange(c, userId, request.deviceId, it) }
+            val usage = Usage()
+            request.changes.map { applyChange(c, userId, request.deviceId, it, usage) }
         }
         return PushResponse(results = results)
     }
 
-    private fun applyChange(c: Connection, userId: UUID, requestDevice: String, change: ChangeDto): ChangeResult {
+    /** What the account already stores, read once per push after the counter lock is held, then kept current as the push creates activities. */
+    private class Usage { var loaded = false; var activities = 0; var points = 0L }
+
+    private fun usage(c: Connection, userId: UUID, u: Usage): Usage {
+        if (!u.loaded) {
+            c.prepareStatement("SELECT (SELECT count(*) FROM activities WHERE user_id = ? AND NOT deleted), (SELECT coalesce(sum(cardinality(t_millis)), 0) FROM activity_streams WHERE user_id = ?)").use { ps ->
+                ps.setObject(1, userId); ps.setObject(2, userId)
+                ps.executeQuery().use { rs -> rs.next(); u.activities = rs.getInt(1); u.points = rs.getLong(2) }
+            }
+            u.loaded = true
+        }
+        return u
+    }
+
+    private fun applyChange(c: Connection, userId: UUID, requestDevice: String, change: ChangeDto, used: Usage): ChangeResult {
         fun reject(reason: String) = ChangeResult(change.id, ChangeStatus.REJECTED, null, null, reason)
         if (!validId(change.id)) return reject("id must be a lower-case UUID version 4")
         if (change.deviceId != requestDevice) return reject("change deviceId differs from request deviceId")
@@ -60,6 +75,13 @@ class SyncService(private val db: Db, private val clock: Clock) {
             is Resolution.Reject -> reject(r.reason)
             Resolution.Duplicate -> ChangeResult(change.id, ChangeStatus.DUPLICATE, stored!!.version, stored.revision)
             Resolution.Create -> {
+                val points = change.activity?.streams.orEmpty().sumOf { it.tMillis.size.toLong() }
+                if (!change.deleted) {
+                    val u = usage(c, userId, used)
+                    if (u.activities >= config.maxActivitiesPerUser) return reject("quota exceeded: at most ${config.maxActivitiesPerUser} activities per account")
+                    if (u.points + points > config.maxStreamPointsPerUser) return reject("quota exceeded: at most ${config.maxStreamPointsPerUser} stored stream points per account")
+                    u.activities++; u.points += points
+                }
                 val rev = nextRevision(c, userId)
                 if (change.deleted) insertTombstone(c, userId, change, rev) else insertActivity(c, userId, change.activity!!, rev)
                 ChangeResult(change.id, ChangeStatus.ACCEPTED, 1, rev)
@@ -146,12 +168,28 @@ class SyncService(private val db: Db, private val clock: Clock) {
                 ps.setObject(1, userId); ps.setLong(2, since); ps.setInt(3, limit + 1)
                 ps.executeQuery().use { rs -> val l = ArrayList<JSONObject>(); while (rs.next()) l.add(entry(rs)); l }
             }
-            val hasMore = rows.size > limit
-            val page = rows.take(limit)
+            var page = rows.take(limit)
+            // Bound the page by stream points so one response cannot materialise an unbounded amount of JSON. The first change is always kept.
+            val sizes = pointsFor(c, userId, page.filter { !it.getBoolean("deleted") }.map { it.getString("id") })
+            var budget = 0L
+            val keep = page.indexOfFirst { e -> budget += sizes[e.getString("id")] ?: 0L; budget > config.maxChangesPagePoints }.let { i -> when { i < 0 -> page.size; i == 0 -> 1; else -> i } }
+            val cut = keep < page.size
+            page = page.take(keep)
+            val hasMore = rows.size > limit || cut
             val streams = streamsFor(c, userId, page.filter { !it.getBoolean("deleted") }.map { it.getString("id") })
             page.forEach { e -> streams[e.getString("id")]?.let { e.getJSONObject("activity").put("streams", it) } }
             JSONObject().put("schemaVersion", 1).put("changes", JSONArray(page)).put("nextRevision", page.lastOrNull()?.getLong("revision") ?: since).put("hasMore", hasMore)
         }
+    }
+
+    private fun pointsFor(c: Connection, userId: UUID, ids: List<String>): Map<String, Long> {
+        if (ids.isEmpty()) return emptyMap()
+        val out = HashMap<String, Long>()
+        c.prepareStatement("SELECT activity_id, sum(cardinality(t_millis)) FROM activity_streams WHERE user_id = ? AND activity_id = ANY(?) GROUP BY activity_id").use { ps ->
+            ps.setObject(1, userId); ps.setArray(2, c.createArrayOf("text", ids.toTypedArray()))
+            ps.executeQuery().use { rs -> while (rs.next()) out[rs.getString(1)] = rs.getLong(2) }
+        }
+        return out
     }
 
     private fun entry(rs: ResultSet): JSONObject {

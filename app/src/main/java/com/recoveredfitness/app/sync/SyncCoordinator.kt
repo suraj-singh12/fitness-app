@@ -33,6 +33,8 @@ class SyncSettings(context: Context) {
     var enabled: Boolean get() = prefs.getBoolean("enabled", false); set(v) { prefs.edit().putBoolean("enabled", v).apply() }
     var baseUrl: String? get() = prefs.getString("base_url", null); set(v) { prefs.edit().putString("base_url", v).apply() }
     val deviceId: String get() = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() }
+    /** Hash of the server address and email the sync bookkeeping belongs to. A different value means the bookkeeping must not be reused. */
+    var accountKey: String? get() = prefs.getString("account_key", null); set(v) { prefs.edit().putString("account_key", v).apply() }
     var lastReport: String? get() = prefs.getString("last_report", null); set(v) { prefs.edit().putString("last_report", v).apply() }
 }
 
@@ -51,7 +53,7 @@ class WorkManagerSyncScheduler(private val context: Context) : SyncScheduler {
 /** Applies server changes to local storage. Own changes echoed by the feed are recognised by id and change nothing. */
 class AppRemoteChangeApplier(private val store: ActivityStore) : RemoteChangeApplier {
     override fun apply(change: FeedEntry) {
-        val existing = store.listActivities().firstOrNull { it.id == change.id }
+        val existing = store.summary(change.id)
         if (change.deleted) { if (existing != null) store.deleteActivity(change.id); return }
         val dto = change.activity ?: return
         if (existing == null) {
@@ -99,8 +101,34 @@ class SyncCoordinator(
         if (known.isNotEmpty()) scheduler.schedule()
     }
 
-    /** Called when the user turns sync on: queues every local activity the server has not seen. */
-    fun enable(baseUrl: String) {
+    /**
+     * Forgets everything the sync learned about the previous server or account: the outbox, the known server versions, both pull cursors, and the
+     * server versions and dirty flags of workouts, plans, the goal and the profile. Local data stays; it is queued again for the new account.
+     */
+    fun resetSyncState() {
+        val db = database.writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("DELETE FROM sync_outbox"); db.execSQL("DELETE FROM sync_versions"); db.execSQL("DELETE FROM sync_state")
+            db.execSQL("DELETE FROM training_docs WHERE deleted=1"); db.execSQL("UPDATE training_docs SET version=0, dirty=1")
+            db.execSQL("UPDATE goals SET version=0, dirty=1"); db.execSQL("UPDATE athlete_profile SET version=0, dirty=1")
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    /** The identity the bookkeeping belongs to: the server address and email, hashed so the email is not stored. */
+    fun accountKeyFor(baseUrl: String, email: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest("${baseUrl.trim().trimEnd('/').lowercase()}|${email.trim().lowercase()}".toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** True when sync was last used for another server or account (or for none that is known), so signing in will start from clean bookkeeping. */
+    fun isDifferentAccount(accountKey: String): Boolean = settings.accountKey != accountKey
+
+    /**
+     * Called when the user turns sync on: queues every local activity the server has not seen. When [accountKey] differs from the one the bookkeeping
+     * was built for, that bookkeeping is reset first, so nothing from another account or server is pushed, skipped or inherited.
+     */
+    fun enable(baseUrl: String, accountKey: String? = null) {
+        if (accountKey != null) { if (settings.accountKey != accountKey) resetSyncState(); settings.accountKey = accountKey }
         settings.baseUrl = baseUrl; settings.enabled = true
         store.listActivities().filter { outbox.latestVersion(it.id) == null }.forEach { s -> dtoOf(s.id)?.let { offlineEngine().enqueueCreate(it) } }
         scheduler.schedule()

@@ -6,7 +6,9 @@
 | Delete while offline | Same as above. | The tombstone stays queued and is retried with backoff. Nothing is lost on process death. | |
 | Delete on another device | The pulled tombstone deletes the local activity and its sensor samples. | | |
 | Edit name or notes | Original observations are not rewritten. | Sent as a metadata change, last writer wins by edit time (ADR 0008). | |
+| Sign out | Tokens are removed from the device. Local data, the outbox and the sync bookkeeping stay. | The app first calls `POST /api/v1/auth/logout`, so the refresh token that is being discarded stops working. If the server cannot be reached the session stays valid until its refresh token expires (30 days by default) and the app says so. | |
+| Sign in to another account or server | Local activities stay. The outbox, the known server versions, both change cursors and the server versions and dirty flags of workouts, plans, the goal and the profile are reset, then local data is queued for the new account. The previous account's session is ended first. | Nothing is sent to the previous server. Local data, including activities that came from the previous account, is uploaded to the new one. | |
 | Delete the server account | Local data is unchanged. | All server data of the account is removed (see the backend docs). | |
 | Share or export to a file | | | The copy leaves the app and cannot be recalled. |
 
-Sync is off by default and queues nothing until the user enables it. Turning sync off does not delete anything on the server. Tombstones are not pruned by the server yet (OI-126).
+Sync is off by default and queues nothing until the user enables it. Turning sync off does not delete anything on the server. Tombstones are not pruned by the server yet (OI-126). A document tombstone has an empty name and data, the same as an activity tombstone, so no personal text survives a deletion on the server.

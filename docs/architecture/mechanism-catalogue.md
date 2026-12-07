@@ -39,8 +39,9 @@ This catalogue maps implemented mechanisms to triggers, inputs, rules, state, fa
 
 | Mechanism | Trigger | Behaviour | Code |
 |---|---|---|---|
-| Durable sync | activity saved, edited or deleted while sync is enabled; user enables sync | change appended to `sync_outbox`, unique WorkManager job (network required, exponential backoff) pushes batches, refreshes the token once on 401, pulls the change feed and applies it | `SyncCoordinator`, `SqliteSyncOutbox`, `SyncWorker`, core-sync `SyncEngine`, `HttpSyncTransport` |
+| Durable sync | activity saved, edited or deleted while sync is enabled; user enables sync | change appended to `sync_outbox`, unique WorkManager job (network required, exponential backoff) pushes batches, refreshes the token once on 401 (single-flight for the whole process, so the worker and a manual sync never present the same refresh token twice), pulls the change feed and applies it | `SyncCoordinator`, `SqliteSyncOutbox`, `SyncWorker`, core-sync `SyncEngine`, `HttpSyncTransport` |
 | Token storage | sign-in or refresh | tokens encrypted with a Keystore AES-GCM key | `TokenVault` |
+| Sign-out and account switch | user signs out, or signs in as another account or server | best-effort server logout, tokens cleared, sync off; a different account or server resets the sync bookkeeping before local data is queued | `YouViewModel`, `SyncCoordinator.resetSyncState`, `HttpSyncTransport.logout` |
 | BLE cycling sensors | notification bytes | CSC, cycling power and RSC parsing, rollover-safe rates | core-sensors `CyclingSensors.kt` |
 | Import | user picks a file | format detection, bounded streaming parse, deterministic id, sensor samples stored with the activity | `ActivityImportService.importStream` |
 | Backup | You, Your data (pick a file) | deterministic JSON export, optional PBKDF2/AES-GCM container, idempotent restore | `FullExport`, `BackupCrypto`, `AppDataExporter` |
@@ -59,5 +60,5 @@ This catalogue maps implemented mechanisms to triggers, inputs, rules, state, fa
 | Plan calendar | Training | month view of planned sessions and activities, move or skip a missed session, recovery week suggestion | `PlanCalendarTest`, `PlanEditingViewModelTest` |
 | Live sensors | scan and connect in You, Sensors | one GATT descriptor write at a time for heart rate, CSC, power and RSC. Readings stored only while recording, keyed to the session | `LiveSensorHubTest`, `LiveSensorStoreTest`, `ReconnectPolicyTest` |
 | Document sync | sync run | after activities, workouts, plans, goal and profile are pushed and pulled through the document change feed with revisions and tombstones. Conflicting edits keep a copy | `DocumentSyncEngineTest`, `DocumentSyncTest`, ADR 0014 |
-| Backend accounts and tokens | register, login, refresh | bcrypt hash, 256-bit opaque tokens stored as SHA-256 digests, refresh rotation with reuse detection, per-address and per-user rate limits | `backend` integration tests on PostgreSQL |
+| Backend accounts and tokens | register, login, refresh | bcrypt hash, 256-bit opaque tokens stored as SHA-256 digests, refresh rotation with reuse detection, a 10 second reuse grace period, per-address, per-user and invalid-token rate limits, per-account activity and stream-point quotas | `backend` integration tests on PostgreSQL |
 | Import and Health Connect in Compose | You, Import; activity detail | file picker, bounded streaming import with cancel; Health Connect export with permission rationale entry point | `ImportViewModelTest`, `ToolsComposeTest` |

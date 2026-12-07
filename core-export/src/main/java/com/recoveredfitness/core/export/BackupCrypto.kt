@@ -23,7 +23,8 @@ class BackupException(message: String, cause: Throwable? = null) : Exception(mes
 object BackupCrypto {
     const val DEFAULT_ITERATIONS = 600_000
     const val MIN_ITERATIONS = 1_000
-    const val MAX_ITERATIONS = 10_000_000
+    /** About three times the default. The header is authenticated only after the key is derived, so the accepted ceiling bounds the work a crafted file can cause. */
+    const val MAX_ITERATIONS = 2_000_000
     const val MIN_PASSPHRASE_LENGTH = 8
     const val MAX_PAYLOAD_BYTES = 256L * 1024 * 1024
     private const val MAGIC = "RFBK"; private const val VERSION = 1; private const val KDF_PBKDF2_SHA256 = 1
