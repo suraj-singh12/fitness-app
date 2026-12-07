@@ -113,7 +113,7 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
         if (idle) {
             SectionTitle("Sport")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActivityType.entries.forEach { t -> FilterChip(type == t, { vm.selectType(t) }, label = { Text(Fmt.sportLabel(t.name)) }) }
+                ActivityType.recordableEntries.forEach { t -> FilterChip(type == t, { vm.selectType(t) }, label = { Text(Fmt.sportLabel(t.name)) }) }
             }
             val matching = workouts.filter { it.sport == type }
             if (matching.isNotEmpty()) {
@@ -181,6 +181,8 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
         if (!idle) OutlinedButton(onClick = { confirmDiscard = true }) { Text("Discard recording") }
         Text("Controls follow the recording service. Invalid actions are rejected by its state machine.", style = MaterialTheme.typography.bodySmall)
     }
+    val toRate by vm.pendingRpe.collectAsState()
+    toRate?.let { id -> RpeDialog(onPick = { vm.submitRpe(id, it) }, onSkip = { vm.submitRpe(id, null) }) }
     if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("Discard recording?") },
         text = { Text("The recording and its sensor data will be deleted and cannot be recovered.") },
         confirmButton = { TextButton(onClick = { confirmDiscard = false; actions.discardConfirmed() }) { Text("Discard") } },
@@ -209,4 +211,22 @@ fun stepText(s: WorkoutStep): String {
     }
     val kind = when (s.kind) { StepKind.WARMUP -> "Warm-up"; StepKind.WORK -> "Work"; StepKind.RECOVERY -> "Recovery"; StepKind.COOLDOWN -> "Cool-down"; StepKind.STEADY -> "Steady" }
     return "$kind $length$target"
+}
+
+/** Asks how hard the session felt right after saving. Skipping stores nothing, so the rating is never guessed. */
+@Composable
+fun RpeDialog(onPick: (Int) -> Unit, onSkip: () -> Unit, initial: Int? = null) {
+    var chosen by remember { mutableStateOf(initial) }
+    AlertDialog(onDismissRequest = onSkip, modifier = Modifier.testTag("rpe-dialog"), title = { Text("How hard was it?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Session effort from 1 (very easy) to 10 (maximal). It feeds your training load.")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..10).forEach { n -> FilterChip(chosen == n, { chosen = n }, label = { Text("$n") }, modifier = Modifier.testTag("rpe-$n")) }
+                }
+                chosen?.let { Text(com.recoveredfitness.core.domain.RpeScale.describe(it), style = MaterialTheme.typography.titleSmall) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { chosen?.let(onPick) }, enabled = chosen != null, modifier = Modifier.testTag("rpe-save")) { Text("Save effort") } },
+        dismissButton = { TextButton(onClick = onSkip, modifier = Modifier.testTag("rpe-skip")) { Text("Skip") } })
 }

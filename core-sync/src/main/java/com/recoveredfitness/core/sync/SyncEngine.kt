@@ -184,14 +184,26 @@ object ActivityDtoMapper {
         return dto.copy(contentHash = SyncContractJson.contentHash(dto))
     }
 
+    /** An activity entered by hand has no position streams. It is rebuilt from its summary, and only when its provenance says it was manual. */
+    private fun manualFromDto(dto: ActivityDto): Pair<RecordedActivity, List<ExportedSensorSample>>? {
+        if (dto.provenance?.methodVersion?.startsWith("manual-entry/") != true) return null
+        val sum = dto.summary ?: return null
+        val elapsed = dto.endedAtMillis - dto.startedAtMillis
+        val speed = if (sum.movingMillis > 0) sum.distanceMeters / (sum.movingMillis / 1000.0) else 0.0
+        val metrics = com.recoveredfitness.core.domain.ActivityMetrics(elapsed, sum.movingMillis, sum.distanceMeters, sum.elevationGainMeters, sum.elevationLossMeters, speed, speed, speed, sum.activeMillis)
+        val type = com.recoveredfitness.core.domain.ActivityType.parse(dto.type)
+        val summary = com.recoveredfitness.core.domain.ActivitySummary(dto.id, type, dto.startedAtMillis, dto.endedAtMillis, metrics, emptyList(), dto.name, dto.notes, dto.editedAtMillis, manual = true)
+        return RecordedActivity(summary, emptyList(), provenance = dto.provenance?.let { com.recoveredfitness.core.domain.CalculationProvenance(it.methodVersion, it.parameters, it.inputHash) }) to emptyList()
+    }
+
     /**
      * Rebuilds a stored activity from a canonical DTO that carries streams. Splits are not part of the contract and come back empty;
      * average speeds are derived from the summary. Returns null when the DTO has no position streams.
      */
     fun fromDto(dto: ActivityDto): Pair<RecordedActivity, List<ExportedSensorSample>>? {
         val streams = dto.streams ?: return null
-        val lat = streams.firstOrNull { it.kind == StreamKind.LATITUDE } ?: return null
-        val lon = streams.firstOrNull { it.kind == StreamKind.LONGITUDE } ?: return null
+        val lat = streams.firstOrNull { it.kind == StreamKind.LATITUDE } ?: return manualFromDto(dto)
+        val lon = streams.firstOrNull { it.kind == StreamKind.LONGITUDE } ?: return manualFromDto(dto)
         fun byTime(kind: StreamKind): Map<Long, Double?> = streams.firstOrNull { it.kind == kind }?.let { st -> st.tMillis.indices.associate { st.tMillis[it] to st.values[it] } }.orEmpty()
         val lonAt = byTime(StreamKind.LONGITUDE); val alt = byTime(StreamKind.ALTITUDE); val acc = byTime(StreamKind.HORIZONTAL_ACCURACY); val spd = byTime(StreamKind.SPEED)
         val points = lat.tMillis.indices.mapNotNull { i ->

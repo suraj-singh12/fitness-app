@@ -89,7 +89,7 @@ $points
 
 class TcxCodec {
     fun export(activity: RecordedActivity): String {
-        val sport = when (activity.summary.type) {
+        val sport = when (activity.summary.type.family) {
             ActivityType.RUN -> "Running"; ActivityType.RIDE -> "Biking"; else -> "Other"
         }
         val trackPoints = activity.points.joinToString("\n") { p ->

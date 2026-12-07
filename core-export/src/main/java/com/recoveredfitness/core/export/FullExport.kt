@@ -1,5 +1,6 @@
 package com.recoveredfitness.core.export
 
+import com.recoveredfitness.core.domain.ActivityLap
 import com.recoveredfitness.core.domain.ActivityMetrics
 import com.recoveredfitness.core.domain.ActivitySummary
 import com.recoveredfitness.core.domain.ActivityTiming
@@ -56,6 +57,14 @@ object FullExport {
         w.raw("{"); w.key("id"); w.str(s.id); w.raw(","); w.key("type"); w.str(s.type.name)
         w.raw(",\"startedAtMillis\":${s.startedAtMillis},\"endedAtMillis\":${s.endedAtMillis},"); w.key("name"); w.str(s.name); w.raw(","); w.key("notes"); w.str(s.notes)
         w.raw(",\"editedAtMillis\":${s.editedAtMillis ?: "null"}")
+        // Added after version 1 shipped: written only when present so older files and golden output are unchanged, and read as optional.
+        s.sessionRpe?.let { w.raw(",\"sessionRpe\":$it") }
+        if (s.manual) w.raw(",\"manual\":true")
+        if (a.activity.laps.isNotEmpty()) {
+            w.raw(",\"laps\":[")
+            a.activity.laps.forEachIndexed { i, l -> if (i > 0) w.raw(","); w.raw("{\"index\":${l.index},\"activeMillis\":${l.activeMillis},\"distanceMeters\":"); w.num(l.distanceMeters); w.raw("}") }
+            w.raw("]")
+        }
         w.raw(",\"metrics\":{\"elapsedMillis\":${m.elapsedMillis},\"movingMillis\":${m.movingMillis},\"activeMillis\":${m.activeMillis}")
         w.raw(",\"distanceMeters\":"); w.num(m.distanceMeters); w.raw(",\"elevationGainMeters\":"); w.num(m.elevationGainMeters); w.raw(",\"elevationLossMeters\":"); w.num(m.elevationLossMeters)
         w.raw(",\"averageSpeedMps\":"); w.num(m.averageSpeedMetersPerSecond); w.raw(",\"averageMovingSpeedMps\":"); w.num(m.averageMovingSpeedMetersPerSecond); w.raw(",\"maxSpeedMps\":"); w.num(m.maxSpeedMetersPerSecond)
@@ -123,7 +132,8 @@ object FullExport {
         val metrics = ActivityMetrics(m.getLong("elapsedMillis"), m.getLong("movingMillis"), m.getDouble("distanceMeters"), m.getDouble("elevationGainMeters"), m.getDouble("elevationLossMeters"),
             m.getDouble("averageSpeedMps"), m.getDouble("averageMovingSpeedMps"), m.getDouble("maxSpeedMps"), m.getLong("activeMillis"))
         val splits = j.getJSONArray("splits").objects().map { Split(it.getInt("index"), it.getDouble("distanceMeters"), it.getLong("durationMillis"), it.getDouble("averageSpeedMps"), it.getBoolean("complete")) }
-        val summary = ActivitySummary(j.getString("id"), ActivityType.valueOf(j.getString("type")), j.getLong("startedAtMillis"), j.getLong("endedAtMillis"), metrics, splits, j.strOrNull("name"), j.strOrNull("notes"), j.longOrNull("editedAtMillis"))
+        val summary = ActivitySummary(j.getString("id"), ActivityType.parse(j.getString("type")), j.getLong("startedAtMillis"), j.getLong("endedAtMillis"), metrics, splits, j.strOrNull("name"), j.strOrNull("notes"), j.longOrNull("editedAtMillis"),
+            if (j.has("sessionRpe") && !j.isNull("sessionRpe")) j.getInt("sessionRpe") else null, j.optBoolean("manual", false))
         val t = j.getJSONObject("timing")
         val timing = ActivityTiming(
             t.getJSONArray("segments").objects().map { RecordingSegment(it.getInt("index"), it.getLong("startedAtMillis"), 0, it.longOrNull("endedAtMillis"), it.longOrNull("activeMillis")) },
@@ -135,7 +145,8 @@ object FullExport {
         }
         val points = j.getJSONArray("points").objects().map { GeoPoint(it.getLong("t"), it.getDouble("lat"), it.getDouble("lon"), it.dblOrNull("alt"), it.dblOrNull("acc")?.toFloat(), it.dblOrNull("speed")?.toFloat()) }
         val samples = j.getJSONArray("sensorSamples").objects().map { ExportedSensorSample(it.getLong("t"), it.getString("type"), it.getDouble("value"), it.getString("unit"), it.strOrNull("metadata")) }
-        return ExportedActivity(RecordedActivity(summary, points, timing, provenance), samples)
+        val laps = if (j.has("laps")) j.getJSONArray("laps").objects().map { ActivityLap(it.getInt("index"), it.getLong("activeMillis"), it.getDouble("distanceMeters")) } else emptyList()
+        return ExportedActivity(RecordedActivity(summary, points, timing, provenance, laps), samples)
     }
 
     private fun readRoute(j: JSONObject) = SavedRoute(j.getString("id"), j.getString("name"), j.getLong("createdAtMillis"),

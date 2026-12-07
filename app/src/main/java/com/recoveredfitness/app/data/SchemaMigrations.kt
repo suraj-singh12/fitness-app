@@ -63,6 +63,13 @@ object SchemaMigrations {
             db.execSQL("CREATE TABLE training_docs(kind TEXT NOT NULL CHECK(kind IN ('workout','plan')), id TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(kind, id))")
             db.execSQL("CREATE INDEX training_docs_dirty ON training_docs(dirty, kind)")
             db.execSQL("CREATE TABLE athlete_profile(id INTEGER PRIMARY KEY CHECK(id = 1), max_hr INTEGER, rest_hr INTEGER, ftp_watts INTEGER, threshold_pace_s_per_km INTEGER, sex TEXT CHECK(sex IS NULL OR sex IN ('MALE','FEMALE')), birth_year INTEGER, updated_at INTEGER NOT NULL)")
+        },
+        Migration(12, "session RPE, manual entry flag and laps saved with the activity") { db, _ ->
+            db.execSQL("ALTER TABLE activities ADD COLUMN session_rpe INTEGER CHECK(session_rpe IS NULL OR (session_rpe BETWEEN 1 AND 10))")
+            db.execSQL("ALTER TABLE activities ADD COLUMN manual INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE TABLE activity_laps(activity_id TEXT NOT NULL, idx INTEGER NOT NULL, active_ms INTEGER NOT NULL, distance_m REAL NOT NULL, PRIMARY KEY(activity_id, idx), FOREIGN KEY(activity_id) REFERENCES activities(id) ON DELETE CASCADE)")
+            // Laps are marked while the recording is in progress, so they are durable before the activity exists and are copied into activity_laps at finalization.
+            db.execSQL("CREATE TABLE recording_laps(session_id TEXT NOT NULL, idx INTEGER NOT NULL, active_ms INTEGER NOT NULL, distance_m REAL NOT NULL, PRIMARY KEY(session_id, idx), FOREIGN KEY(session_id) REFERENCES recording_sessions(id) ON DELETE CASCADE)")
         }
     )
 

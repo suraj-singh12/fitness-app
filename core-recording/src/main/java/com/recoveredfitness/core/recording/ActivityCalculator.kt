@@ -19,11 +19,11 @@ data class CalculationPolicy(
     val splitDistanceMeters: Double = 1000.0
 ) {
     companion object {
-        fun forActivity(type: ActivityType): CalculationPolicy = when (type) {
+        fun forActivity(type: ActivityType): CalculationPolicy = when (type.family) {
             ActivityType.WALK, ActivityType.HIKE -> CalculationPolicy(maximumPlausibleSpeedMetersPerSecond = 12.0, movingSpeedThresholdMetersPerSecond = 0.35)
             ActivityType.RUN -> CalculationPolicy(maximumPlausibleSpeedMetersPerSecond = 15.0, movingSpeedThresholdMetersPerSecond = 0.5)
             ActivityType.RIDE -> CalculationPolicy(maximumPlausibleSpeedMetersPerSecond = 45.0, movingSpeedThresholdMetersPerSecond = 1.0)
-            ActivityType.OTHER -> CalculationPolicy()
+            else -> CalculationPolicy()
         }
     }
 }

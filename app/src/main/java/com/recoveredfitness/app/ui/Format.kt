@@ -14,5 +14,5 @@ object Fmt {
     fun speedKmh(metersPerSecond: Double): String = "%.1f".format(Locale.ROOT, metersPerSecond * 3.6)
     fun metres(v: Double): String = "%.0f".format(Locale.ROOT, v)
     fun dateTime(millis: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
-    fun sportLabel(name: String): String = name.lowercase().replaceFirstChar { it.uppercase() }
+    fun sportLabel(name: String): String = com.recoveredfitness.core.domain.ActivityType.entries.firstOrNull { it.name == name }?.label ?: name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }

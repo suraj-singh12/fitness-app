@@ -17,6 +17,7 @@ import com.recoveredfitness.core.domain.RecordedActivity
 import com.recoveredfitness.core.domain.TrainingPlan
 import com.recoveredfitness.core.domain.Workout
 import com.recoveredfitness.core.domain.WorkoutGuidance
+import com.recoveredfitness.core.recording.toActivityLap
 import com.recoveredfitness.core.sync.HttpSyncTransport
 import java.time.LocalDate
 import java.time.ZoneId
@@ -106,6 +107,12 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
         mutable.update { it.copy(deleted = true, activity = null) }
     }
 
+    fun setRpe(rpe: Int?) = viewModelScope.launch {
+        val ok = withContext(c.io) { c.activities.setSessionRpe(id, rpe) }
+        mutable.update { it.copy(message = if (ok) (if (rpe == null) "Effort cleared" else "Effort saved") else "Effort could not be saved") }
+        load()
+    }
+
     fun setMessage(m: String) = mutable.update { it.copy(message = m) }
     fun clearMessage() = mutable.update { it.copy(message = null) }
 }
@@ -137,12 +144,30 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
         if (lapSession != sessionId) { lapRecorder.reset(); lapSession = sessionId }
         val lap = lapRecorder.mark(activeMillis, meters) ?: return false
         laps.value = lapRecorder.laps
+        // Durable at once, so laps survive a process restart and are saved with the activity when the recording is finalized.
+        viewModelScope.launch(c.io) { runCatching { c.activities.saveRecordingLap(sessionId, lap.toActivityLap()) } }
         return lap.index > 0
     }
 
     fun clearLapsIfNewSession(sessionId: String?) {
         if (sessionId == null) { if (lapSession != null) { lapRecorder.reset(); lapSession = null; laps.value = emptyList() } }
-        else if (lapSession != sessionId) { lapRecorder.reset(); lapSession = sessionId; laps.value = emptyList() }
+        else if (lapSession != sessionId) {
+            lapSession = sessionId
+            // A recording that survived a restart already has laps on disk; continue after them.
+            val saved = runCatching { c.activities.loadRecordingLaps(sessionId) }.getOrDefault(emptyList())
+            var start = 0L
+            lapRecorder.restore(saved.map { l -> com.recoveredfitness.core.recording.Lap(l.index, start, l.activeMillis, l.distanceMeters).also { start += l.activeMillis } })
+            laps.value = lapRecorder.laps
+        }
+    }
+
+    /** The activity that was just saved and still needs its effort rating, or null. */
+    val pendingRpe: StateFlow<String?> = com.recoveredfitness.app.recording.RecordingStateCenter.justSaved
+
+    /** Stores the session RPE (null skips it) and clears the prompt either way. */
+    fun submitRpe(activityId: String, rpe: Int?) {
+        if (rpe != null) viewModelScope.launch(c.io) { runCatching { c.activities.setSessionRpe(activityId, rpe) } }
+        com.recoveredfitness.app.recording.RecordingStateCenter.acknowledgeSaved(activityId)
     }
 
     /** Checks live values against the current step and returns a cue once per change when cues are enabled. */

@@ -107,9 +107,12 @@ fun ActivityRow(a: ActivitySummary, onClick: () -> Unit) {
 }
 
 @Composable
-fun ActivitiesScreen(ui: ActivitiesUi, onFilter: (ActivityType?) -> Unit, onQuery: (String) -> Unit, onSort: (SortOrder) -> Unit, onOpen: (String) -> Unit) {
+fun ActivitiesScreen(ui: ActivitiesUi, onFilter: (ActivityType?) -> Unit, onQuery: (String) -> Unit, onSort: (SortOrder) -> Unit, onOpen: (String) -> Unit, onAddManual: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("activities")) {
-        Text("Activities", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Activities", style = MaterialTheme.typography.headlineMedium)
+            if (onAddManual != null) OutlinedButton(onClick = onAddManual, modifier = Modifier.testTag("add-manual")) { Text("Add manually") }
+        }
         OutlinedTextField(ui.query, onQuery, label = { Text("Search name or notes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(ui.filter == null, { onFilter(null) }, label = { Text("All") })
@@ -125,7 +128,7 @@ fun ActivitiesScreen(ui: ActivitiesUi, onFilter: (ActivityType?) -> Unit, onQuer
 }
 
 @Composable
-fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit, onExport: (() -> Unit)?) {
+fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit, onExport: (() -> Unit)?, onRpe: (Int?) -> Unit = {}) {
     val context: Context = LocalContext.current
     val activity = ui.activity
     var confirmDelete by remember { mutableStateOf(false) }
@@ -134,23 +137,38 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         if (activity == null) { Text(if (ui.loaded) "This activity no longer exists." else "Loading"); return@Column }
         val s = activity.summary
         Text(s.name ?: Fmt.sportLabel(s.type.name), style = MaterialTheme.typography.headlineMedium)
-        Text(Fmt.dateTime(s.startedAtMillis) + " \u2022 " + Fmt.sportLabel(s.type.name))
+        Text(Fmt.dateTime(s.startedAtMillis) + " \u2022 " + Fmt.sportLabel(s.type.name) + if (s.manual) " \u2022 Entered manually" else "")
         AppCard {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { StatTile("Distance", Fmt.kilometres(s.metrics.distanceMeters), "km"); StatTile("Moving", Fmt.duration(s.metrics.movingMillis)); StatTile("Elapsed", Fmt.duration(s.metrics.elapsedMillis)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { StatTile("Pace", Fmt.pace(s.metrics.averagePaceSecondsPerKilometer), "/km"); StatTile("Climb", Fmt.metres(s.metrics.elevationGainMeters), "m"); StatTile("Max speed", Fmt.speedKmh(s.metrics.maxSpeedMetersPerSecond), "km/h") }
         }
+        val hasTrack = activity.points.isNotEmpty()
         val map = remember(activity.summary.id) { TrackMaps.create(context) }
-        AndroidView(factory = { map.view.also { map.setTrack(activity.points) } }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(240.dp).testTag("route-map"))
+        if (hasTrack) AndroidView(factory = { map.view.also { map.setTrack(activity.points) } }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(240.dp).testTag("route-map"))
+        else Text(if (s.manual) "Entered by hand, so there is no track, map or chart." else "This activity has no location track.", modifier = Modifier.testTag("no-track"))
         val charts = ui.charts
         val cursorPoint = ui.cursor?.let { activity.points.getOrNull(it) }
         androidx.compose.runtime.LaunchedEffect(cursorPoint) { map.setCursor(cursorPoint) }
-        SectionTitle("Charts")
-        if (charts == null || charts.series.none { it.hasData }) EmptyState("No chart data", "This activity has no altitude, speed or heart-rate readings to plot.")
+        SectionTitle("Effort")
+        Text(s.sessionRpe?.let { "Session RPE $it of 10: " + com.recoveredfitness.core.domain.RpeScale.describe(it) + ". Load " + "%.0f".format(com.recoveredfitness.core.domain.RpeScale.sessionLoad(it, s.metrics.activeMillis)) + " AU" } ?: "Not rated", modifier = Modifier.testTag("rpe-value"))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (1..10).forEach { n -> FilterChip(s.sessionRpe == n, { onRpe(n) }, label = { Text("$n") }, modifier = Modifier.testTag("detail-rpe-$n")) }
+            if (s.sessionRpe != null) TextButton(onClick = { onRpe(null) }) { Text("Clear") }
+        }
+        if (hasTrack) SectionTitle("Charts")
+        if (!hasTrack) {} else if (charts == null || charts.series.none { it.hasData }) EmptyState("No chart data", "This activity has no altitude, speed or heart-rate readings to plot.")
         else charts.series.filter { it.hasData }.forEach { InteractiveChart(it, charts, ui.cursor, onCursor, Modifier.padding(bottom = 8.dp)) }
-        charts?.series?.filter { !it.hasData }?.forEach { Text("${it.label}: no readings recorded", style = MaterialTheme.typography.bodySmall) }
+        if (hasTrack) charts?.series?.filter { !it.hasData }?.forEach { Text("${it.label}: no readings recorded", style = MaterialTheme.typography.bodySmall) }
         SectionTitle("Splits")
         if (s.splits.isEmpty()) Text("No complete split data.") else s.splits.forEach {
             Text("Split ${it.index}: ${Fmt.kilometres(it.distanceMeters)} km in ${Fmt.duration(it.durationMillis)}" + if (it.complete) "" else " (partial)")
+        }
+        if (activity.laps.isNotEmpty()) {
+            SectionTitle("Laps")
+            activity.laps.forEach { l ->
+                val pace = l.averageSpeedMetersPerSecond.takeIf { it > 0 }?.let { 1000.0 / it }
+                Text("Lap ${l.index}: ${Fmt.duration(l.activeMillis)}, ${Fmt.kilometres(l.distanceMeters)} km, ${Fmt.pace(pace)} /km", modifier = Modifier.testTag("lap-${l.index}"))
+            }
         }
         SectionTitle("Details")
         var name by rememberSaveable(s.id) { mutableStateOf(s.name ?: "") }

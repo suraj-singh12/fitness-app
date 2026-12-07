@@ -11,7 +11,7 @@ data class AutoPauseConfig(
 ) {
     init { require(stopBelowSpeed in 0.0..moveAboveSpeed) { "stop speed must not exceed move speed" } }
     companion object {
-        fun forActivity(type: ActivityType) = when (type) {
+        fun forActivity(type: ActivityType) = when (type.family) {
             ActivityType.RIDE -> AutoPauseConfig(stopBelowSpeed = 1.0, moveAboveSpeed = 1.8)
             ActivityType.RUN -> AutoPauseConfig(stopBelowSpeed = 0.6, moveAboveSpeed = 1.2)
             else -> AutoPauseConfig(stopBelowSpeed = 0.4, moveAboveSpeed = 0.9)

@@ -121,3 +121,15 @@ class WorkoutGuidance(private val steps: List<WorkoutStep>) {
             s == null)
     }
 }
+
+/** The 1 to 10 session RPE scale (Foster's session-RPE method uses the modified Borg CR10 wording). */
+object RpeScale {
+    fun describe(rpe: Int): String = when (rpe) {
+        1 -> "Very easy"; 2 -> "Easy"; 3 -> "Moderate"; 4 -> "Somewhat hard"; 5 -> "Hard"
+        6 -> "Hard+"; 7 -> "Very hard"; 8 -> "Very hard+"; 9 -> "Near maximal"; 10 -> "Maximal"
+        else -> throw IllegalArgumentException("RPE must be 1 to 10")
+    }
+
+    /** Foster session load in arbitrary units: RPE times duration in minutes. */
+    fun sessionLoad(rpe: Int, durationMillis: Long): Double = rpe * (durationMillis / 60_000.0)
+}

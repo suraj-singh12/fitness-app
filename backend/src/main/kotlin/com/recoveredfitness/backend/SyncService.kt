@@ -29,7 +29,7 @@ class SyncService(private val db: Db, private val clock: Clock) {
     companion object {
         const val MAX_CHANGES = 50
         const val MAX_POINTS_PER_STREAM = 500_000
-        val TYPES = setOf("RUN", "RIDE", "WALK", "HIKE", "OTHER")
+        val TYPES = setOf("RUN", "RIDE", "WALK", "HIKE", "OTHER", "TRAIL_RUN", "INDOOR_RUN", "GRAVEL_RIDE", "MOUNTAIN_BIKE", "E_BIKE", "INDOOR_RIDE", "WORKOUT")
         private val ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
         fun validId(id: String) = ID.matches(id)
     }

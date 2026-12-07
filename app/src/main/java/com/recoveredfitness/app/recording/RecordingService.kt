@@ -76,7 +76,7 @@ class RecordingService : Service(), LocationListener {
             stopSelf(); return
         }
         if (!controller.isActive) {
-            val type = runCatching { ActivityType.valueOf(intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "") }.getOrDefault(ActivityType.RUN)
+            val type = ActivityType.parse(intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "RUN").takeIf { it.recordable } ?: ActivityType.RUN
             if (!controller.start(type)) { stopSelf(); return }
         }
         startForeground(1, notification(statusText()))

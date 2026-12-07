@@ -24,6 +24,12 @@ object RecordingStateCenter {
         mutableSnapshot.value = value
     }
 
+    private val mutableSaved = MutableStateFlow<String?>(null)
+    /** Id of an activity that was just saved and has not yet been acknowledged by the UI, which uses it to ask for the session RPE. */
+    val justSaved: StateFlow<String?> = mutableSaved
+    fun announceSaved(id: String) { mutableSaved.value = id }
+    fun acknowledgeSaved(id: String) { if (mutableSaved.value == id) mutableSaved.value = null }
+
     fun postNotice(message: String) { mutableNotices.value = mutableNotices.value + message }
     fun consumeNotices(): List<String> { val v = mutableNotices.value; mutableNotices.value = emptyList(); return v }
 }

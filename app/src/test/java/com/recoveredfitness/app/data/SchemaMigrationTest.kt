@@ -150,6 +150,26 @@ class SchemaMigrationTest {
     }
 
     @Test
+    fun `v12 adds RPE, manual flag and lap tables to a real version 11 database without touching its data`() {
+        build { db ->
+            SchemaMigrations.migrate(db, 0, 11); db.version = 11
+            db.execSQL("INSERT INTO activities(id,type,started_at,ended_at,elapsed_ms,moving_ms,distance_m,elevation_gain_m,elevation_loss_m,average_speed_mps,average_moving_speed_mps,max_speed_mps,active_ms) VALUES('v11','RIDE',1,2,1,1,1.0,0,0,1,1,1,1)")
+            db.execSQL("INSERT INTO recording_sessions(id,state,type,started_at,paused_accumulated_ms,break_indices,updated_at) VALUES('live','RECORDING','RUN',5000,0,'[]',6000)")
+        }
+        val helper = RecoveredFitnessDatabase(context)
+        val db = helper.readableDatabase
+        assertEquals(SchemaMigrations.currentVersion, db.version)
+        assertTrue(SchemaMigrations.currentVersion >= 12)
+        val loaded = ActivityStore(helper).loadActivity("v11")!!
+        assertEquals(null, loaded.summary.sessionRpe); assertEquals(false, loaded.summary.manual); assertEquals(emptyList<Any>(), loaded.laps)
+        assertEquals("live", RecordingCheckpointStore(helper).load()?.sessionId)
+        assertTrue(ActivityStore(helper).setSessionRpe("v11", 8))
+        assertTrue(ActivityStore(helper).saveRecordingLap("live", com.recoveredfitness.core.domain.ActivityLap(1, 1000, 5.0)))
+        db.rawQuery("PRAGMA foreign_key_check", null).use { assertEquals(0, it.count) }
+        helper.close()
+    }
+
+    @Test
     fun `legacy v1 checkpoint payload is imported as an in-progress session`() {
         build {
             HistoricalSchemas.create(it, 1)

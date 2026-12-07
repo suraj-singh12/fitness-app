@@ -70,7 +70,7 @@ object GpxExchange {
         out.append("  </trkseg></trk>\n</gpx>\n")
     }
 
-    private fun gpxType(t: ActivityType) = when (t) { ActivityType.RUN -> "running"; ActivityType.RIDE -> "cycling"; ActivityType.WALK -> "walking"; ActivityType.HIKE -> "hiking"; else -> "other" }
+    private fun gpxType(t: ActivityType) = when (t.family) { ActivityType.RUN -> "running"; ActivityType.RIDE -> "cycling"; ActivityType.WALK -> "walking"; ActivityType.HIKE -> "hiking"; else -> "other" }
 
     /** Streaming import. Points without a usable time or coordinates are skipped and reported in [ExchangeDecode.warnings]. */
     fun import(input: InputStream, limitBytes: Long = 30L * 1024 * 1024, isCancelled: () -> Boolean = { false }): ExchangeDecode {
@@ -121,7 +121,7 @@ object TcxExchange {
     fun export(activity: ExchangeActivity): String = buildString { export(activity, this) }
 
     fun export(activity: ExchangeActivity, out: Appendable) {
-        val sport = when (activity.type) { ActivityType.RUN -> "Running"; ActivityType.RIDE -> "Biking"; else -> "Other" }
+        val sport = when (activity.type.family) { ActivityType.RUN -> "Running"; ActivityType.RIDE -> "Biking"; else -> "Other" }
         val laps = activity.laps.ifEmpty { listOf(ExchangeLap(activity.startedAtMillis, (activity.endedAtMillis - activity.startedAtMillis).coerceAtLeast(0), null)) }
         out.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
         out.append("""<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="$TPX_NS">""").append('\n')
@@ -147,8 +147,8 @@ object TcxExchange {
                 s.altitudeMeters?.let { out.append("<AltitudeMeters>").append(it.toString()).append("</AltitudeMeters>") }
                 s.distanceMeters?.let { out.append("<DistanceMeters>").append(it.toString()).append("</DistanceMeters>") }
                 s.heartRateBpm?.let { out.append("<HeartRateBpm><Value>").append(it.toString()).append("</Value></HeartRateBpm>") }
-                if (s.cadenceRpm != null && activity.type != ActivityType.RUN) out.append("<Cadence>").append(s.cadenceRpm.coerceIn(0, 254).toString()).append("</Cadence>")
-                val runCadence = if (activity.type == ActivityType.RUN) s.cadenceRpm else null
+                if (s.cadenceRpm != null && activity.type.family != ActivityType.RUN) out.append("<Cadence>").append(s.cadenceRpm.coerceIn(0, 254).toString()).append("</Cadence>")
+                val runCadence = if (activity.type.family == ActivityType.RUN) s.cadenceRpm else null
                 if (runCadence != null || s.powerWatts != null) {
                     out.append("<Extensions><ns3:TPX>")
                     runCadence?.let { out.append("<ns3:RunCadence>").append(it.coerceIn(0, 254).toString()).append("</ns3:RunCadence>") }

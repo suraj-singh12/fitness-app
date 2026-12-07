@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.recoveredfitness.core.domain.ActivityLap
 import com.recoveredfitness.core.domain.ActivityMetrics
 import com.recoveredfitness.core.domain.ActivitySummary
 import com.recoveredfitness.core.domain.ActivityTiming
@@ -53,7 +54,9 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
         val db = database.writableDatabase
         db.beginTransaction()
         try {
-            insertActivity(db, activity)
+            val inserted = insertActivity(db, activity)
+            // Laps marked during the recording belong to the activity it became; the session row's removal then clears them.
+            if (inserted) db.execSQL("INSERT INTO activity_laps(activity_id, idx, active_ms, distance_m) SELECT ?, idx, active_ms, distance_m FROM recording_laps WHERE session_id=?", arrayOf(activity.summary.id, sessionId))
             db.delete("recording_sessions", "id=?", arrayOf(sessionId))
             beforeCommit()
             db.setTransactionSuccessful()
@@ -87,6 +90,7 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
             s.name?.let { put("name", it) }; s.notes?.let { put("notes", it) }; s.editedAtMillis?.let { put("edited_at", it) }
             put("elapsed_ms", m.elapsedMillis); put("moving_ms", m.movingMillis); put("active_ms", m.activeMillis); put("distance_m", m.distanceMeters)
             put("elevation_gain_m", m.elevationGainMeters); put("elevation_loss_m", m.elevationLossMeters)
+            s.sessionRpe?.let { put("session_rpe", it) }; put("manual", if (s.manual) 1 else 0)
             put("average_speed_mps", m.averageSpeedMetersPerSecond); put("average_moving_speed_mps", m.averageMovingSpeedMetersPerSecond); put("max_speed_mps", m.maxSpeedMetersPerSecond)
         }, SQLiteDatabase.CONFLICT_IGNORE)
         if (inserted == -1L) return false // already finalized: observations are immutable and ids are stable
@@ -104,6 +108,9 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
                 put("activity_id", s.id); put("idx", sp.index); put("distance_m", sp.distanceMeters); put("duration_ms", sp.durationMillis)
                 put("average_speed_mps", sp.averageSpeedMetersPerSecond); put("complete", if (sp.complete) 1 else 0)
             })
+        }
+        activity.laps.forEach { l ->
+            db.insertOrThrow("activity_laps", null, ContentValues().apply { put("activity_id", s.id); put("idx", l.index); put("active_ms", l.activeMillis); put("distance_m", l.distanceMeters) })
         }
         activity.timing.segments.forEach { seg ->
             db.insertOrThrow("activity_segments", null, ContentValues().apply {
@@ -130,11 +137,12 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
         return true
     }
 
-    private val summaryColumns = "id,type,started_at,ended_at,elapsed_ms,moving_ms,distance_m,elevation_gain_m,elevation_loss_m,average_speed_mps,average_moving_speed_mps,max_speed_mps,name,notes,edited_at,active_ms"
+    private val summaryColumns = "id,type,started_at,ended_at,elapsed_ms,moving_ms,distance_m,elevation_gain_m,elevation_loss_m,average_speed_mps,average_moving_speed_mps,max_speed_mps,name,notes,edited_at,active_ms,session_rpe,manual"
 
     private fun readSummary(c: android.database.Cursor, splits: List<Split>): ActivitySummary {
         val metrics = ActivityMetrics(c.getLong(4), c.getLong(5), c.getDouble(6), c.getDouble(7), c.getDouble(8), c.getDouble(9), c.getDouble(10), c.getDouble(11), c.getLong(15))
-        return ActivitySummary(c.getString(0), ActivityType.valueOf(c.getString(1)), c.getLong(2), c.getLong(3), metrics, splits, if (c.isNull(12)) null else c.getString(12), if (c.isNull(13)) null else c.getString(13), if (c.isNull(14)) null else c.getLong(14))
+        return ActivitySummary(c.getString(0), ActivityType.parse(c.getString(1)), c.getLong(2), c.getLong(3), metrics, splits, if (c.isNull(12)) null else c.getString(12), if (c.isNull(13)) null else c.getString(13), if (c.isNull(14)) null else c.getLong(14),
+            if (c.isNull(16)) null else c.getInt(16), c.getInt(17) == 1)
     }
 
     /** Summaries only: no point or sample payloads, and splits are not loaded (use [loadActivity]). Served by `activities_started_at`. */
@@ -164,7 +172,42 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
                 )
             }
         }
-        return RecordedActivity(summary, points, loadTiming(id), loadProvenance(id))
+        return RecordedActivity(summary, points, loadTiming(id), loadProvenance(id), loadLaps(id))
+    }
+
+    fun loadLaps(activityId: String): List<ActivityLap> {
+        val out = mutableListOf<ActivityLap>()
+        database.readableDatabase.rawQuery("SELECT idx,active_ms,distance_m FROM activity_laps WHERE activity_id=? ORDER BY idx", arrayOf(activityId)).use { c ->
+            while (c.moveToNext()) out += ActivityLap(c.getInt(0), c.getLong(1), c.getDouble(2))
+        }
+        return out
+    }
+
+    /** Makes a lap durable as soon as it is marked. The same index again replaces it, so a retried mark cannot duplicate a lap. */
+    fun saveRecordingLap(sessionId: String, lap: ActivityLap): Boolean {
+        val db = database.writableDatabase
+        val exists = db.rawQuery("SELECT 1 FROM recording_sessions WHERE id=?", arrayOf(sessionId)).use { it.moveToFirst() }
+        if (!exists) return false
+        db.insertWithOnConflict("recording_laps", null, ContentValues().apply {
+            put("session_id", sessionId); put("idx", lap.index); put("active_ms", lap.activeMillis); put("distance_m", lap.distanceMeters)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+        return true
+    }
+
+    fun loadRecordingLaps(sessionId: String): List<ActivityLap> {
+        val out = mutableListOf<ActivityLap>()
+        database.readableDatabase.rawQuery("SELECT idx,active_ms,distance_m FROM recording_laps WHERE session_id=? ORDER BY idx", arrayOf(sessionId)).use { c ->
+            while (c.moveToNext()) out += ActivityLap(c.getInt(0), c.getLong(1), c.getDouble(2))
+        }
+        return out
+    }
+
+    /** Sets or clears the session RPE (1 to 10). It is not part of the synced name and notes, so the edit time is left alone. Returns false for an unknown activity or an out-of-range value. */
+    fun setSessionRpe(id: String, rpe: Int?): Boolean {
+        if (rpe != null && rpe !in 1..10) return false
+        return database.writableDatabase.update("activities", ContentValues().apply {
+            if (rpe == null) putNull("session_rpe") else put("session_rpe", rpe)
+        }, "id=?", arrayOf(id)) == 1
     }
 
     /** Monotonic anchors are process-local and deliberately not persisted for finished activities. */

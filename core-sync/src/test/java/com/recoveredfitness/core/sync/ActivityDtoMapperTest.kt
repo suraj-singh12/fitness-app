@@ -30,4 +30,17 @@ class ActivityDtoMapperTest {
         val viaJson = SyncContractJson.pushRequest(SyncContractJson.toJson(PushRequest(deviceId = "dev", changes = listOf(ChangeDto(dto.id, "dev", 0, 1, activity = dto))))).changes[0].activity!!
         assertEquals(dto.contentHash, SyncContractJson.contentHash(viaJson))
     }
+
+    @Test fun `a manual activity without a track is rebuilt from its summary after a JSON round trip, a trackless imported one is not`() {
+        val s = 1_700_000_000_000
+        val summary = ActivitySummary("m1", ActivityType.INDOOR_RIDE, s, s + 2_700_000, ActivityMetrics(2_700_000, 2_700_000, 20_000.0, 0.0, 0.0, 7.4, 7.4, 7.4, 2_700_000), emptyList(), "Trainer", null, null, 6, manual = true)
+        val manual = RecordedActivity(summary, emptyList(), provenance = com.recoveredfitness.core.domain.CalculationProvenance("manual-entry/1", mapOf("source" to "manual"), "h"))
+        val dto = ActivityDtoMapper.toDto(manual, emptyList(), "dev")
+        val viaJson = SyncContractJson.pushRequest(SyncContractJson.toJson(PushRequest(deviceId = "dev", changes = listOf(ChangeDto(dto.id, "dev", 0, 1, activity = dto))))).changes[0].activity!!
+        val (back, sensors) = ActivityDtoMapper.fromDto(viaJson)!!
+        assertEquals(true, back.summary.manual); assertEquals(ActivityType.INDOOR_RIDE, back.summary.type); assertEquals(20_000.0, back.summary.metrics.distanceMeters, 0.0)
+        assertEquals(0, back.points.size); assertEquals(0, sensors.size); assertEquals("Trainer", back.summary.name)
+        val noProvenance = ActivityDtoMapper.toDto(manual.copy(provenance = null), emptyList(), "dev")
+        assertEquals(null, ActivityDtoMapper.fromDto(noProvenance))
+    }
 }

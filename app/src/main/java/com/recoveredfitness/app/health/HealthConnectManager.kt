@@ -22,7 +22,11 @@ object HealthConnectMapping {
         ActivityType.RIDE -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING
         ActivityType.WALK -> ExerciseSessionRecord.EXERCISE_TYPE_WALKING
         ActivityType.HIKE -> ExerciseSessionRecord.EXERCISE_TYPE_HIKING
-        ActivityType.OTHER -> ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+        ActivityType.OTHER, ActivityType.WORKOUT -> ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+        ActivityType.TRAIL_RUN -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
+        ActivityType.INDOOR_RUN -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL
+        ActivityType.GRAVEL_RIDE, ActivityType.MOUNTAIN_BIKE, ActivityType.E_BIKE -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING
+        ActivityType.INDOOR_RIDE -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY
     }
 }
 

@@ -65,6 +65,7 @@ This matrix tracks the independent engineering application only. Status categori
 | Runtime emulator/device acceptance | bounded emulator attempt failed environmentally; no runtime evidence exists | implemented awaiting runtime |
 | Long-duration battery/field accuracy | no hardware measurement | implemented awaiting hardware / not accepted |
 | Shared pure-Kotlin analytics module `core-analytics` (ADR 0007) | Golden tests against an independent Python generator (`tools/golden`) | implemented+automatically verified; not yet wired into the app |
+| Sport taxonomy (trail run, gravel, mountain bike, e-bike, indoor run and ride, workout), manual activity entry, session RPE at finish and on the detail screen, laps saved with the activity | `ManualActivityAndTaxonomyTest`, `ManualRpeLapStoreTest`, `ManualEntryFormTest`, schema v12 fixture test, `ShellComposeTest`; `docs/algorithms/sport-taxonomy.md` | implemented+automatically verified; not run on a device; RPE and laps are not synced (OI-140) |
 | Training load (sRPE, Edwards and Banister TRIMP), zones, ATL/CTL-style trends with missing-history vs rest, monotony and strain | `GoldenAnalyticsTest`; `docs/algorithms/training-analytics.md` | implemented+automatically verified; formulas need domain review (OI-124) |
 | Rolling best efforts, PR detection, HR drift, aerobic efficiency and decoupling, critical speed and critical power | `GoldenAnalyticsTest` | implemented+automatically verified; not wired into the app |
 | Grade-adjusted pace | none | not implemented (no validated model adopted) |

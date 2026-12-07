@@ -6,6 +6,8 @@ One JSON document with `format`, `version`, `exportedAtMillis`, `activities[]` a
 
 Writing is deterministic: fixed key order, sorted provenance parameters and shortest exact number text, so the same data always gives the same bytes. Reading rejects other formats and versions with `FullExport.FormatException`. Monotonic clock anchors are process local and are not exported.
 
+Optional activity fields `sessionRpe`, `manual` and `laps` are written only when present and read as optional, so version 1 files stay valid and unchanged data exports byte for byte as before (see `docs/algorithms/sport-taxonomy.md`).
+
 Not included: goals, integration export markers, recovery diagnostics, in-progress recordings, sync outbox. Goals are one row and can be added when needed.
 
 ## Backup

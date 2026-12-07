@@ -42,7 +42,7 @@ object FitExchange {
     private fun fitTime(millis: Long): Long = millis / 1000 - FIT_EPOCH_UNIX_SECONDS
     private fun unixMillis(fit: Long): Long = (fit + FIT_EPOCH_UNIX_SECONDS) * 1000
 
-    private fun sportCode(t: ActivityType) = when (t) { ActivityType.RUN -> 1; ActivityType.RIDE -> 2; ActivityType.WALK -> 11; ActivityType.HIKE -> 17; else -> 0 }
+    private fun sportCode(t: ActivityType) = when (t.family) { ActivityType.RUN -> 1; ActivityType.RIDE -> 2; ActivityType.WALK -> 11; ActivityType.HIKE -> 17; else -> 0 }
     private fun sportType(code: Int) = when (code) { 1 -> ActivityType.RUN; 2 -> ActivityType.RIDE; 11 -> ActivityType.WALK; 17 -> ActivityType.HIKE; else -> ActivityType.OTHER }
 
     // ---- writer ----

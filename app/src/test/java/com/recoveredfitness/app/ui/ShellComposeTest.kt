@@ -3,6 +3,8 @@ package com.recoveredfitness.app.ui
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -143,6 +145,62 @@ class ShellComposeTest {
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "lap-1", segments = listOf(com.recoveredfitness.core.domain.RecordingSegment(0, 1_000, 0))), UiTestSupport.idleLive)
         rule.waitForIdle()
         rule.onNodeWithTag("lap-button").assertIsDisplayed()
+    }
+
+    @Test fun `saving a recording asks for the effort and stores it, skipping stores nothing`() {
+        val c = UiTestSupport.freshContainer()
+        c.activities.saveActivity(UiTestSupport.run("done-1")); c.activities.saveActivity(UiTestSupport.run("done-2"))
+        show(c, tab = Tab.RECORD)
+        RecordingStateCenter.announceSaved("done-1")
+        rule.waitForIdle()
+        rule.onNodeWithTag("rpe-dialog").assertExists()
+        rule.onNodeWithTag("rpe-save").assertIsNotEnabled()
+        rule.onNodeWithTag("rpe-8").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("rpe-save").assertIsEnabled()
+        rule.onNodeWithTag("rpe-save").performClick()
+        rule.waitForIdle()
+        assertEquals(8, c.activities.loadActivity("done-1")!!.summary.sessionRpe)
+        assertNull(RecordingStateCenter.justSaved.value)
+        RecordingStateCenter.announceSaved("done-2"); rule.waitForIdle()
+        rule.onNodeWithTag("rpe-skip").performClick(); rule.waitForIdle()
+        assertNull(c.activities.loadActivity("done-2")!!.summary.sessionRpe); assertNull(RecordingStateCenter.justSaved.value)
+    }
+
+    @Test fun `the record screen offers only sports the GPS recorder can start`() {
+        show(tab = Tab.RECORD)
+        rule.onNodeWithText("Trail run").assertExists(); rule.onNodeWithText("Mountain bike").assertExists()
+        assertEquals(0, rule.onAllNodesWithText("Treadmill run").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Workout").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `a manual activity can be added from Activities and appears without a track`() {
+        val c = show(tab = Tab.ACTIVITIES)
+        rule.onNodeWithTag("add-manual").performClick()
+        rule.onNodeWithTag("manual-entry").assertIsDisplayed()
+        rule.onNodeWithTag("manual-save").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("manual-message").assertExists() // duration is blank, so the builder explains why
+        assertEquals(0, c.activities.listActivities().size)
+        rule.onNodeWithTag("manual-sport-INDOOR_RIDE").performScrollTo().performClick()
+        rule.onNodeWithTag("manual-minutes").performScrollTo().performTextInput("45")
+        rule.onNodeWithTag("manual-name").performScrollTo().performTextInput("Trainer")
+        rule.onNodeWithTag("manual-rpe-6").performScrollTo().performClick()
+        rule.onNodeWithTag("manual-save").performScrollTo().performClick(); rule.waitForIdle()
+        val saved = c.activities.listActivities().single()
+        assertTrue(saved.manual); assertEquals(ActivityType.INDOOR_RIDE, saved.type); assertEquals(6, saved.sessionRpe); assertEquals(45 * 60_000L, saved.metrics.movingMillis)
+    }
+
+    @Test fun `detail shows effort and laps for a manual activity and edits the rating`() {
+        val c = UiTestSupport.freshContainer()
+        val base = UiTestSupport.run("lapped")
+        c.activities.saveActivity(base.copy(laps = listOf(com.recoveredfitness.core.domain.ActivityLap(1, 300_000, 1000.0), com.recoveredfitness.core.domain.ActivityLap(2, 290_000, 1000.0))))
+        show(c, tab = Tab.ACTIVITIES)
+        rule.onNodeWithTag("activity-lapped").performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("rpe-value").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Not rated").assertExists()
+        rule.onNodeWithTag("lap-2").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("detail-rpe-3").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals(3, c.activities.loadActivity("lapped")!!.summary.sessionRpe)
+        rule.onNodeWithTag("rpe-value").assertExists()
     }
 
     @Test fun `auto paused recording is labelled`() {

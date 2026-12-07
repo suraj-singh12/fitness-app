@@ -235,14 +235,14 @@ class MainActivity : Activity() {
         val box = vertical()
         val snapshot = RecordingStateCenter.snapshot.value
         val typeSelector = Spinner(this)
-        val types = ActivityType.entries.map { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } }
+        val types = ActivityType.recordableEntries.map { it.label }
         typeSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, types)
-        typeSelector.setSelection(ActivityType.entries.indexOf(snapshot.activityType ?: selectedType))
+        typeSelector.setSelection(ActivityType.recordableEntries.indexOf(snapshot.activityType ?: selectedType).coerceAtLeast(0))
         typeSelector.isEnabled = snapshot.state == RecordingState.IDLE || snapshot.state == RecordingState.STOPPED
         // The choice is stored when the user makes it, so a permission prompt or activity recreation cannot lose it.
         typeSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (typeSelector.isEnabled) selectedType = ActivityType.entries[position.coerceIn(0, ActivityType.entries.size - 1)]
+                if (typeSelector.isEnabled) selectedType = ActivityType.recordableEntries[position.coerceIn(0, ActivityType.recordableEntries.size - 1)]
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }

@@ -24,7 +24,7 @@ object TrainingJson {
         s.targetLow?.let { put("targetLow", it) }; s.targetHigh?.let { put("targetHigh", it) }
     }
 
-    fun workout(id: String, name: String, data: JSONObject): Workout = Workout(id, name, ActivityType.valueOf(data.getString("sport")),
+    fun workout(id: String, name: String, data: JSONObject): Workout = Workout(id, name, ActivityType.parse(data.getString("sport")),
         data.getJSONArray("blocks").let { arr -> (0 until arr.length()).map { i ->
             val b = arr.getJSONObject(i); val steps = b.getJSONArray("steps")
             WorkoutBlock(b.getInt("repeats"), (0 until steps.length()).map { j -> step(steps.getJSONObject(j)) })
