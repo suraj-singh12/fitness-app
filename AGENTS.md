@@ -44,8 +44,8 @@ This is a private independent Android engineering project. Treat source, documen
 - `reference-server/` is local contract-test infrastructure, not production deployment. `backend/` is the persistent service. The sync contract is `docs/api/openapi.yaml`.
 - The launcher is the Compose `ui/AppActivity`. The View `MainActivity` no longer exists; do not reintroduce Views.
 - Sync is off until the user signs in. Tokens are stored only through `TokenVault`. Never log passwords or tokens.
-- Sign-out calls the server logout first; signing in to another account or server resets the sync bookkeeping (`SyncCoordinator.resetSyncState`); token refresh is single-flight (`HttpSyncTransport`). The server address policy lives only in `ServerAddress` and must agree with the manifest (release is https only).
-- Schema is at v13. A schema change needs a new entry in `SchemaMigrations`, a fixture or upgrade test and `docs/architecture/data-architecture.md`.
+- Sign-out calls the server logout first; sync bookkeeping is scoped per account and server (`SyncCoordinator`, ADR 0015); signing in never uploads existing local activities without the consent dialog, and a failed sign in keeps the old session; token refresh is single-flight (`HttpSyncTransport`). The server address policy lives only in `ServerAddress` and must agree with the manifest (release is https only).
+- Schema is at v14. A schema change needs a new entry in `SchemaMigrations`, a fixture or upgrade test and `docs/architecture/data-architecture.md`.
 
 ## Development workflow
 

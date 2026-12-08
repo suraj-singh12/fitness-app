@@ -18,14 +18,14 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>`efa75a0`</td><td>FEAT-004 backend module (Ktor, PostgreSQL, Flyway; ADR 0010)</td></tr>
 <tr><td>`a90f77f`, `d74ab29`, `de04ed1`, `7ee516a`, `59786ec`</td><td>FEAT-005 interoperability (FIT subset ADR 0011, backup ADR 0012), MapLibre (ADR 0013), sync engine, outbox, Keystore token vault</td></tr>
 <tr><td>`fa0218b`, `61d6e20`, `490883d`</td><td>FEAT-006 Compose UI, training domain, sync, backup and profile screens, reference study, design system</td></tr>
-<tr><td>`2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6`</td><td>FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v13), calendar, remaining Compose screens</td></tr>
+<tr><td>`2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6`</td><td>FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v14), calendar, remaining Compose screens</td></tr>
 <tr><td>after `a7878d6`</td><td>FEAT-007 integration hardening and documentation</td></tr>
 <tr><td>`e7853de`</td><td>Review follow-up (2026-12-07): server logout on sign-out, sync reset on account or server change, single-flight refresh with server grace period, one server-address policy, invalid-token and quota limits, parser-independent DOCTYPE guard, backup iteration ceiling, indoor power decoupling, controller serialization</td></tr>
 <tr><td>after `e7853de`</td><td>verification records, handoff and portal refresh for the review follow-up</td></tr>
 </table>
 <p>Feature numbering FEAT-001 to FEAT-008 is the orchestrator&#x27;s task plan (<code>.agents/tasks/task-product-delivery/</code>).</p>
 <h2>What exists</h2>
-<p>Offline-first Android app (Compose, schema v13), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Diagrams: <code>docs/diagrams/*.svg</code> (rendered from the <code>.mmd</code> sources with the official Mermaid CLI in this refresh).</p>
+<p>Offline-first Android app (Compose, schema v14), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Diagrams: <code>docs/diagrams/*.svg</code> (rendered from the <code>.mmd</code> sources with the official Mermaid CLI in this refresh).</p>
 <h2>Verification status and truth about evidence</h2>
 <ul>
 <li>Automated: passing, see above.</li>
@@ -48,7 +48,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li><code>RecordingService</code> is authoritative for active recording state. The UI observes <code>RecordingStateCenter</code>.</li>
 <li>Recording samples are append-only rows. Finished activity writes are transactional and idempotent through stable ids.</li>
 <li>Original observations are immutable. Metadata edits do not alter samples.</li>
-<li>Schema changes need an explicit migration and fixture or upgrade tests (current schema v13).</li>
+<li>Schema changes need an explicit migration and fixture or upgrade tests (current schema v14).</li>
 <li>Health and location data leaves the device only by explicit user action (export, share, backup, sign-in to sync).</li>
 <li>Online map tiles are opt-in and disabled by default.</li>
 <li>FIT is an independent subset (ADR 0011). The Garmin SDK is not used.</li>

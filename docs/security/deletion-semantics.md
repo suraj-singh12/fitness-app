@@ -12,3 +12,10 @@
 | Share or export to a file | | | The copy leaves the app and cannot be recalled. |
 
 Sync is off by default and queues nothing until the user enables it. Turning sync off does not delete anything on the server. Tombstones are not pruned by the server yet (OI-126). A document tombstone has an empty name and data, the same as an activity tombstone, so no personal text survives a deletion on the server.
+
+## Account and synchronized-data deletion (ADR 0015)
+
+- `DELETE /api/v1/sync/data` (password required) turns the account's activities and documents into tombstones with new revisions, erases streams, names, notes and content, and blanks the profile. The account and its sessions remain. Other devices learn of the deletion on their next pull; their local copies are deleted by the normal tombstone rule only if the activity belongs to that account on that device.
+- `DELETE /api/v1/account` (password required) hard-deletes the account, sessions and all data.
+- In both cases the app keeps the device copies as local-only unless the user also chose to remove the account's activities. A refused request (wrong password, 401, network) changes nothing on the device.
+- Logging out never deletes server data. The optional removal on logout deletes only activities the server has acknowledged.

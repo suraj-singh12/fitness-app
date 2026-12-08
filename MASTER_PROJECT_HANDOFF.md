@@ -21,7 +21,7 @@ Verified code revision: `e7853de` (the review follow-up, which fixed the 2026-12
 | `efa75a0` | FEAT-004 backend module (Ktor, PostgreSQL, Flyway; ADR 0010) |
 | `a90f77f`, `d74ab29`, `de04ed1`, `7ee516a`, `59786ec` | FEAT-005 interoperability (FIT subset ADR 0011, backup ADR 0012), MapLibre (ADR 0013), sync engine, outbox, Keystore token vault |
 | `fa0218b`, `61d6e20`, `490883d` | FEAT-006 Compose UI, training domain, sync, backup and profile screens, reference study, design system |
-| `2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6` | FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v13), calendar, remaining Compose screens |
+| `2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6` | FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v14), calendar, remaining Compose screens |
 | after `a7878d6` | FEAT-007 integration hardening and documentation |
 | `e7853de` | Review follow-up (2026-12-07): server logout on sign-out, sync reset on account or server change, single-flight refresh with server grace period, one server-address policy, invalid-token and quota limits, parser-independent DOCTYPE guard, backup iteration ceiling, indoor power decoupling, controller serialization |
 | after `e7853de` | verification records, handoff and portal refresh for the review follow-up |
@@ -30,7 +30,7 @@ Feature numbering FEAT-001 to FEAT-008 is the orchestrator's task plan (`.agents
 
 ## What exists
 
-Offline-first Android app (Compose, schema v13), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in `README.md` and, with evidence per item, in `FEATURE_MATRIX.md`. Mechanisms and workflows: `docs/architecture/mechanism-catalogue.md`, `docs/architecture/workflow-catalogue.md`. API: `docs/api/README.md`. Diagrams: `docs/diagrams/*.svg` (rendered from the `.mmd` sources with the official Mermaid CLI in this refresh).
+Offline-first Android app (Compose, schema v14), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in `README.md` and, with evidence per item, in `FEATURE_MATRIX.md`. Mechanisms and workflows: `docs/architecture/mechanism-catalogue.md`, `docs/architecture/workflow-catalogue.md`. API: `docs/api/README.md`. Diagrams: `docs/diagrams/*.svg` (rendered from the `.mmd` sources with the official Mermaid CLI in this refresh).
 
 ## Verification status and truth about evidence
 
@@ -55,7 +55,7 @@ If the owner wants more reference-derived detail, supply the investigation archi
 - `RecordingService` is authoritative for active recording state. The UI observes `RecordingStateCenter`.
 - Recording samples are append-only rows. Finished activity writes are transactional and idempotent through stable ids.
 - Original observations are immutable. Metadata edits do not alter samples.
-- Schema changes need an explicit migration and fixture or upgrade tests (current schema v13).
+- Schema changes need an explicit migration and fixture or upgrade tests (current schema v14).
 - Health and location data leaves the device only by explicit user action (export, share, backup, sign-in to sync).
 - Online map tiles are opt-in and disabled by default.
 - FIT is an independent subset (ADR 0011). The Garmin SDK is not used.

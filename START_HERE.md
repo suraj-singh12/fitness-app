@@ -8,7 +8,7 @@ Implemented and verified by automated tests (447 tests, 0 failures, see `docs/ve
 
 - Multi-module Kotlin build with committed Gradle wrapper.
 - Authoritative foreground recording service, pure state machine, quality gate, pause, auto-pause, laps, interruption recovery, twelve sports, manual entry and session RPE.
-- Incremental SQLite persistence, transactional storage and explicit migrations through schema v13.
+- Incremental SQLite persistence, transactional storage and explicit migrations through schema v14.
 - Compose five-tab UI (Today, Activities, Record, Training, You) with sensors, routes, import, Health Connect and settings screens. The old View `MainActivity` is gone; the launcher is `ui/AppActivity`.
 - Activity detail with charts and a map cursor, Insights (training load, personal bests, critical speed, drift, decoupling) with insufficiency states.
 - Workouts, plans, month calendar, adherence and recovery weeks, with step guidance and cues.

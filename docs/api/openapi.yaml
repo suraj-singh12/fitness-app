@@ -114,6 +114,17 @@ paths:
       summary: Permanently delete the account and all of its data
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
       responses: { '200': { description: Deleted }, '403': { description: Password does not match, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/v1/sync/data:
+    delete:
+      summary: Delete everything the account has synchronized, keeping the account
+      description: >-
+        Needs the account password. Activities and documents become tombstones with new revisions, so other devices learn of the deletion on their next pull.
+        Streams, names, notes and content are erased; the profile is blanked. Sessions and the account remain. Repeating the call deletes nothing more.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
+      responses:
+        '200': { description: Deleted counts, content: { application/json: { schema: { type: object, properties: { deletedActivities: { type: integer }, deletedDocuments: { type: integer }, profileCleared: { type: boolean } } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { description: Password does not match, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/sync/documents:
     get:
       summary: Change feed for goals, workouts, plans and the profile (ADR 0014)
