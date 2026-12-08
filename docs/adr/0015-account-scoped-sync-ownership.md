@@ -35,6 +35,12 @@ Until schema v13 the sync bookkeeping (`sync_outbox`, `sync_versions`, `sync_sta
 
 **Errors.** `FailureKind` and `RetryPolicy` in `core-sync` (docs/architecture/synchronization-semantics.md).
 
+## Amendment 2026-12-08 (review of PR #14)
+
+- **Legacy rows are never adopted.** Version 13 bookkeeping (scope `''`) is not re-labelled with the account key of the next sign in. Doing so gave the previous account's queue, versions and memberships to a different account (confirmed hole). Rows stay under `''` and are used only while no account key is set (the upgraded session that built them). The cost is that unsent changes of that old session are stranded. Test: `AccountIsolationTest` (upgraded install, different account).
+- **403 and 404 are retried a few times before they are parked.** A proxy or gateway can answer them transiently (deployments), and a wrong server is still found quickly: `RetryPolicy.refusalAttempts` is 3, with the normal jittered backoff, then the batch is FAILED for the user to retry. 409 stays terminal at once. Test: `ErrorClassificationTest`.
+- **Document sync keeps the old rule.** `DocumentSyncEngine` has no per-entry budget or Retry-After handling; it is bounded only by the worker's five runs. See OI-160.
+
 ## Consequences
 
 - Switching accounts leaves the previous account's pending changes unsent until the user signs in to that account again. The UI shows pending and failed counts.

@@ -22,6 +22,12 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <p>**Logout.** Default: tokens cleared, sync off, all activities stay and are visible, the account&#x27;s queue is retained for a later return. Optional removal deletes only activities that the server has acknowledged (no queued or failed change); the rest stay as local-only, and the account&#x27;s bookkeeping is dropped.</p>
 <p>**Deletion.** Synchronized-data deletion (<code>DELETE /api/v1/sync/data</code>) and account deletion (<code>DELETE /api/v1/account</code>) both need the password. A refusal changes nothing locally. On success the device copies stay local-only unless the user also asks to remove them.</p>
 <p>**Errors.** <code>FailureKind</code> and <code>RetryPolicy</code> in <code>core-sync</code> (docs/architecture/synchronization-semantics.md).</p>
+<h2>Amendment 2026-12-08 (review of PR #14)</h2>
+<ul>
+<li>**Legacy rows are never adopted.** Version 13 bookkeeping (scope <code>&#x27;&#x27;</code>) is not re-labelled with the account key of the next sign in. Doing so gave the previous account&#x27;s queue, versions and memberships to a different account (confirmed hole). Rows stay under <code>&#x27;&#x27;</code> and are used only while no account key is set (the upgraded session that built them). The cost is that unsent changes of that old session are stranded. Test: <code>AccountIsolationTest</code> (upgraded install, different account).</li>
+<li>**403 and 404 are retried a few times before they are parked.** A proxy or gateway can answer them transiently (deployments), and a wrong server is still found quickly: <code>RetryPolicy.refusalAttempts</code> is 3, with the normal jittered backoff, then the batch is FAILED for the user to retry. 409 stays terminal at once. Test: <code>ErrorClassificationTest</code>.</li>
+<li>**Document sync keeps the old rule.** <code>DocumentSyncEngine</code> has no per-entry budget or Retry-After handling; it is bounded only by the worker&#x27;s five runs. See OI-160.</li>
+</ul>
 <h2>Consequences</h2>
 <ul>
 <li>Switching accounts leaves the previous account&#x27;s pending changes unsent until the user signs in to that account again. The UI shows pending and failed counts.</li>

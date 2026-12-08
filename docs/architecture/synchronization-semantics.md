@@ -33,9 +33,9 @@ Every change has a stable id and a version. The server answers a repeated change
 | NETWORK | `IOException` | retry with backoff, jitter, budget |
 | TIMEOUT | `SocketTimeoutException`, HTTP 408 | same |
 | UNAUTHORIZED | HTTP 401 | refresh once (single flight), else `AUTH_REQUIRED`; entries stay queued |
-| FORBIDDEN | HTTP 403 | terminal for the whole request: entries move to FAILED, no retry |
-| NOT_FOUND | HTTP 404 | terminal, same (wrong server or route) |
-| CONFLICT | HTTP 409 | terminal, same |
+| FORBIDDEN | HTTP 403 | a proxy or gateway may answer it, so the batch is retried with backoff `RetryPolicy.refusalAttempts` (3) times, then every entry moves to FAILED (wrong server, route or permission) |
+| NOT_FOUND | HTTP 404 | same as 403 |
+| CONFLICT | HTTP 409 | terminal at once for the whole request: entries move to FAILED, no retry |
 | RATE_LIMITED | HTTP 429 | retry; `Retry-After` (seconds or HTTP date) is a minimum delay, at most 6 h |
 | SERVER | HTTP 5xx, unreadable response | retry with backoff, jitter, budget |
 | VALIDATION | other 4xx (400, 413, 422) and `REJECTED` results | the one change moves to FAILED; the others in the batch continue |
@@ -50,3 +50,4 @@ The WorkManager worker returns `retry` for an offline outcome at most 4 times (`
 
 - Session RPE and laps are stored locally (schema v12) but are not in the sync contract (OI-155). The activity DTO has no field for them and the backend rejects unknown content hashes, so adding them is a contract version change.
 - Documents are not owned per account (OI-154).
+- The retry kinds, the 8-attempt budget, jitter, Retry-After and the 403/404 retry above apply to the activity outbox only. `DocumentSyncEngine` (workouts, plans, goal, profile) reports a retryable failure as `OFFLINE_RETRY` without a kind, budget or Retry-After, bounded only by the worker's five runs (OI-160).

@@ -8,7 +8,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Room</td><td>Not used. `SQLiteOpenHelper` with explicit SQL (`SchemaMigrations`)</td><td>None. Column and table names are strings, not reflected members</td></tr>
 <tr><td>kotlinx.serialization</td><td>Not used. JSON goes through `org.json`</td><td>None</td></tr>
 <tr><td>OkHttp, Ktor client</td><td>Not used in the app. `HttpSyncTransport` uses `HttpURLConnection`. Ktor and Netty are backend only</td><td>None</td></tr>
-<tr><td>WorkManager</td><td>`SyncWorker`, `RecordingWorker` are created by name from stored work specs</td><td>Keep both classes&#x27; `(Context, WorkerParameters)` constructors (`-keep ... extends androidx.work.ListenableWorker`). WorkManager&#x27;s own consumer rules keep its internals (`WorkDatabase_Impl` is checked below)</td></tr>
+<tr><td>WorkManager</td><td>`SyncWorker` is created by name from stored work specs. `RecordingWorker` is not a WorkManager worker (a plain persistence thread class) and has no keep rule</td><td>Keep the `(Context, WorkerParameters)` constructors of `ListenableWorker` subclasses (`-keep ... extends androidx.work.ListenableWorker`). WorkManager&#x27;s own consumer rules keep its internals (`WorkDatabase_Impl` is checked below)</td></tr>
 <tr><td>Manifest components</td><td>`RecoveredFitnessApplication`, `AppActivity`, `RecordingService`</td><td>AAPT2 generates keep rules from the manifest</td></tr>
 <tr><td>MapLibre, Health Connect, Compose, AndroidX</td><td>Ship consumer rules</td><td>None added</td></tr>
 <tr><td>FileProvider</td><td>Class from AndroidX</td><td>Manifest rule</td></tr>
@@ -17,7 +17,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <h3>What was checked</h3>
 <ul>
 <li><code>./gradlew :app:assembleRelease</code> succeeds with R8 on (per-ABI and universal unsigned APKs). The universal APK was 53 MB; the per-ABI APKs are 13 to 17 MB.</li>
-<li><code>scripts/check-release-r8.sh</code> reads <code>mapping.txt</code> and fails when the application class, <code>AppActivity</code>, <code>RecordingService</code>, <code>RecordingWorker</code>, <code>SyncWorker</code> or <code>androidx.work.impl.WorkDatabase_Impl</code> were renamed or removed. It also reports that an internal class (<code>TokenVault</code>) is obfuscated, which shows obfuscation is active.</li>
+<li><code>scripts/check-release-r8.sh</code> reads <code>mapping.txt</code> and fails when the application class, <code>AppActivity</code>, <code>RecordingService</code>, <code>SyncWorker</code> or <code>androidx.work.impl.WorkDatabase_Impl</code> were renamed or removed. It also reports that an internal class (<code>TokenVault</code>) is obfuscated, which shows obfuscation is active.</li>
 <li><code>:app:lintRelease</code> passes on the minified variant.</li>
 <li>Debug unit tests (Robolectric) run unminified. Release minification is not exercised by them.</li>
 </ul>

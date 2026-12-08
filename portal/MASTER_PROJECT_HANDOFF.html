@@ -9,6 +9,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 </ul>
 <h2>Exact revisions</h2>
 <p>Pull request: [#14](https://github.com/suraj-singh12/fitness-app/pull/14) from <code>product/integration</code> into <code>main</code>, open and not merged. GitHub master tracker: [#16](https://github.com/suraj-singh12/fitness-app/issues/16).</p>
+<p>Review fixes (PR #14 review 2026-12-08, OI-159, OI-160): the commit after <code>045ddd0</code> (<code>fix: address PR #14 review ...</code>) changed code. At that revision the workspace build passed and 556 tests passed (1 optional skipped; app 239, backend 48, core-sync 61, others unchanged); <code>docs/verification/final-verification.md</code> lists what was not rerun (fresh clone, backend e2e and load). Changes: pre-v14 sync bookkeeping is never adopted by another account, the foreground notification is posted before the worker answers, 403 and 404 get 3 backed-off attempts, sign-out text, share cleanup, R8 rule for <code>RecordingWorker</code> removed. Open: document sync has no retry budget (OI-160). The paragraph below describes <code>17f9f08</code>.</p>
 <p>Verified code revision: <code>17f9f08</code>. The final commit of this handoff contains documentation, diagrams, the portal and verification records only. Its id is the tip of <code>product/integration</code> (<code>git log -1 product/integration</code>) and is reported to the orchestrator; it is not written here, because writing it would change the commit. Results at <code>17f9f08</code> (<code>docs/verification/final-verification.md</code>): 552 tests, 0 failures, 1 optional fixture test skipped (app 238, backend 48 on real PostgreSQL 16.2, core-sync 58, core-export 60, core-recording 51, core-analytics 44, core-sensors 23, core-domain 20, core-maps 10). The same results came from a fresh <code>git clone</code> with an empty Gradle home and dependency verification on. Also passed: assembleDebug, minified unsigned assembleRelease, assembleDebugAndroidTest, the reference-server, backend and benchmarks builds, <code>scripts/check-release-r8.sh</code>, <code>scripts/backend-e2e.sh</code> (114 of 114), and an OSV scan of the shipped runtime SBOM (no issues).</p>
 <p>Commits of the PR #14 completion task (<code>.agents/tasks/task-pr14-completion/</code>):</p>
 <table>
@@ -22,6 +23,8 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>`64fa4b6`</td><td>FEAT-007 training intelligence on screen, configurable recovery rules, frontend audit</td></tr>
 <tr><td>`17f9f08`</td><td>FEAT-008 fresh-checkout fix (Robolectric SDK 34 jar, verification metadata, OI-158)</td></tr>
 <tr><td>after `17f9f08`</td><td>FEAT-008 traceability matrix, evidence index, final verification, issue reconciliation, docs, diagrams, portal</td></tr>
+<tr><td>`045ddd0`</td><td>docs: traceability matrix, evidence index, final verification, GitHub issue reconciliation, handoff, diagrams, portal</td></tr>
+<tr><td>after `045ddd0`</td><td>PR #14 review fixes (OI-159, OI-160)</td></tr>
 </table>
 <p>Earlier history (product-delivery plan, <code>.agents/tasks/task-product-delivery/</code>):</p>
 <table>

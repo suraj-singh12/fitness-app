@@ -7,6 +7,20 @@ Environment: Linux x86_64, 8 CPUs, JDK 17.0.2, Gradle 8.13 wrapper with `--no-da
 
 This report puts every check in exactly one of six classes: Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner acceptance.
 
+## Re-verification after the review fixes (task-pr14-completion, review 2026-12-08-025230)
+
+Code revision: the commit named `fix: address PR #14 review ...` on `product/integration` (parent `045ddd0`; its id is in `MASTER_PROJECT_HANDOFF.md`). Same commands and environment as below. The results in the sections that follow describe revision `17f9f08` and are kept as history; this section supersedes their counts.
+
+| Check | Result |
+|---|---|
+| Workspace build: `assembleDebug`, `assembleRelease`, `assembleDebugAndroidTest`, `:reference-server:build`, `:backend:build`, `:benchmarks:build`, with `cleanTest` first | Passed. `BUILD SUCCESSFUL`, exit 0 |
+| Workspace tests | Passed. 556 tests, 0 failures, 0 errors, 1 skipped (the optional interop fixture test): app 239, backend 48 (PostgreSQL 16.2, `BACKEND_TEST_REQUIRE_PG_TOOLS=true`, 0 skipped), core-analytics 44, core-domain 20, core-export 60 (1 skipped), core-maps 10, core-recording 51, core-sensors 23, core-sync 61 |
+| New tests | `AccountIsolationTest` upgraded v13 install signs in as another account (confirmed to fail with the old `adoptLegacyScope`, run with it restored: 1 of 21 failed); `ErrorClassificationTest` gateway 403/404 retried then parked, a cleared gateway refusal is delivered, 409 immediate; `DocumentSyncEngineTest` version-0 edit against an existing server copy |
+| `scripts/check-release-r8.sh` | Passed. 6 of 6 lines ok (5 required names kept, `TokenVault` obfuscated). It no longer lists `RecordingWorker` (OI-159); the earlier "7 of 7" counted a class whose keep rule matched nothing |
+| Fresh `git clone` with an empty Gradle home | Not executed for this revision. The change touches no dependency, build script or verification metadata (only `proguard-rules.pro`, which was exercised by `assembleRelease`). The last fresh-clone proof is at `17f9f08` below |
+| `scripts/backend-e2e.sh`, `backend-load.sh`, `backend-explain.sh` | Not rerun. Backend code is unchanged. Note on the load results: they were measured at `f62651b` before the V3 index (`c3802ad`), so the load figures do not include the index. The index is evidenced by the Q10 plan in `evidence/backend-db/explain.md` only |
+| Foreground start deadline, stop continuation, share cleanup on a device | Hardware-dependent. Covered by Robolectric tests only (`RecordingOffMainThreadTest`, `RecordingPersistenceFaultTest`, `RecordingServiceRestartTest`); no device run |
+
 ## Commands
 
 Workspace run:

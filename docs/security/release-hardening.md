@@ -11,7 +11,7 @@ What the app uses, and therefore what needs keep rules:
 | Room | Not used. `SQLiteOpenHelper` with explicit SQL (`SchemaMigrations`) | None. Column and table names are strings, not reflected members |
 | kotlinx.serialization | Not used. JSON goes through `org.json` | None |
 | OkHttp, Ktor client | Not used in the app. `HttpSyncTransport` uses `HttpURLConnection`. Ktor and Netty are backend only | None |
-| WorkManager | `SyncWorker`, `RecordingWorker` are created by name from stored work specs | Keep both classes' `(Context, WorkerParameters)` constructors (`-keep ... extends androidx.work.ListenableWorker`). WorkManager's own consumer rules keep its internals (`WorkDatabase_Impl` is checked below) |
+| WorkManager | `SyncWorker` is created by name from stored work specs. `RecordingWorker` is not a WorkManager worker (a plain persistence thread class) and has no keep rule | Keep the `(Context, WorkerParameters)` constructors of `ListenableWorker` subclasses (`-keep ... extends androidx.work.ListenableWorker`). WorkManager's own consumer rules keep its internals (`WorkDatabase_Impl` is checked below) |
 | Manifest components | `RecoveredFitnessApplication`, `AppActivity`, `RecordingService` | AAPT2 generates keep rules from the manifest |
 | MapLibre, Health Connect, Compose, AndroidX | Ship consumer rules | None added |
 | FileProvider | Class from AndroidX | Manifest rule |
@@ -21,7 +21,7 @@ Stack traces: `SourceFile` and `LineNumberTable` are kept, and the source file n
 ### What was checked
 
 - `./gradlew :app:assembleRelease` succeeds with R8 on (per-ABI and universal unsigned APKs). The universal APK was 53 MB; the per-ABI APKs are 13 to 17 MB.
-- `scripts/check-release-r8.sh` reads `mapping.txt` and fails when the application class, `AppActivity`, `RecordingService`, `RecordingWorker`, `SyncWorker` or `androidx.work.impl.WorkDatabase_Impl` were renamed or removed. It also reports that an internal class (`TokenVault`) is obfuscated, which shows obfuscation is active.
+- `scripts/check-release-r8.sh` reads `mapping.txt` and fails when the application class, `AppActivity`, `RecordingService`, `SyncWorker` or `androidx.work.impl.WorkDatabase_Impl` were renamed or removed. It also reports that an internal class (`TokenVault`) is obfuscated, which shows obfuscation is active.
 - `:app:lintRelease` passes on the minified variant.
 - Debug unit tests (Robolectric) run unminified. Release minification is not exercised by them.
 

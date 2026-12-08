@@ -27,9 +27,9 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>NETWORK</td><td>`IOException`</td><td>retry with backoff, jitter, budget</td></tr>
 <tr><td>TIMEOUT</td><td>`SocketTimeoutException`, HTTP 408</td><td>same</td></tr>
 <tr><td>UNAUTHORIZED</td><td>HTTP 401</td><td>refresh once (single flight), else `AUTH_REQUIRED`; entries stay queued</td></tr>
-<tr><td>FORBIDDEN</td><td>HTTP 403</td><td>terminal for the whole request: entries move to FAILED, no retry</td></tr>
-<tr><td>NOT_FOUND</td><td>HTTP 404</td><td>terminal, same (wrong server or route)</td></tr>
-<tr><td>CONFLICT</td><td>HTTP 409</td><td>terminal, same</td></tr>
+<tr><td>FORBIDDEN</td><td>HTTP 403</td><td>a proxy or gateway may answer it, so the batch is retried with backoff `RetryPolicy.refusalAttempts` (3) times, then every entry moves to FAILED (wrong server, route or permission)</td></tr>
+<tr><td>NOT_FOUND</td><td>HTTP 404</td><td>same as 403</td></tr>
+<tr><td>CONFLICT</td><td>HTTP 409</td><td>terminal at once for the whole request: entries move to FAILED, no retry</td></tr>
 <tr><td>RATE_LIMITED</td><td>HTTP 429</td><td>retry; `Retry-After` (seconds or HTTP date) is a minimum delay, at most 6 h</td></tr>
 <tr><td>SERVER</td><td>HTTP 5xx, unreadable response</td><td>retry with backoff, jitter, budget</td></tr>
 <tr><td>VALIDATION</td><td>other 4xx (400, 413, 422) and `REJECTED` results</td><td>the one change moves to FAILED; the others in the batch continue</td></tr>
@@ -41,4 +41,5 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <ul>
 <li>Session RPE and laps are stored locally (schema v12) but are not in the sync contract (OI-155). The activity DTO has no field for them and the backend rejects unknown content hashes, so adding them is a contract version change.</li>
 <li>Documents are not owned per account (OI-154).</li>
+<li>The retry kinds, the 8-attempt budget, jitter, Retry-After and the 403/404 retry above apply to the activity outbox only. <code>DocumentSyncEngine</code> (workouts, plans, goal, profile) reports a retryable failure as <code>OFFLINE_RETRY</code> without a kind, budget or Retry-After, bounded only by the worker&#x27;s five runs (OI-160).</li>
 </ul></main></body></html>

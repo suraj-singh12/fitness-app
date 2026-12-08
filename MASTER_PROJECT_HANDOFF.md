@@ -12,6 +12,8 @@ This is the current-state entry point. Read it after `README.md` and `START_HERE
 
 Pull request: [#14](https://github.com/suraj-singh12/fitness-app/pull/14) from `product/integration` into `main`, open and not merged. GitHub master tracker: [#16](https://github.com/suraj-singh12/fitness-app/issues/16).
 
+Review fixes (PR #14 review 2026-12-08, OI-159, OI-160): the commit after `045ddd0` (`fix: address PR #14 review ...`) changed code. At that revision the workspace build passed and 556 tests passed (1 optional skipped; app 239, backend 48, core-sync 61, others unchanged); `docs/verification/final-verification.md` lists what was not rerun (fresh clone, backend e2e and load). Changes: pre-v14 sync bookkeeping is never adopted by another account, the foreground notification is posted before the worker answers, 403 and 404 get 3 backed-off attempts, sign-out text, share cleanup, R8 rule for `RecordingWorker` removed. Open: document sync has no retry budget (OI-160). The paragraph below describes `17f9f08`.
+
 Verified code revision: `17f9f08`. The final commit of this handoff contains documentation, diagrams, the portal and verification records only. Its id is the tip of `product/integration` (`git log -1 product/integration`) and is reported to the orchestrator; it is not written here, because writing it would change the commit. Results at `17f9f08` (`docs/verification/final-verification.md`): 552 tests, 0 failures, 1 optional fixture test skipped (app 238, backend 48 on real PostgreSQL 16.2, core-sync 58, core-export 60, core-recording 51, core-analytics 44, core-sensors 23, core-domain 20, core-maps 10). The same results came from a fresh `git clone` with an empty Gradle home and dependency verification on. Also passed: assembleDebug, minified unsigned assembleRelease, assembleDebugAndroidTest, the reference-server, backend and benchmarks builds, `scripts/check-release-r8.sh`, `scripts/backend-e2e.sh` (114 of 114), and an OSV scan of the shipped runtime SBOM (no issues).
 
 Commits of the PR #14 completion task (`.agents/tasks/task-pr14-completion/`):
@@ -27,6 +29,8 @@ Commits of the PR #14 completion task (`.agents/tasks/task-pr14-completion/`):
 | `64fa4b6` | FEAT-007 training intelligence on screen, configurable recovery rules, frontend audit |
 | `17f9f08` | FEAT-008 fresh-checkout fix (Robolectric SDK 34 jar, verification metadata, OI-158) |
 | after `17f9f08` | FEAT-008 traceability matrix, evidence index, final verification, issue reconciliation, docs, diagrams, portal |
+| `045ddd0` | docs: traceability matrix, evidence index, final verification, GitHub issue reconciliation, handoff, diagrams, portal |
+| after `045ddd0` | PR #14 review fixes (OI-159, OI-160) |
 
 Earlier history (product-delivery plan, `.agents/tasks/task-product-delivery/`):
 
