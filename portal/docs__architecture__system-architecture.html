@@ -8,7 +8,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Language</td><td>Kotlin</td><td>Native Android support, concise domain modeling, coroutine interop</td><td>implemented</td></tr>
 <tr><td>Build</td><td>Gradle multi-module with committed wrapper</td><td>Reproducible fresh-checkout builds and independently testable modules</td><td>implemented</td></tr>
 <tr><td>UI</td><td>Jetpack Compose (Material 3) five-tab shell, `ui/AppActivity`</td><td>Single-activity state-driven UI with testable view models. The View `MainActivity` was removed (FEAT-008)</td><td>implemented; device and accessibility acceptance pending</td></tr>
-<tr><td>Persistence</td><td>SQLiteOpenHelper</td><td>Explicit transaction/migration control while schema evolves rapidly</td><td>implemented through schema v13</td></tr>
+<tr><td>Persistence</td><td>SQLiteOpenHelper</td><td>Explicit transaction/migration control while schema evolves rapidly</td><td>implemented through schema v14</td></tr>
 <tr><td>Room</td><td>Deferred, not rejected</td><td>Useful when schema stabilizes; no unnecessary framework migration</td><td>documented decision</td></tr>
 <tr><td>Recording</td><td>Foreground service plus pure state machine</td><td>Platform lifecycle isolation and deterministic unit tests</td><td>implemented</td></tr>
 <tr><td>State propagation</td><td>`RecordingStateCenter` StateFlow</td><td>Service is authoritative; UI observes rather than owning conflicting recording state</td><td>implemented</td></tr>

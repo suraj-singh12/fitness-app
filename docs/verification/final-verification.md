@@ -1,73 +1,123 @@
-# Final verification (FEAT-007)
+# Final verification (PR #14 completion, FEAT-008 of task-pr14-completion)
 
-Date: 2026-12-07T18:42Z (UTC), refreshed after the review follow-up (the FEAT-007 run of 409 tests is superseded)
-Branch: `product/integration`
-Code revision: `e7853de` (the review follow-up commit, `fix: address review findings ...`). The recorded run built the working tree that this commit contains; the commits after it change only documentation, the portal and verification records. The earlier FEAT-007 verification was at `a7878d6`.
-Environment: JDK 17.0.2, Gradle 8.13 wrapper with `--no-daemon`, Android SDK platform 36 and build-tools 35/36, PostgreSQL 16.2 from the `pgserver` wheel started by `scripts/test-postgres.sh` (trust auth on 127.0.0.1, port 54329) in the same shell as Gradle. 8 CPUs, Linux. No Android device, no `/dev/kvm`, no container daemon.
+Date: 2026-12-08, 02:10Z to 02:45Z (UTC).
+Branch: `product/integration`. Pull request: [#14](https://github.com/suraj-singh12/fitness-app/pull/14).
+Code revision verified: `17f9f08` (`fix: resolve both Robolectric android-all jars on a fresh checkout ...`). The commit after it contains only documentation, diagrams, the portal and these verification records. Its id is recorded in `MASTER_PROJECT_HANDOFF.md`.
+Environment: Linux x86_64, 8 CPUs, JDK 17.0.2, Gradle 8.13 wrapper with `--no-daemon`, AGP 8.13.1, Android SDK platform 36, build-tools 35 and 36. PostgreSQL 16.2 from the pinned bundle in `scripts/fetch-postgres-tools.sh`, started by `scripts/test-postgres.sh` in the same shell as Gradle, with `BACKEND_TEST_REQUIRE_PG_TOOLS=true` so the backend backup test fails instead of skipping when `pg_dump` is missing. No Android device and no `/dev/kvm`.
 
-## Command
+This report puts every check in exactly one of six classes: Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner acceptance.
+
+## Commands
+
+Workspace run:
 
 ```sh
 source /projects/sandbox/.tc/env.sh
-export PG_BIN=/projects/sandbox/.tc/pgserver/pgserver/pginstall/bin
+export BACKEND_TEST_REQUIRE_PG_TOOLS=true
 eval "$(scripts/test-postgres.sh start)"
-./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home --continue \
+./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home --continue cleanTest \
   :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest \
   :core-domain:test :core-recording:test :core-export:test :core-sensors:test :core-sync:test \
-  :core-analytics:test :core-maps:test :reference-server:build :backend:build :benchmarks:build
+  :core-analytics:test :core-maps:test :reference-server:test :reference-server:build :backend:build :benchmarks:build
 scripts/test-postgres.sh stop
+./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home :app:testDebugUnitTest --rerun
+scripts/check-release-r8.sh
+scripts/backend-e2e.sh
 ```
 
-## Result
+Fresh checkout run: `git clone` of the local repository into `/projects/sandbox/.tc/fresh10/repo` (outside the repository), `GRADLE_USER_HOME` set to a new empty directory, dependency verification on (`gradle/verification-metadata.xml`, wrapper `distributionSha256Sum`). Then the same test and build tasks as above, with PostgreSQL started in the same shell.
 
-Gradle: `BUILD SUCCESSFUL in 1m 17s`, exit code 0. This run did not use `--rerun-tasks`, so modules whose inputs had not changed since the previous run in the same session reused their earlier result (the module XML below is from the run that last executed each test task; every test source and main source of the changed modules was rebuilt and executed: `:app:testDebugUnitTest`, `:backend:test`, `:core-analytics:test`, `:core-export:test`, `:core-sync:test`).
+## Passed
 
-## Test results (from the JUnit XML in each module's `build/test-results`)
+| Check | Result |
+|---|---|
+| Workspace build: `assembleDebug`, `assembleRelease` (R8 minified, resource shrinking, lint vital), `assembleDebugAndroidTest`, `:reference-server:build`, `:backend:build`, `:benchmarks:build` | `BUILD SUCCESSFUL`, exit 0 |
+| Workspace tests (JUnit XML in each module's `build/test-results`) | 552 tests, 0 failures, 0 errors, 1 skipped (table below) |
+| Fresh clone at `17f9f08`, empty Gradle home, dependency verification on | `BUILD SUCCESSFUL in 4m 25s`, 173 tasks executed, 552 tests, 0 failures, 1 skipped |
+| `scripts/check-release-r8.sh` on the release mapping | 7 of 7 checks ok (service, worker and WorkManager names kept, `TokenVault` obfuscated) |
+| `scripts/backend-e2e.sh` (real distribution, PostgreSQL with fsync on) | 114 passed, 0 failed (`evidence/backend-e2e/summary.md`) |
+| `:backend:test` against PostgreSQL 16.2 with real `pg_dump` and `pg_restore` | 48 tests, 0 skipped |
+| OSV scan (osv-scanner 2.7.1) of the shipped runtime SBOM (`:app` release, `:backend`, `:reference-server`, `:benchmarks` runtime classpaths, 187 packages) | No issues found. The SBOM was generated in FEAT-005 (2026-12-08 01:38Z). Runtime dependencies have not changed since; `17f9f08` changed only a test-only configuration |
+| Diagrams re-rendered with the Mermaid CLI (`tools/render_diagrams.sh`) after their sources were updated for the persistence worker and scoped sync | 4 sources changed, all rendered |
+| Portal regenerated (`python3 tools/generate_portal.py`) | written to `portal/` |
 
-| Task | Result files | Tests | Failures | Errors | Skipped |
+| Module | Result files | Tests | Failures | Errors | Skipped |
 |---|---|---|---|---|---|
-| `:app:test`DebugUnitTest | 29 | 179 | 0 | 0 | 0 |
-| `:backend:test` | 6 | 45 | 0 | 0 | 0 |
-| `:core-analytics:test` | 2 | 35 | 0 | 0 | 0 |
-| `:core-domain:test` | 3 | 19 | 0 | 0 | 0 |
-| `:core-export:test` | 4 | 36 | 0 | 0 | 0 |
+| `:app:testDebugUnitTest` | 36 | 238 | 0 | 0 | 0 |
+| `:backend:test` | 7 | 48 | 0 | 0 | 0 |
+| `:core-analytics:test` | 3 | 44 | 0 | 0 | 0 |
+| `:core-domain:test` | 3 | 20 | 0 | 0 | 0 |
+| `:core-export:test` | 5 | 60 | 0 | 0 | 1 |
 | `:core-maps:test` | 3 | 10 | 0 | 0 | 0 |
 | `:core-recording:test` | 9 | 51 | 0 | 0 | 0 |
 | `:core-sensors:test` | 5 | 23 | 0 | 0 | 0 |
-| `:core-sync:test` | 9 | 49 | 0 | 0 | 0 |
+| `:core-sync:test` | 10 | 58 | 0 | 0 | 0 |
+| `:reference-server:test` | 0 | NO-SOURCE (its contract is exercised by `core-sync` tests) | | | |
 
-Total: 447 tests, 0 failures, 0 errors, 0 skipped. `reference-server` has no tests of its own (`:reference-server:test NO-SOURCE`); its contract is exercised by `core-sync` tests. The backend tests ran against the real PostgreSQL 16 (none skipped; they skip only when `BACKEND_TEST_PG_URL` is unset).
+The skipped test is `ExchangeRobustnessTest` "third party fit gpx and tcx files decode when provided". It runs only when `INTEROP_FIXTURES_DIR` points to external fixture files, which are not committed. Those files were checked separately in FEAT-004 (`docs/interoperability/independent-validation.md`). The skip is optional input, not an environment block.
 
-Earlier documentation quoted 50 tests (baseline), 30 backend tests and, at FEAT-007, 409 tests. Those numbers are historical. The 38 tests added by the review follow-up are in `HttpSessionTransportTest`, `ServerAddressTest`, `YouViewModelTest`, `SyncTests`, `RecordingLifecycleTest`, `InsightsComposeTest`, `AuthAndQuotaHardeningTest`, `ImportHardeningTest` and `InsightsTest`. The refresh single-flight test was confirmed to fail when the lock is removed.
+Earlier totals (50 at the baseline, 409 and 447 on 2026-12-07, 480 and 529 during this task) are historical.
 
-## Build artefacts
+## Failed
 
-All of the following were produced: debug APKs (universal, arm64-v8a, armeabi-v7a, x86_64), unsigned release APKs (the same four), and the androidTest APK. `lintVitalRelease` ran as part of `assembleRelease` and passed. SHA-256 values: `docs/verification/artifact-checksums.md`.
+| Check | Result |
+|---|---|
+| None at the verified revision | |
 
-## Benchmarks
+Found and fixed during this verification. The first fresh clone (at `64fa4b6`) failed, so the workspace results alone did not prove the build reproducible:
 
-`:benchmarks:run` was executed separately. Raw output is in `benchmarks/results/2026-12-07-calculation.txt`:
+1. Dependency verification rejected three build-script artifacts that had no checksums (`guava-parent-33.3.1-jre.pom`, `junit-bom-5.10.2.module`, `kotlinx-coroutines-bom-1.6.4.pom`).
+2. After that, 212 Robolectric tests failed with `Path is not a file: .../android-all-instrumented-14-robolectric-10818077-i7.jar`. `app/build.gradle` declared both android-all jars in one configuration, and Gradle conflict resolution kept only the newer one. The workspace passed only because an old copy of the SDK 34 jar was left in `app/build/`.
 
-```
-# Raw output of ./gradlew :benchmarks:run at a7878d6 (working tree with FEAT-007 documentation changes), 2026-12-07T18:08:51Z
-# Host: 8 CPUs, AMD EPYC 7R13 Processor, JDK 17.0.2, shared build sandbox, no device. Synthetic deterministic data, JVM only.
-benchmark=calculation points=100000 accepted=100000 rejected=0 elapsedMs=79 memoryDeltaMb=3.42
-benchmark=gpx-export points=100000 bytes=12512480 elapsedMs=317
-benchmark=gpx-import points=100000 elapsedMs=890
-environment=jvm-17.0.2 host-utc-2026-12-07T18:08:46.216358896Z deterministic-synthetic
-```
+Fix in `17f9f08`: one configuration per jar, and verification metadata regenerated from an empty Gradle home as described in `docs/security/release-hardening.md`. The SHA-256 of the newly recorded SDK 34 jar matches the copy Maven Central served earlier. Recorded as OI-158 (resolved).
 
-These are JVM timings on synthetic data on a shared sandbox host. They are not device measurements. The Robolectric incremental persistence benchmark (`RecordingPersistenceBenchmarkTest`) runs inside `:app:testDebugUnitTest`; its earlier recorded result is in `benchmarks/results/2026-12-06-calculation.txt`.
+## Not executed
 
-## What was not run
+| Check | Reason |
+|---|---|
+| `docs/testing/physical-device-acceptance.md` (D-01 to D-22) | No device. Listed under Hardware-dependent |
+| Instrumented tests (`app-debug-androidTest.apk`) | Compiled only. Needs a device or an accelerated emulator |
+| `scripts/backend-load.sh` and `scripts/backend-explain.sh` | Not rerun. The 2026-12-08 results in `evidence/backend-load/result.md` and `evidence/backend-db/explain.md` (FEAT-006) still apply, because backend code has not changed since `c3802ad` |
+| trivy and gitleaks | Not rerun. FEAT-005 results in `docs/security/dependency-scan.md`. The only later dependency change is test-only |
+| CI service | None is configured (AGENTS.md: avoid unnecessary GitHub Actions) |
 
-- `:app:connectedDebugAndroidTest` and any device test (no device).
-- Unmodified `docker compose up` (sandbox podman lacks nftables and scheduled healthchecks; the image and services ran with a host network override, see `docs/verification/container-probe.md`).
-- A dependency vulnerability scan.
-- Penetration and fuzz tests, soak tests, and load beyond the bounded run in `evidence/backend-load`.
+## Environmentally blocked
 
-## Other checks in FEAT-007
+| Check | Exact blocker |
+|---|---|
+| Android emulator | No `/dev/kvm` and no vmx or svm CPU flags. A software emulator never finished boot earlier (OI-102). Not retried |
+| Unmodified `docker compose up` for the backend | Docker CLI is podman without nftables for bridge networks, healthchecks are not scheduled, and cgroups are read-only on rebuild. The image did build and run, and the compose services ran with a host network override (`docs/verification/container-probe.md`) |
+| Maven Central from this host (transient) | `repo.maven.apache.org` and `repo1.maven.org` answered HTTP 429 during the fresh clone. That run used the Google Cloud mirror of Maven Central through an init script outside the repository (`maven-central.storage-download.googleapis.com`). The mirror serves the same artifacts, and Gradle checked every one against the committed SHA-256 values. The repository itself still declares only `google()`, `mavenCentral()` and the plugin portal |
 
-- Diagrams: five Mermaid sources rendered to SVG with `@mermaid-js/mermaid-cli` 12.2.0 and its headless Chrome (installed with npm from the public registry, the same `mmdc` invocation as `tools/render_diagrams.sh`; the SVG files in `docs/diagrams/` are that tool's output, not hand-written).
-- Portal: regenerated with `python3 tools/generate_portal.py` (60 pages). A scripted check of every `href` and `src` in `portal/*.html` found 1369 internal references and 0 missing targets.
-- Licence inventory: `tools/licence_inventory.py` over four resolved classpaths.
+## Hardware-dependent
+
+These items have no device evidence. None is accepted. Evidence must follow `docs/testing/physical-device-acceptance.md`.
+
+- Foreground recording, notification, permissions, process death, reboot, and ANR or latency during finalization (#7, OI-118, OI-148)
+- GPS accuracy per sport (#2, OI-110)
+- BLE heart rate, cycling speed and cadence, power, and running sensors (#4, OI-103, OI-129)
+- Health Connect provider, permissions and export (#12, OI-104)
+- MapLibre rendering, attribution and map cursor (#1, OI-131)
+- Visual UI, TalkBack, font scale, rotation and tablet (#6, OI-105)
+- Keystore token vault, WorkManager under Doze, and sync from a device (#13, OI-127, OI-131)
+- Minified release build at run time (#8, OI-143)
+- Share sheet, document pickers, and import of our exports into other apps (#5, OI-134, OI-157)
+- Battery, memory, thermal and database growth (#9, OI-111)
+
+## Awaiting owner acceptance
+
+- Production backend scope, hosting and TLS (#13)
+- Map tile provider and offline packs (#1, OI-106)
+- ADR 0016 (no database encryption) and the legal items in `docs/security/privacy-policy.md` (#10, OI-143, OI-144)
+- Review of ADR 0011, 0014 and 0015 (#5, #13)
+- Release signing key custody and distribution (#8, OI-115)
+- Project licence (none selected)
+- Domain review of analytics formulas and coaching thresholds (OI-124, OI-141)
+- Independent documentation review (#11)
+- Scope decisions: social features, route planning, more sports, grade-adjusted pace (OI-117, OI-125)
+- Supply of the original investigation archive and the REA documents (OI-147)
+- Review and merge of pull request #14
+
+## Artefacts
+
+Paths and SHA-256 values: `docs/verification/artifact-checksums.md`. The installable debug APK is `app/build/outputs/apk/debug/app-universal-debug.apk`. The unsigned release APK is `app/build/outputs/apk/release/app-universal-release-unsigned.apk`. APKs are git-ignored and not committed.

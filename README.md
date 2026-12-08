@@ -9,18 +9,18 @@ This repository is an engineering baseline, not a production release. It does no
 - Foreground GPS activity recording with start, pause, resume, lap, stop, discard, quality filtering, optional auto-pause and interruption recovery. Twelve sports, manual activity entry and session RPE.
 - Sport-aware distance, speed, pace, moving time, elevation and split calculations.
 - Incremental SQLite persistence (schema v14), explicit migrations, transactional saves, activity history, editing, deletion, goals and saved routes.
-- Compose five-tab UI (Today, Activities, Record, Training, You) with light and dark themes, activity charts with a map cursor, and Insights (training load, personal bests, critical speed, drift, decoupling).
+- Compose five-tab UI (Today, Activities, Record, Training, You) with light and dark themes, activity charts with a map cursor, and Insights (training load with an interactive chart, personal bests, critical speed and power, zones, normalized power, race estimates, drift, decoupling).
 - Structured workouts, plans, a month calendar, adherence and recovery weeks, with step guidance and cues while recording.
 - MapLibre map rendering with privacy-preserving offline geometry and user-controlled online-tile opt-in.
-- GPX and TCX import/export, FIT import (independent subset), full JSON export and passphrase-encrypted backup.
+- GPX, TCX and FIT (independent subset) import and export, with sport and sub sport, laps, privacy zones and start/end hiding on export; full JSON export and passphrase-encrypted backup.
 - Bluetooth Low Energy heart rate, cycling speed and cadence, cycling power and running speed and cadence.
 - Health Connect exercise, distance and heart-rate export through official AndroidX APIs.
-- Optional sync with an owner-controlled backend (`backend/`: Ktor, PostgreSQL) through a durable outbox, Keystore-encrypted tokens and a document change feed.
+- Optional sync with an owner-controlled backend (`backend/`: Ktor, PostgreSQL) through a durable outbox scoped per account and server, a consent dialog before any existing local data is uploaded, Keystore-encrypted tokens and a document change feed.
 - Pure JVM algorithm modules, Robolectric tests, backend integration tests on real PostgreSQL, prepared instrumented tests and deterministic benchmarks.
 
 ## Current acceptance status
 
-Automated verification passes (447 JVM, Robolectric and backend tests, 0 failures; see `docs/verification/final-verification.md`). Nothing that depends on a device has been accepted. No Android device or accelerated emulator was available, so recording on real hardware, permissions, BLE sensors, Health Connect, rendering, accessibility, field accuracy, battery and thermal behaviour, Keystore and WorkManager behaviour, release signing and production backend deployment are all unverified. The per-area table is `docs/verification/acceptance-status.md`, the device procedure is `docs/testing/physical-device-acceptance.md`.
+Automated verification passes: 552 JVM, Robolectric and backend tests (0 failures, 1 optional fixture test skipped), the minified release build, the R8 check and 114 backend end to end checks, also from a fresh clone with an empty Gradle home (`docs/verification/final-verification.md`). Requirement-level status: `docs/verification/traceability-matrix.md`. GitHub master tracker: issue #16. Nothing that depends on a device has been accepted. No Android device or accelerated emulator was available, so recording on real hardware, permissions, BLE sensors, Health Connect, rendering, accessibility, field accuracy, battery and thermal behaviour, Keystore and WorkManager behaviour, release signing and production backend deployment are all unverified. The per-area table is `docs/verification/acceptance-status.md`, the device procedure is `docs/testing/physical-device-acceptance.md`.
 
 No runtime video is claimed. Prior emulator verification failed environmentally; a sanitized summary is in `evidence/runtime/README.md`.
 
@@ -59,9 +59,9 @@ Requirements:
   :reference-server:build :backend:build :benchmarks:build
 ```
 
-`:backend:test` needs PostgreSQL (see `docs/development/build-and-development.md`).
+`:backend:test` needs PostgreSQL: run `scripts/test-postgres.sh start` (it fetches a pinned, checksum-verified PostgreSQL 16.2 on Linux x86_64) and `eval` its output in the same shell as Gradle (see `docs/development/build-and-development.md`). After `:app:assembleRelease`, run `scripts/check-release-r8.sh`. Dependency verification is on (`gradle/verification-metadata.xml`).
 
-APKs are written to `app/build/outputs/apk/debug/` (universal and per-ABI). The release build is unsigned and must not be distributed. APK files are git-ignored. SHA-256 values for the last verified build are in `docs/verification/artifact-checksums.md`.
+APKs are written to `app/build/outputs/apk/debug/` (universal and per-ABI). Install `app-universal-debug.apk` on a test phone. The release build (`app/build/outputs/apk/release/app-universal-release-unsigned.apk`) is minified with R8 and unsigned, so it must be signed by the owner before it can be installed, and must not be distributed. APK files are git-ignored. SHA-256 values for the last verified build are in `docs/verification/artifact-checksums.md`.
 
 See `docs/development/build-and-development.md` for workflow and branching rules.
 
@@ -87,7 +87,7 @@ Open `portal/index.html` after generation. Markdown remains authoritative.
 
 ## Privacy and security
 
-The application is offline-first. Location and health data are stored locally. Export, sharing and synchronization are explicit user-controlled actions. Online map tiles are disabled by default because tile requests can expose coarse viewport information. Backup and cleartext traffic are disabled. See `docs/security/privacy-and-release.md` and `docs/security/security-privacy-audit.md`.
+The application is offline-first. Location and health data are stored locally. Export, sharing and synchronization are explicit user-controlled actions. Online map tiles are disabled by default because tile requests can expose coarse viewport information. Android backup and cleartext traffic are disabled in release builds. See `docs/security/privacy-and-release.md` and `docs/security/security-privacy-audit.md`.
 
 ## Dependencies and attribution
 

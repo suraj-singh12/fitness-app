@@ -21,7 +21,7 @@ This is a private independent Android engineering project. Treat source, documen
 2. `START_HERE.md`
 3. `MASTER_PROJECT_HANDOFF.md`
 4. `FEATURE_MATRIX.md` and `OUTSTANDING_ISSUES.md`
-5. `docs/verification/acceptance-status.md` and `docs/verification/final-verification.md`
+5. `docs/verification/acceptance-status.md`, `docs/verification/final-verification.md`, `docs/verification/traceability-matrix.md` and `docs/verification/evidence-index.md`
 6. `docs/architecture/system-architecture.md`
 7. `docs/architecture/mechanism-catalogue.md` and `docs/architecture/workflow-catalogue.md`
 8. `docs/architecture/data-architecture.md`
@@ -68,13 +68,13 @@ Use Java 17 and Android SDK platform 36.
   :core-sync:test :core-analytics:test :core-maps:test :reference-server:build :backend:build :benchmarks:build
 ```
 
-Backend tests need PostgreSQL: run `scripts/test-postgres.sh start` (set `PG_BIN`) and `eval` its output in the same shell as Gradle. In the project sandbox run `source /projects/sandbox/.tc/env.sh` first and use `-Duser.home=/projects/sandbox/.tc/home`. Gradle dependency verification is on (`gradle/verification-metadata.xml`); after changing a dependency regenerate it as described in `docs/security/release-hardening.md`. After `:app:assembleRelease` run `scripts/check-release-r8.sh`. Render diagrams with `tools/render_diagrams.sh` and regenerate the portal with `python3 tools/generate_portal.py`.
+Backend tests need PostgreSQL: run `scripts/test-postgres.sh start` (set `PG_BIN`) and `eval` its output in the same shell as Gradle. In the project sandbox run `source /projects/sandbox/.tc/env.sh` first and use `-Duser.home=/projects/sandbox/.tc/home`. Gradle dependency verification is on (`gradle/verification-metadata.xml`); after changing a dependency regenerate it as described in `docs/security/release-hardening.md`. After `:app:assembleRelease` run `scripts/check-release-r8.sh`. Run backend tests with `BACKEND_TEST_REQUIRE_PG_TOOLS=true` so a missing `pg_dump` fails instead of skipping. Before a handoff, verify from a fresh `git clone` with an empty `GRADLE_USER_HOME`: the workspace build directory can hide missing dependencies (OI-158). Report results in the six classes Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner. Render diagrams with `tools/render_diagrams.sh` and regenerate the portal with `python3 tools/generate_portal.py`.
 
 Physical-device evidence must follow `docs/testing/testing-guide.md` and record revision, APK hash, device/OS, date and limitations.
 
 ## Reference investigation boundary
 
-The owner supplied a reference application package and named two investigation tools (REA and ArtCraft-REA). Studying a reference to understand requirements, workflows and engineering practice is allowed. Copying code, decompiled source, assets, credentials, private endpoints or protections is not. REA and ArtCraft-REA were not available in the build environment and nothing is attributed to them. The owner's original investigation archive was never available. A bounded static study of the owner's local XAPK is recorded in `docs/reference/reference-derived-understanding.md`; the archive itself must stay outside the repository. A Drive link to a second copy of the archive was not fetched. Label every reference-derived statement with an evidence class (directly observed, static, public doc, inference, independent).
+The owner supplied a reference application package and named two investigation tools (REA and ArtCraft-REA). Studying a reference to understand requirements, workflows and engineering practice is allowed. Copying code, decompiled source, assets, credentials, private endpoints or protections is not. REA and ArtCraft-REA were not available in the build environment and nothing is attributed to them. apktool and jadx output from the owner's XAPK lives outside the repository (`/projects/sandbox/.tc/ref/`) and must never be committed. The owner's original investigation archive was never available. A bounded static study of the owner's local XAPK is recorded in `docs/reference/reference-derived-understanding.md`; the archive itself must stay outside the repository. A Drive link to a second copy of the archive was not fetched. Label every reference-derived statement with an evidence class (directly observed, static, public doc, inference, independent).
 
 ## Documentation duties
 

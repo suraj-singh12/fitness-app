@@ -17,7 +17,7 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | Recording state machine, time semantics, calculations | automated only | JVM synthetic-clock and golden tests | D-03, D-07 | #2, #7 |
 | Foreground service, notification, permissions, process death, reboot | awaiting device | Robolectric restart tests only | D-02 to D-06 | #7 |
 | GPS accuracy per sport | awaiting device | none | D-07, D-08 | #2 |
-| Persistence, migrations v1 to v13, transactional save | automated only | Robolectric with real SQLite fixtures (reconstructed, not from shipped builds) | D-18 | #3 |
+| Persistence, migrations v1 to v14, transactional save | automated only | Robolectric with real SQLite fixtures (reconstructed, not from shipped builds) | D-18 | #3 |
 | Compose UI, five tabs, navigation | automated only | Robolectric Compose tests, compiled androidTest | D-01, D-09, D-20, D-22 | #3, #6 |
 | Training intelligence screens (zones, power, race estimates, load chart, recovery rules) | automated only | Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md` | D-23 to D-28, D-20 | #4, #6 |
 | Accessibility (TalkBack, scanner, font scale, rotation) | awaiting device | contrast calculated, semantics tested | D-20 | #6 |
@@ -35,9 +35,10 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | Android sync client, WorkManager, Keystore token vault | awaiting device | engine and HTTP transport tested against the real backend on the JVM; sign-out revocation, account switch reset, single-flight refresh and the server address policy tested on the JVM and Robolectric | D-16, D-17 | #13, #10 |
 | Encrypted backup and restore | automated only | `BackupTest`, `AppBackupTest` | D-19 | #3 |
 | Battery, memory, thermal, database growth | awaiting device | JVM benchmark only | D-21 | #9 |
-| Security and privacy | automated only (static audit) | `docs/security/security-privacy-audit.md` | scan, owner decisions | #10 |
-| Release signing and distribution | awaiting owner | unsigned APKs only | key custody | #8 |
-| Documentation accuracy | automated only (self-review) | FEAT-007 refresh | independent review | #11 |
+| Security and privacy | automated only (static audit and scans) | `docs/security/security-assessment.md`, `docs/security/dependency-scan.md` (OSV rescan 2026-12-08: no issues) | device tests, owner decisions (ADR 0016, privacy policy) | #10 |
+| Release signing and distribution | awaiting owner | R8 minified unsigned release APKs, `scripts/check-release-r8.sh` passes | key custody, run the minified build on a device | #8 |
+| Documentation accuracy | automated only (self-review) | 2026-12-08 refresh: `traceability-matrix.md`, `evidence-index.md`, `final-verification.md` | independent review | #11 |
+| Account-owned training documents | not built | workouts, plans, goal and profile are device-wide (OI-154) | add owner scope (schema v15) | #15 |
 
 ## Reference investigation
 
@@ -46,8 +47,9 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | Original investigation archive (`fitness-product-investigation.zip`) | unavailable to the engineering team. Nothing was fabricated from it |
 | Reference XAPK | the owner's local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). A second copy shared by Drive link was not fetched. No code, asset or credential from it is in the repository |
 | REA and ArtCraft-REA | not installed in the build environment and not obtainable from a documented source, so not used. No result is attributed to them |
-| Dynamic analysis, decompilation, network contact with the reference service | not performed |
+| Decompilation | performed in FEAT-001 of task-pr14-completion with apktool and jadx, output outside the repository, structure only (`docs/reference/reference-reconciliation.md`) |
+| Dynamic analysis, execution, network contact with the reference service | not performed |
 
 ## Environment limits
 
-No Android device, no hardware virtualisation, no container daemon and no outside security scanner were available while this status was written.
+No Android device and no hardware virtualisation were available. Containers ran only under a rootless podman with overrides (`container-probe.md`). Scanners (OSV, trivy, gitleaks) were downloaded from their public releases and run (`docs/security/dependency-scan.md`). Updated 2026-12-08; master tracker: issue #16.

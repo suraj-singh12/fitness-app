@@ -20,7 +20,8 @@ Every statement below carries one of these labels.
 - Directly observed: one split (`armeabi-v7a`) fails its CRC check on extraction. The base APK passes its integrity test. The split was not needed and was ignored.
 - Method: the archive was unpacked outside the repository. The Android SDK tool `aapt2` listed the manifest and the resource table. Only identifiers (component names, permission names, resource names) were read.
 - Not done: no decompilation, no disassembly, no execution, no network contact with any reference service, no bypass of any protection. `apktool` and `jadx` were not installed at the time of this first study. They were obtained later from their public releases (see `reference-tool-availability.md` and `reference-reconciliation.md`). The two tools named by the owner as REA and ArtCraft-REA are not present in this environment, so they were not used. The owner's earlier investigation package was not available either.
-- The unpacked files were deleted after the study. Nothing from the archive is in this repository.
+- The unpacked files of this first study were deleted. Nothing from the archive is in this repository.
+- Later study (task-pr14-completion, FEAT-001): the XAPK was decoded with apktool 3.0.3 and decompiled with jadx 1.5.7 for orientation only. The output stays outside the repository in `/projects/sandbox/.tc/ref/work`. Only structure was used: manifest, resource names and package names. No code, strings or assets were copied, the app was not run, and no endpoint shapes were recovered (`reference-reconciliation.md`). The "Not done" line above describes the first study only.
 - The owner's note that the archive was shared by link was not followed up: the file already supplied locally was used.
 
 ## Findings

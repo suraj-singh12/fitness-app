@@ -1,115 +1,47 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/verification/issue-reconciliation.md</title><style>
-body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__adr__0016-local-database-encryption.html">docs/adr/0016-local-database-encryption.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a></nav><main><h1>GitHub issue reconciliation (issues #1 to #13)</h1>
-<p>Read from <code>suraj-singh12/fitness-app</code> with <code>gh api</code> on 2026-12-07. All thirteen issues are open and none has comments. Issues were written for the engineering baseline (<code>engineering-baseline-1</code>), so several &quot;current implementation&quot; and &quot;deficiency&quot; statements are now out of date. This document maps each issue to the evidence on branch <code>product/integration</code> and proposes updates. No issue was modified. The proposed commands below are for the owner or orchestrator to run after reviewing them.</p>
-<p>Principle: an issue closes only when its acceptance criteria are met by evidence of the required kind. Automated JVM evidence does not close a criterion that requires a device. No issue is proposed for closing.</p>
-<h2>Summary</h2>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__adr__0016-local-database-encryption.html">docs/adr/0016-local-database-encryption.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a></nav><main><h1>GitHub issue reconciliation</h1>
+<p>Executed on 2026-12-08 with <code>gh api</code> (REST) against <code>suraj-singh12/fitness-app</code>. The account had push and triage rights, so nothing was blocked. The issues were written for the engineering baseline (<code>engineering-baseline-1</code>), so several of their &quot;current implementation&quot; statements were out of date. Each issue now has a comment with its reconciled status, evidence and commit ids on <code>product/integration</code> (pull request [#14](https://github.com/suraj-singh12/fitness-app/pull/14)). The commit links resolve once the branch is pushed.</p>
+<p>Principle: an issue closes only when evidence of the kind its acceptance criteria require meets them. Automated JVM evidence does not close a criterion that needs a device or an owner decision. **No issue was closed.** All of #1 to #13 still need device evidence, an owner decision, or both.</p>
+<h2>Actions taken</h2>
 <table>
-<tr><td>#</td><td>Title</td><td>State now</td><td>Proposed action</td><td>What changed since the issue was written</td><td>What is still required</td></tr>
-<tr><td>1</td><td>Map renderer evaluation and offline map strategy</td><td>open</td><td>comment, keep open</td><td>MapLibre Native replaced osmdroid behind `TrackMapRenderer` (ADR 0013). Offline style has no URL, `MapStylesTest`. Online tiles off by default</td><td>Provider policy decision, offline packs, device rendering, attribution check on a device (OI-106, OI-131)</td></tr>
-<tr><td>2</td><td>GPS accuracy and field calibration</td><td>open</td><td>comment, keep open</td><td>Auto-pause, time semantics (ADR 0006), stage 0 calculation fixes, golden fixtures</td><td>Measured tracks per sport, error rates (D-07, OI-110)</td></tr>
-<tr><td>3</td><td>Comprehensive Android runtime acceptance</td><td>open</td><td>comment, keep open</td><td>Compose UI replaced the View shell. 5 tab shell tested under Robolectric. `assembleDebugAndroidTest` builds. No runtime exists here</td><td>Device run of `docs/testing/physical-device-acceptance.md`</td></tr>
-<tr><td>4</td><td>BLE heart-rate hardware acceptance</td><td>open</td><td>comment, keep open</td><td>Client also subscribes to CSC, power and RSC. Reconnect policy tested. Sensor UI is Compose</td><td>Real sensor evidence (D-13, D-14, OI-103, OI-129)</td></tr>
-<tr><td>5</td><td>Import/export interoperability and FIT</td><td>open</td><td>comment, keep open</td><td>FIT independent subset (ADR 0011), rich GPX/TCX with HR, cadence, power, TCX laps, streaming bounded import, full export</td><td>Real device and third-party files, owner review of ADR 0011 (OI-107, OI-113 partly, OI-133, OI-138)</td></tr>
-<tr><td>6</td><td>Production UI/UX and accessibility audit</td><td>open</td><td>comment, keep open</td><td>Design system with calculated contrast, Compose shell with semantics tests (`docs/design/design-system.md`)</td><td>TalkBack, scanner, font scale, rotation, tablet on a device (D-20, D-22, OI-105)</td></tr>
-<tr><td>7</td><td>Recording reliability and lifecycle verification</td><td>open</td><td>comment, keep open</td><td>Stage 0 fixes, restart and reboot logic with synthetic clocks, quarantine of corrupt state, laps and auto-pause</td><td>Real process death, reboot, revocation (D-02 to D-06, OI-118)</td></tr>
-<tr><td>8</td><td>Release signing and deployment readiness</td><td>open</td><td>comment, keep open</td><td>Release APKs per ABI build unsigned. Checksums recorded. Minification still off</td><td>Owner key custody, hardening, distribution decision (OI-115)</td></tr>
-<tr><td>9</td><td>Long-duration battery, thermal and performance</td><td>open</td><td>comment, keep open</td><td>JVM benchmark rerun with results in `benchmarks/results/2026-12-07-calculation.txt`</td><td>Multi-hour device measurement (D-21, OI-111)</td></tr>
-<tr><td>10</td><td>Security and privacy audit</td><td>open</td><td>comment, keep open</td><td>Static audit in `docs/security/security-privacy-audit.md`, licence inventory in `docs/development/dependency-licences.md`, Keystore token vault, backup encryption</td><td>Vulnerability scan, device tests, owner decisions on database encryption and privacy zones</td></tr>
-<tr><td>11</td><td>Documentation completeness and accuracy audit</td><td>open</td><td>comment, keep open</td><td>Docs refreshed in FEAT-007, diagrams rendered, portal regenerated, stale statements fixed (see below)</td><td>Independent review of every reference, final acceptance after the device issues</td></tr>
-<tr><td>12</td><td>Health Connect acceptance</td><td>open</td><td>comment, keep open</td><td>Export moved to the activity detail in Compose. Rationale intent filter added</td><td>Provider run (D-15, OI-104)</td></tr>
-<tr><td>13</td><td>Backend authentication and synchronization acceptance</td><td>open</td><td>comment, keep open</td><td>Production-oriented `backend/` (Ktor, PostgreSQL, Flyway, ADR 0010), bcrypt, rotating refresh tokens, rate limits, document change feed (ADR 0014), Android sync engine, Keystore vault. Tested against real PostgreSQL 16</td><td>Owner scope decision, TLS deployment, Docker path run, threat model sign-off, device sync test (D-16, D-17, OI-126, OI-127)</td></tr>
+<tr><td>Action</td><td>Link</td></tr>
+<tr><td>Master tracker issue created</td><td>[#16](https://github.com/suraj-singh12/fitness-app/issues/16)</td></tr>
+<tr><td>New issue for a code gap that no issue covered (OI-154, training documents not owned per account), label `enhancement`</td><td>[#15](https://github.com/suraj-singh12/fitness-app/issues/15)</td></tr>
+<tr><td>Status comment on each of #1 to #13</td><td>links in the table below</td></tr>
+<tr><td>Labels: `accessibility` on #6, `documentation` on #11</td><td></td></tr>
+<tr><td>Comment on pull request #14 pointing to the tracker and these records</td><td>[comment](https://github.com/suraj-singh12/fitness-app/pull/14#issuecomment-7503958840)</td></tr>
 </table>
-<h2>Per issue notes</h2>
-<h3>#1 Map renderer evaluation and offline map strategy</h3>
+<p>No other new issues were created. The remaining open items in <code>OUTSTANDING_ISSUES.md</code> are covered by an existing issue (see the <code>Issue</code> column of <code>acceptance-status.md</code>) or by tracker #16.</p>
+<h2>Per issue</h2>
 <table>
-<tr><td>Acceptance criterion</td><td>Evidence now</td><td>Status</td></tr>
-<tr><td>Renderer decision recorded in an ADR</td><td>ADR 0013 (MapLibre), ADR 0004 (privacy)</td><td>met on paper, owner approval of the ADR not recorded</td></tr>
-<tr><td>Online/offline behaviour and attribution comply with provider terms</td><td>Public OSM tile server is the default online source and its policy restricts heavy use. Attribution text exists. No provider chosen</td><td>not met</td></tr>
-<tr><td>Antimeridian, dense, sparse, empty tracks render correctly</td><td>`MapStylesTest` and geometry tests cover the data. Rendering never seen</td><td>partly met (data only)</td></tr>
-<tr><td>No tile request before explicit opt-in</td><td>Offline style contains no URL (test). Opt-in default is off</td><td>met by test, not by network capture</td></tr>
+<tr><td>#</td><td>Title</td><td>State</td><td>Reconciled status</td><td>Comment</td></tr>
+<tr><td>1</td><td>Map renderer evaluation and offline map strategy</td><td>open</td><td>MapLibre (ADR 0013), offline style without URL, opt-in tiles: Passed (data). Rendering: Hardware-dependent. Tile provider and offline packs: Awaiting owner</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/1#issuecomment-7503950331)</td></tr>
+<tr><td>2</td><td>GPS accuracy and field calibration</td><td>open</td><td>Calculations Passed. Field accuracy Hardware-dependent</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/2#issuecomment-7503950749)</td></tr>
+<tr><td>3</td><td>Comprehensive Android runtime acceptance</td><td>open</td><td>Device procedure Not executed. Hardware-dependent</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/3#issuecomment-7503951185)</td></tr>
+<tr><td>4</td><td>BLE heart-rate hardware acceptance</td><td>open</td><td>Logic Passed. Sensors Hardware-dependent</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/4#issuecomment-7503951620)</td></tr>
+<tr><td>5</td><td>Import/export interoperability and FIT requirements</td><td>open</td><td>FIT export in the UI, sub sport, laps, independent validation: Passed. Share sheet: Hardware-dependent. ADR 0011 review: Awaiting owner</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/5#issuecomment-7503952042)</td></tr>
+<tr><td>6</td><td>Production UI/UX and accessibility audit</td><td>open</td><td>Semantics Passed. Visual and accessibility Hardware-dependent</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/6#issuecomment-7503952425)</td></tr>
+<tr><td>7</td><td>Recording reliability and lifecycle verification</td><td>open</td><td>Persistence worker and lifecycle logic Passed (OI-148). Device runs Hardware-dependent</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/7#issuecomment-7503952871)</td></tr>
+<tr><td>8</td><td>Release signing and deployment readiness</td><td>open</td><td>Minified unsigned release build Passed. Runtime Hardware-dependent. Key and distribution Awaiting owner</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/8#issuecomment-7503953274)</td></tr>
+<tr><td>9</td><td>Long-duration battery, thermal and performance testing</td><td>open</td><td>JVM and backend load only. Hardware-dependent</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/9#issuecomment-7503953664)</td></tr>
+<tr><td>10</td><td>Security and privacy audit</td><td>open</td><td>Static review and scans Passed. Device Hardware-dependent. ADR 0016 and policy Awaiting owner</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/10#issuecomment-7503954085)</td></tr>
+<tr><td>11</td><td>Documentation completeness and accuracy audit</td><td>open</td><td>Self review Passed. Independent review Awaiting owner</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/11#issuecomment-7503954510)</td></tr>
+<tr><td>12</td><td>Health Connect acceptance</td><td>open</td><td>Mapping Passed. Provider Hardware-dependent</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/12#issuecomment-7503954956)</td></tr>
+<tr><td>13</td><td>Backend authentication and synchronization acceptance</td><td>open</td><td>Backend tests and e2e Passed. Compose Environmentally blocked. Device sync Hardware-dependent. Hosting Awaiting owner</td><td>[comment](https://github.com/suraj-singh12/fitness-app/issues/13#issuecomment-7503955358)</td></tr>
+<tr><td>15</td><td>Scope workouts, plans, goal and profile per account (OI-154)</td><td>open, new</td><td>Design gap, not hardware-dependent</td><td></td></tr>
+<tr><td>16</td><td>Master tracker: product delivery and acceptance status</td><td>open, new</td><td>Index of all of the above</td><td></td></tr>
 </table>
-<h3>#2 GPS accuracy and field calibration</h3>
-<p>No criterion is met: methodology and uncertainty are not documented from field data, and no error rates exist. Synthetic tests and golden fixtures protect regressions. The proprietary equivalence is not claimed.</p>
-<h3>#3 Comprehensive Android runtime acceptance</h3>
-<p>Not met. The UI described in the issue (programmatic Views, <code>MainActivity</code>) no longer exists. The new shell is <code>ui/AppActivity</code>. The environment has no <code>/dev/kvm</code>, so no emulator was attempted again (OI-102). The procedure is <code>docs/testing/physical-device-acceptance.md</code>. The issue&#x27;s test count (50) is outdated, see <code>docs/verification/final-verification.md</code>.</p>
-<h3>#4 BLE heart-rate hardware acceptance</h3>
-<p>Not met. Parsers have byte-level tests. The client subscribes to four services through a serialised descriptor queue. No real sensor has been used.</p>
-<h3>#5 Import/export interoperability and FIT requirements</h3>
-<p>The issue states FIT is absent. That is stale: ADR 0011 documents an independent minimal FIT subset written from public knowledge, and the Garmin SDK is deliberately not used. Criteria: ADR recorded (owner approval not recorded), codec tests with round trip, malformed input and bounded size exist, data-loss limits are documented in <code>docs/interoperability/activity-formats.md</code>, no proprietary SDK embedded (verified in the licence inventory). Compatibility matrix with external products is absent.</p>
-<h3>#6 Production UI/UX and accessibility audit</h3>
-<p>The issue&#x27;s references (<code>MainActivity.kt</code>, programmatic Views) are stale. A design system and a Compose UI exist and Robolectric semantic tests check labels and cursor behaviour. Accessibility scanner, focus order, font scaling, rotation and tablet evidence are all missing.</p>
-<h3>#7 Recording reliability and lifecycle verification</h3>
-<p>Logic criteria (no duplicate finals, pause boundaries not counted as distance, rejected samples not stored, honest force-stop documentation) have automated evidence. Device criteria (survival across real interruption paths) have none.</p>
-<h3>#8 Release signing and deployment readiness</h3>
-<p>Release APKs build unsigned (<code>app-*-release-unsigned.apk</code>), checksums are in <code>docs/verification/artifact-checksums.md</code>. Everything the issue requires beyond that needs the owner.</p>
-<h3>#9 Long-duration battery, thermal and performance testing</h3>
-<p>JVM results exist: 100,000 points calculate in tens of milliseconds, GPX export and import in under a second, and 1,000 incremental persistence writes were measured under Robolectric earlier (<code>benchmarks/results/2026-12-06-calculation.txt</code>). These are not battery or thermal evidence.</p>
-<h3>#10 Security and privacy audit</h3>
-<p>Static review is done and published. Inventory exists. Missing: vulnerability scan, runtime tests and owner decisions. See the audit&#x27;s section 6.</p>
-<h3>#11 Documentation completeness and accuracy audit</h3>
-<p>Work done in FEAT-007: stale items corrected (data-flow diagram named <code>MainActivity</code>, architecture diagram said schema v8 and osmdroid, sync-flow diagram described loopback reference server only, mechanism catalogue said FIT not implemented and backup had no UI, README and START_HERE described schema v8, Views and osmdroid era state, Robolectric licence in the dependency table), diagrams re-rendered with the official Mermaid CLI, portal regenerated. Not done: independent reviewer verification of every source reference.</p>
-<h3>#12 Health Connect acceptance</h3>
-<p>Not met. Export code and mapping tests exist. The permission rationale entry point exists. No provider run.</p>
-<h3>#13 Backend authentication and synchronization acceptance</h3>
-<p>The issue describes the old in-memory reference server. The reference server still exists as contract-test infrastructure. The production-oriented backend addresses most listed deficiencies in code: durable database, token lifecycle with rotation, rate limiting, secure token storage on the device, a document conflict model and a two-device test. Still missing: owner scope decision, HTTPS deployment, account recovery, penetration test, a Docker run and operations hardening. Embedded production endpoints: none (verified by search).</p>
-<h2>Proposed commands (not executed)</h2>
-<p>Replace the comment text as needed. These use only REST endpoints through <code>gh api</code>.</p>
-<pre><code>
-REPO=suraj-singh12/fitness-app
-gh api repos/$REPO/issues/1/comments -f body=&quot;Status as of product/integration: MapLibre replaced osmdroid (ADR 0013), offline style has no URL, online tiles are opt-in. Still open: tile provider decision, offline packs, device rendering. Details: docs/verification/issue-reconciliation.md. Issue stays open.&quot;
-</code></pre>
-<p>Use the same pattern for #2 to #13 with the text from the matching &quot;Per issue notes&quot; section and the &quot;What is still required&quot; column of the summary table.</p>
-<p>Example for the device acceptance issue:</p>
-<pre><code>
-gh api repos/$REPO/issues/3/comments -f body=&quot;Status as of product/integration (see docs/verification/issue-reconciliation.md): no device was available, so no acceptance criterion that needs a device is met. Procedure: docs/testing/physical-device-acceptance.md. Issue stays open.&quot;
-</code></pre>
-<p>Optional labels (labels that exist: accessibility, bug, documentation, enhancement, and others). Suggested:</p>
-<pre><code>
-gh api repos/$REPO/issues/6/labels -f &quot;labels[]=accessibility&quot;
-gh api repos/$REPO/issues/11/labels -f &quot;labels[]=documentation&quot;
-</code></pre>
-<p>Create the master tracking issue:</p>
-<pre><code>
-BODY=&quot;$(awk &#x27;/^```markdown/{f=1;next} /^```$/{if(f)exit} f&#x27; docs/verification/issue-reconciliation.md)&quot;
-gh api repos/$REPO/issues -f title=&quot;Master tracker: product delivery and acceptance status&quot; -f body=&quot;$BODY&quot;
-</code></pre>
-<h2>Master issue body</h2>
-<pre><code>
-## Purpose
-Single place for the state of the independently built Recovered Fitness product on branch `product/integration` and for the work that only the owner or a physical device can complete.
-
-## Current state
-- Android app: Compose five-tab UI (Today, Activities, Record, Training, You), recording service with recovery, analytics, training plans and workouts, sensors (heart rate, cycling speed and cadence, cycling power, running speed and cadence), GPX/TCX/FIT-subset import and export, encrypted backup, MapLibre maps, Health Connect export, document and activity sync.
-- Backend: Ktor and PostgreSQL service with accounts, rotating tokens, sync feed and REST endpoints, tested against real PostgreSQL.
-- Verification: JVM, Robolectric and backend integration tests pass at the revision recorded in `docs/verification/final-verification.md`. Nothing has been run on a physical device.
-- Not accepted: everything that needs hardware (see the table in `docs/verification/acceptance-status.md`).
-
-## Open work and issue map
-| Area | Issue |
-|---|---|
-| Device runtime acceptance | #3 |
-| Recording lifecycle on device | #7 |
-| GPS field accuracy | #2 |
-| Bluetooth sensors | #4 |
-| Health Connect | #12 |
-| UI and accessibility on device | #6 |
-| Battery, thermal, performance | #9 |
-| Map provider and offline maps | #1 |
-| FIT and interoperability checks | #5 |
-| Security and privacy | #10 |
-| Backend deployment decision | #13 |
-| Release signing | #8 |
-| Documentation audit | #11 |
-
-## Owner decisions needed
-1. Production backend in scope or not, and the hosting plan with TLS.
-2. Map tile provider and offline map strategy.
-3. Database encryption, privacy zones and a privacy policy.
-4. Review of ADR 0011 (FIT subset) and ADR 0014 (document sync).
-5. Release signing key custody and distribution route.
-6. Project licence (none is selected).
-7. Supply the original investigation archive if its contents are wanted (it was never available to the engineering team).
-
-## How to resume
-Read `START_HERE.md` and `MASTER_PROJECT_HANDOFF.md`, run the verification commands in `docs/verification/final-verification.md`, then run `docs/testing/physical-device-acceptance.md` on a device and record results in `docs/verification/acceptance-status.md`.
-</code></pre></main></body></html>
+<h2>Commits referenced in the comments</h2>
+<table>
+<tr><td>Commit</td><td>Content</td></tr>
+<tr><td>`e6b44c7`</td><td>sync error classification with bounded jittered backoff</td></tr>
+<tr><td>`26b29b2`</td><td>`DELETE /api/v1/sync/data`, cross-account isolation tests</td></tr>
+<tr><td>`66178e6`</td><td>sync scoped per account and server (schema v14), consent, safe account switch</td></tr>
+<tr><td>`dff7df0`</td><td>single persistence worker for recording (OI-148)</td></tr>
+<tr><td>`3ad2221`</td><td>FIT export in the UI, sub sport, imported laps, location hiding</td></tr>
+<tr><td>`f62651b`</td><td>security and privacy hardening, R8 release, dependency upgrades and verification</td></tr>
+<tr><td>`c3802ad`</td><td>backend e2e, load and query-plan scripts, sessions index V3</td></tr>
+<tr><td>`64fa4b6`</td><td>training intelligence on screen, recovery rules, frontend audit</td></tr>
+<tr><td>`17f9f08`</td><td>fresh-checkout fix for Robolectric jars and verification metadata</td></tr>
+</table>
+<p>The earlier version of this document (2026-12-07) proposed these actions without running them. That version is superseded. The requirement-level view is <code>traceability-matrix.md</code>.</p></main></body></html>

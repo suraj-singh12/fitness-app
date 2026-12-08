@@ -7,7 +7,10 @@ erDiagram
   ACTIVITIES ||--o{ ACTIVITY_DISCONTINUITIES : has
   ACTIVITIES ||--|| ACTIVITY_PROVENANCE : records
   ACTIVITIES ||--o{ INTEGRATION_EXPORTS : tracks
-  ACTIVITIES ||--o| SYNC_VERSIONS : versions
+  ACTIVITIES ||--o{ SYNC_VERSIONS : versions-per-scope
+  ACTIVITIES ||--o{ SYNC_MEMBERSHIP : held-by-account-scope
+  SYNC_OUTBOX }o--|| SYNC_STATE : same-scope
+  SYNC_CONSENT_LOG }o--|| SYNC_STATE : records-consent-for
   RECORDING_SESSIONS ||--o{ RECORDING_SAMPLES : recovers
   RECORDING_SESSIONS ||--o{ RECORDING_LAPS : marks
   RECORDING_SESSIONS ||--o{ SENSOR_SAMPLES : optionally-links

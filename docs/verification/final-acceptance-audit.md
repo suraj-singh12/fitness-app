@@ -1,4 +1,6 @@
-# Final acceptance audit — independent engineering programme
+# Final acceptance audit: independent engineering programme (historical)
+
+Superseded for current status by `final-verification.md` and `traceability-matrix.md` (2026-12-08).
 
 Audit revision: current repository commit; exact immutable commit and artifact hashes are recorded in the final delivery manifest. This audit is fail-closed and does not treat compilation, source presence, or a boot-screen image as runtime acceptance.
 

@@ -21,10 +21,10 @@ Capability-level comparison of the owner-supplied reference package with this pr
 | Area | Reference (static evidence) | This product | Decision |
 |---|---|---|---|
 | Record, pause, auto pause, recovery | present, recovery is user-visible | present, with tests; hardware acceptance outstanding | no gap in capability; runtime evidence outstanding |
-| Sensors | Bluetooth sensors including power | heart rate over BLE; power and cadence listed as future | gap, candidate for later work, hardware dependent |
+| Sensors | Bluetooth sensors including power | heart rate, cycling speed and cadence, cycling power and running speed and cadence over BLE (updated 2026-12-08) | no capability gap; hardware dependent |
 | Route building and heatmap | present, large | saved routes and import; no route planner, no heatmap | gap, out of scope for a private app unless the owner asks |
-| Privacy zones | present | tracked in `OUTSTANDING_ISSUES.md` | gap, worth doing because exports and sync carry location |
-| Audio cues | present | none | gap, optional |
+| Privacy zones | present | privacy zones and start/end trim on every export and share, not applied to sync (OI-144, updated 2026-12-08) | closed for exports; owner policy open |
+| Audio cues | present | sound and vibration cues for workout steps; no spoken cues (OI-136, updated 2026-12-08) | partial, optional |
 | Live location sharing, segments, clubs, challenges, chats, subscriptions | present | none | out of scope (social and commercial) |
 | Health data | broad Health Connect reads and writes | writes for exercise, distance and heart rate | gap on reads, not required for the core |
 | Offline use | present | local first with queued sync | no gap in intent |

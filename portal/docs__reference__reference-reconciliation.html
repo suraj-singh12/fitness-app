@@ -19,10 +19,10 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <table>
 <tr><td>Area</td><td>Reference (static evidence)</td><td>This product</td><td>Decision</td></tr>
 <tr><td>Record, pause, auto pause, recovery</td><td>present, recovery is user-visible</td><td>present, with tests; hardware acceptance outstanding</td><td>no gap in capability; runtime evidence outstanding</td></tr>
-<tr><td>Sensors</td><td>Bluetooth sensors including power</td><td>heart rate over BLE; power and cadence listed as future</td><td>gap, candidate for later work, hardware dependent</td></tr>
+<tr><td>Sensors</td><td>Bluetooth sensors including power</td><td>heart rate, cycling speed and cadence, cycling power and running speed and cadence over BLE (updated 2026-12-08)</td><td>no capability gap; hardware dependent</td></tr>
 <tr><td>Route building and heatmap</td><td>present, large</td><td>saved routes and import; no route planner, no heatmap</td><td>gap, out of scope for a private app unless the owner asks</td></tr>
-<tr><td>Privacy zones</td><td>present</td><td>tracked in `OUTSTANDING_ISSUES.md`</td><td>gap, worth doing because exports and sync carry location</td></tr>
-<tr><td>Audio cues</td><td>present</td><td>none</td><td>gap, optional</td></tr>
+<tr><td>Privacy zones</td><td>present</td><td>privacy zones and start/end trim on every export and share, not applied to sync (OI-144, updated 2026-12-08)</td><td>closed for exports; owner policy open</td></tr>
+<tr><td>Audio cues</td><td>present</td><td>sound and vibration cues for workout steps; no spoken cues (OI-136, updated 2026-12-08)</td><td>partial, optional</td></tr>
 <tr><td>Live location sharing, segments, clubs, challenges, chats, subscriptions</td><td>present</td><td>none</td><td>out of scope (social and commercial)</td></tr>
 <tr><td>Health data</td><td>broad Health Connect reads and writes</td><td>writes for exercise, distance and heart rate</td><td>gap on reads, not required for the core</td></tr>
 <tr><td>Offline use</td><td>present</td><td>local first with queued sync</td><td>no gap in intent</td></tr>

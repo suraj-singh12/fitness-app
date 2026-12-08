@@ -5,7 +5,7 @@
 | Independent identity `com.recoveredfitness.app` | Avoid impersonation and package/signature collision | intentional incompatibility with reference accounts/deep links |
 | Kotlin multi-module architecture | Maintainable native Android plus pure JVM verification | implemented |
 | Compose UI (replaced the programmatic Views in FEAT-006 and FEAT-008) | State-driven screens with testable view models once state contracts stabilized | implemented; device and accessibility acceptance pending |
-| SQLiteOpenHelper rather than immediate Room migration | Explicit transactions/migrations during rapid schema evolution | schema v13 implemented; Room remains future candidate |
+| SQLiteOpenHelper rather than immediate Room migration | Explicit transactions/migrations during rapid schema evolution | schema v14 implemented; Room remains future candidate |
 | Incremental recording rows | Eliminate whole-session JSON write amplification | implemented/tested/benchmarked |
 | Dual wall/monotonic time | Wall time for user timestamps, monotonic elapsed realtime for pause arithmetic | implemented/tested |
 | Sport-specific calculation policies | One threshold is inappropriate for walk/run/ride | implemented; field calibration pending |

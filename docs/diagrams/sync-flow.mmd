@@ -8,8 +8,10 @@ sequenceDiagram
   A->>B: POST /api/v1/auth/login
   B-->>A: access and refresh tokens
   A->>A: encrypt tokens with TokenVault (Keystore)
+  A->>A: select bookkeeping scope (account and server hash)
+  A->>U: consent dialog before any existing local activity is queued
   U->>A: save, edit or delete an activity
-  A->>O: append change
+  A->>O: append change in the current scope
   W->>O: read pending batch
   W->>B: POST /api/v1/sync/push (client ids, versions)
   B-->>W: accepted, idempotent replay or conflict
@@ -17,4 +19,4 @@ sequenceDiagram
   B-->>W: remote changes and tombstones
   W->>A: apply changes, store cursor
   W->>B: GET and POST /api/v1/sync/documents (workouts, plans, goal, profile)
-  Note over W,B: 401 refreshes the token once, failures back off exponentially
+  Note over W,B: 401 triggers one single-flight refresh. 408, 429 and 5xx retry with jittered backoff and a budget. 403, 404, 409 are terminal and shown

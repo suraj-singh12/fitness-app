@@ -4,42 +4,56 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <h2>Repository and branches</h2>
 <ul>
 <li>Canonical repository: <code>https://github.com/suraj-singh12/fitness-app</code>. Default branch <code>main</code> (published sanitized baseline, tag <code>engineering-baseline-1</code>).</li>
-<li>Product work lives on branch <code>product/integration</code>. It is local to the engineering sandbox until the owner or the orchestrator pushes it. Nothing from FEAT-001 to FEAT-008 has been pushed or merged by the engineers.</li>
+<li>Product work lives on branch <code>product/integration</code>. It is local to the engineering sandbox until the owner or the orchestrator pushes it. The orchestrator pushes it to pull request #14. The engineers have not merged anything.</li>
 <li>The published history is sanitized. Private pre-publication revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code> stays outside GitHub in the owner&#x27;s archive. Do not push it.</li>
 </ul>
 <h2>Exact revisions</h2>
-<p>Verified code revision: <code>e7853de</code> (the review follow-up, which fixed the 2026-12-07 review findings; see <code>OUTSTANDING_ISSUES.md</code>, section Review follow-up). The commits after it change only documentation, diagrams, generated portal and verification records. List them with <code>git log e7853de..HEAD --oneline</code>. The earlier FEAT-007 verification was at <code>a7878d6</code>. Full verification of that code is recorded in <code>docs/verification/final-verification.md</code>: 447 tests, 0 failures (app 179, backend 45 on real PostgreSQL 16, core-recording 51, core-sync 49, core-analytics 35, core-export 36, core-sensors 23, core-domain 19, core-maps 10), plus assembleDebug, assembleRelease (unsigned), assembleDebugAndroidTest, reference-server and benchmarks builds.</p>
+<p>Pull request: [#14](https://github.com/suraj-singh12/fitness-app/pull/14) from <code>product/integration</code> into <code>main</code>, open and not merged. GitHub master tracker: [#16](https://github.com/suraj-singh12/fitness-app/issues/16).</p>
+<p>Verified code revision: <code>17f9f08</code>. The final commit of this handoff contains documentation, diagrams, the portal and verification records only. Its id is the tip of <code>product/integration</code> (<code>git log -1 product/integration</code>) and is reported to the orchestrator; it is not written here, because writing it would change the commit. Results at <code>17f9f08</code> (<code>docs/verification/final-verification.md</code>): 552 tests, 0 failures, 1 optional fixture test skipped (app 238, backend 48 on real PostgreSQL 16.2, core-sync 58, core-export 60, core-recording 51, core-analytics 44, core-sensors 23, core-domain 20, core-maps 10). The same results came from a fresh <code>git clone</code> with an empty Gradle home and dependency verification on. Also passed: assembleDebug, minified unsigned assembleRelease, assembleDebugAndroidTest, the reference-server, backend and benchmarks builds, <code>scripts/check-release-r8.sh</code>, <code>scripts/backend-e2e.sh</code> (114 of 114), and an OSV scan of the shipped runtime SBOM (no issues).</p>
+<p>Commits of the PR #14 completion task (<code>.agents/tasks/task-pr14-completion/</code>):</p>
+<table>
+<tr><td>Commit</td><td>Feature</td></tr>
+<tr><td>`85acff7`, `c2ff46d`</td><td>FEAT-001 baseline, reproducible PostgreSQL test tools (`scripts/fetch-postgres-tools.sh`), reference tools and reconciliation, container probe</td></tr>
+<tr><td>`e6b44c7`, `26b29b2`, `66178e6`, `ee8a171`</td><td>FEAT-002 sync error classification, data deletion endpoint, sync scoped per account and server (schema v14, ADR 0015), consent, safe account switch</td></tr>
+<tr><td>`dff7df0`</td><td>FEAT-003 single recording persistence worker, no database work on the main thread (OI-148)</td></tr>
+<tr><td>`3ad2221`</td><td>FEAT-004 FIT export in the UI, sub sport, imported laps, location hiding, independent validation</td></tr>
+<tr><td>`f62651b`</td><td>FEAT-005 security and privacy hardening, privacy zones, R8, dependency upgrades and verification, ADR 0016</td></tr>
+<tr><td>`c3802ad`</td><td>FEAT-006 backend e2e, load and query plan verification, sessions index V3, deployment guide</td></tr>
+<tr><td>`64fa4b6`</td><td>FEAT-007 training intelligence on screen, configurable recovery rules, frontend audit</td></tr>
+<tr><td>`17f9f08`</td><td>FEAT-008 fresh-checkout fix (Robolectric SDK 34 jar, verification metadata, OI-158)</td></tr>
+<tr><td>after `17f9f08`</td><td>FEAT-008 traceability matrix, evidence index, final verification, issue reconciliation, docs, diagrams, portal</td></tr>
+</table>
+<p>Earlier history (product-delivery plan, <code>.agents/tasks/task-product-delivery/</code>):</p>
 <table>
 <tr><td>Commit</td><td>Feature</td></tr>
 <tr><td>`98f079f`</td><td>sanitized publication baseline</td></tr>
-<tr><td>`2bbffa3`</td><td>FEAT-001 environment baseline: Robolectric offline, emulator probe</td></tr>
-<tr><td>`e8959f3`, `f94298c`</td><td>FEAT-002 Stage 0 recording, persistence and sensor fixes, time semantics (ADR 0006), defect register</td></tr>
-<tr><td>`e35e2a9`, `3b6d618`</td><td>FEAT-003 `core-analytics`, sync contract, OpenAPI, ADRs 0007 to 0009</td></tr>
-<tr><td>`efa75a0`</td><td>FEAT-004 backend module (Ktor, PostgreSQL, Flyway; ADR 0010)</td></tr>
-<tr><td>`a90f77f`, `d74ab29`, `de04ed1`, `7ee516a`, `59786ec`</td><td>FEAT-005 interoperability (FIT subset ADR 0011, backup ADR 0012), MapLibre (ADR 0013), sync engine, outbox, Keystore token vault</td></tr>
-<tr><td>`fa0218b`, `61d6e20`, `490883d`</td><td>FEAT-006 Compose UI, training domain, sync, backup and profile screens, reference study, design system</td></tr>
-<tr><td>`2f0b8e6`, `5880a44`, `f0d54a8`, `066700a`, `7e32c9f`, `e552843`, `089f53d`, `85717cd`, `45d966c`, `a7878d6`</td><td>FEAT-008 live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014, schema v14), calendar, remaining Compose screens</td></tr>
-<tr><td>after `a7878d6`</td><td>FEAT-007 integration hardening and documentation</td></tr>
-<tr><td>`e7853de`</td><td>Review follow-up (2026-12-07): server logout on sign-out, sync reset on account or server change, single-flight refresh with server grace period, one server-address policy, invalid-token and quota limits, parser-independent DOCTYPE guard, backup iteration ceiling, indoor power decoupling, controller serialization</td></tr>
-<tr><td>after `e7853de`</td><td>verification records, handoff and portal refresh for the review follow-up</td></tr>
+<tr><td>`2bbffa3`</td><td>environment baseline: Robolectric offline, emulator probe</td></tr>
+<tr><td>`e8959f3`, `f94298c`</td><td>Stage 0 recording, persistence and sensor fixes, time semantics (ADR 0006), defect register</td></tr>
+<tr><td>`e35e2a9`, `3b6d618`</td><td>`core-analytics`, sync contract, OpenAPI, ADRs 0007 to 0009</td></tr>
+<tr><td>`efa75a0`</td><td>backend module (Ktor, PostgreSQL, Flyway; ADR 0010)</td></tr>
+<tr><td>`a90f77f`, `d74ab29`, `de04ed1`, `7ee516a`, `59786ec`</td><td>interoperability (ADR 0011, 0012), MapLibre (ADR 0013), sync engine, outbox, Keystore token vault</td></tr>
+<tr><td>`fa0218b`, `61d6e20`, `490883d`</td><td>Compose UI, training domain, sync, backup and profile screens, reference study, design system</td></tr>
+<tr><td>`2f0b8e6` to `a7878d6`</td><td>live sensors, auto-pause and laps, per-ABI splits, sport taxonomy, manual entry, insights, document sync (ADR 0014), calendar, remaining Compose screens</td></tr>
+<tr><td>`fdfe366`, `c4b3926`</td><td>integration hardening and documentation</td></tr>
+<tr><td>`e7853de`, `2b3c775`</td><td>review follow-up of 2026-12-07 and its records</td></tr>
 </table>
-<p>Feature numbering FEAT-001 to FEAT-008 is the orchestrator&#x27;s task plan (<code>.agents/tasks/task-product-delivery/</code>).</p>
 <h2>What exists</h2>
 <p>Offline-first Android app (Compose, schema v14), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Diagrams: <code>docs/diagrams/*.svg</code> (rendered from the <code>.mmd</code> sources with the official Mermaid CLI in this refresh).</p>
 <h2>Verification status and truth about evidence</h2>
 <ul>
-<li>Automated: passing, see above.</li>
-<li>Device: none. No physical device, accelerated emulator or container daemon was available. Every hardware-dependent item is <code>awaiting device</code> in <code>docs/verification/acceptance-status.md</code>. Do not move an item to accepted without the evidence record in <code>docs/testing/physical-device-acceptance.md</code>.</li>
-<li>Security and privacy: static self-audit only (<code>docs/security/security-privacy-audit.md</code>). No vulnerability scan or penetration test. A bounded backend load test and an end to end run exist (<code>evidence/backend-load</code>, <code>evidence/backend-e2e</code>).</li>
-<li>Performance: JVM benchmark only (<code>benchmarks/results/2026-12-07-calculation.txt</code>).</li>
-<li>Artefacts: checksums in <code>docs/verification/artifact-checksums.md</code>. APKs are git-ignored. Release APKs are unsigned.</li>
-<li>GitHub issues #1 to #13 are open and reconciled in <code>docs/verification/issue-reconciliation.md</code>, with proposed <code>gh api</code> commands and a master issue body. The engineers did not modify any issue.</li>
+<li>Automated: passing, see above. Each check is in one of six classes (Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner) in <code>docs/verification/final-verification.md</code>. Requirement view: <code>docs/verification/traceability-matrix.md</code>. Evidence list: <code>docs/verification/evidence-index.md</code>.</li>
+<li>Device: none. No physical device or accelerated emulator was available (no <code>/dev/kvm</code>). Every hardware-dependent item is <code>awaiting device</code> in <code>docs/verification/acceptance-status.md</code>. Do not move an item to accepted without the evidence record in <code>docs/testing/physical-device-acceptance.md</code>.</li>
+<li>Containers: the backend image was built and run under rootless podman. An unmodified <code>docker compose up</code> was environmentally blocked (<code>docs/verification/container-probe.md</code>).</li>
+<li>Security and privacy: static assessment and OSV, trivy, gitleaks and lint scans (<code>docs/security/</code>). No penetration test.</li>
+<li>Performance: JVM benchmark (<code>benchmarks/results/2026-12-07-calculation.txt</code>) and backend load test (<code>evidence/backend-load/result.md</code>). No battery or thermal data.</li>
+<li>Artefacts: paths and checksums in <code>docs/verification/artifact-checksums.md</code>. Installable debug APK: <code>app/build/outputs/apk/debug/app-universal-debug.apk</code>. Unsigned minified release: <code>app/build/outputs/apk/release/app-universal-release-unsigned.apk</code>. APKs are git-ignored.</li>
+<li>GitHub: issues #1 to #13 each have a reconciled status comment and stay open. #15 (OI-154) and the master tracker #16 are new. Details: <code>docs/verification/issue-reconciliation.md</code>.</li>
 </ul>
 <h2>Reference investigation: what was and was not available</h2>
 <ul>
 <li>The original investigation archive (<code>fitness-product-investigation.zip</code>) and the earlier working directory were never available to the engineering team. Nothing was reconstructed from them and the Stage 0 defect IDs are derived by symptom (OI-122).</li>
 <li>REA and ArtCraft-REA were not installed and could not be obtained from a documented source in the build environment. They were not used. No finding is attributed to them.</li>
-<li>The owner&#x27;s local reference XAPK (<code>original.xapk</code>, SHA-256 <code>ed9211266b9969bd407ab3ed6345057c4ea2213633515ef68b425cb9978226c3</code> as recorded in the study) was studied statically and only for orientation: archive listing, manifest and resource names. No decompilation, execution, network contact or bypass. The unpacked files were deleted. A later Drive link to a second copy was not fetched. The archive is outside the repository and must stay outside.</li>
+<li>The owner&#x27;s local reference XAPK (<code>/projects/sandbox/.tc/ref/original.xapk</code>, SHA-256 <code>ed9211266b9969bd407ab3ed6345057c4ea2213633515ef68b425cb9978226c3</code>) was first studied from the archive listing, manifest and resource names. In the PR #14 completion task it was also decoded with apktool 3.0.3 and decompiled with jadx 1.5.7, for orientation only. The output is in <code>/projects/sandbox/.tc/ref/work</code>, outside the repository. Only structure was used. No code, strings or assets were copied, and nothing was executed, contacted or bypassed (<code>docs/reference/reference-reconciliation.md</code>). A Drive link to a second copy was not fetched. The archive and the decompiled output must stay outside the repository.</li>
 <li>All implementation is independent, built from public standards, published research and our own requirements. Provenance is in ADR 0011, 0013, 0014, <code>docs/algorithms/</code> and <code>docs/reference/reference-derived-understanding.md</code>.</li>
 </ul>
 <p>If the owner wants more reference-derived detail, supply the investigation archive and extend the reference document with dated, evidence-labelled findings.</p>
@@ -56,25 +70,37 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li><code>reference-server/</code> is test infrastructure. <code>backend/</code> is the real service.</li>
 <li>No proprietary assets, credentials, endpoints or identity. No equivalence claims.</li>
 </ul>
-<h2>How to resume</h2>
-<p>1. <code>git checkout product/integration</code> (or the branch the owner chose). Read <code>AGENTS.md</code>, this file, <code>FEATURE_MATRIX.md</code>, <code>OUTSTANDING_ISSUES.md</code>.</p>
-<p>2. Set up the toolchain (JDK 17, Android SDK 36). In the project sandbox: <code>source /projects/sandbox/.tc/env.sh</code>; run Gradle with <code>./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home</code>.</p>
-<p>3. Re-run the verification command from <code>docs/verification/final-verification.md</code>. Backend tests need <code>scripts/test-postgres.sh start</code> and its exported variables in the same shell command.</p>
-<p>4. Highest value next step: run <code>docs/testing/physical-device-acceptance.md</code> on an owner-controlled phone and record results in <code>docs/verification/acceptance-status.md</code>. Triage defects as new issues.</p>
-<p>5. Then, in order: owner decisions listed in the master issue body in <code>docs/verification/issue-reconciliation.md</code> (backend scope and hosting, tile provider, database encryption, privacy policy, release signing, project licence), the dependency vulnerability scan, the Docker run for the backend, and the open items in <code>OUTSTANDING_ISSUES.md</code>.</p>
-<p>6. After any change: update the matrix, issues, handoff, diagrams (<code>tools/render_diagrams.sh</code>), and regenerate the portal (<code>python3 tools/generate_portal.py</code>).</p>
+<h2>How to resume (continuation handoff)</h2>
+<p>1. <code>git fetch &amp;&amp; git checkout product/integration</code>. Confirm the tip matches the commit the orchestrator reported. Read <code>AGENTS.md</code>, this file, <code>FEATURE_MATRIX.md</code>, <code>OUTSTANDING_ISSUES.md</code> and <code>docs/verification/traceability-matrix.md</code>.</p>
+<p>2. Toolchain: JDK 17 and Android SDK 36. In the project sandbox: <code>source /projects/sandbox/.tc/env.sh</code>, then run Gradle as <code>./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home</code>. Start PostgreSQL in the same shell command as Gradle: <code>export BACKEND_TEST_REQUIRE_PG_TOOLS=true; eval &quot;$(scripts/test-postgres.sh start)&quot;</code>. A server started in an earlier shell call does not survive in the sandbox, and <code>/tmp</code> is not kept between calls.</p>
+<p>3. Re-run the commands in <code>docs/verification/final-verification.md</code>. That includes the fresh clone check with an empty <code>GRADLE_USER_HOME</code>. If Maven Central answers HTTP 429, wait or use a mirror through an init script outside the repository; checksums are still enforced.</p>
+<p>4. Engineering work that needs no owner input, in order of value: issue #15 (training documents per account, schema v15); OI-155 (RPE and laps in the sync contract); OI-126 (tombstone and session pruning); OI-130 (training documents in the backup file); OI-136 (spoken cues, lap export).</p>
+<p>5. Device work: run <code>docs/testing/physical-device-acceptance.md</code> on an owner-controlled phone with <code>app-universal-debug.apk</code>. Record the revision, APK SHA-256, device, OS and date in <code>docs/verification/acceptance-status.md</code>. Triage defects as new issues linked from #16.</p>
+<p>6. After any change: update the matrix, outstanding issues, traceability matrix, this handoff and the diagrams (<code>tools/render_diagrams.sh</code>; Mermaid notes must not contain semicolons). Regenerate the portal with <code>python3 tools/generate_portal.py</code>.</p>
+<h2>Remaining owner actions</h2>
+<p>1. Run, or arrange, the physical device acceptance (#3 and the hardware issues #2, #4, #6, #7, #9, #12).</p>
+<p>2. Decide the production backend scope, hosting and TLS (#13). Run <code>docker compose up</code> once on a normal Docker host.</p>
+<p>3. Choose a map tile provider and an offline map strategy (#1).</p>
+<p>4. Accept or reject ADR 0016 (no database encryption). Complete the <code>TODO-OWNER</code> items in <code>docs/security/privacy-policy.md</code> (#10).</p>
+<p>5. Review ADR 0011, 0014 and 0015 (#5, #13). Arrange a domain review of the analytics formulas and the recovery thresholds (OI-124, OI-141).</p>
+<p>6. Decide signing key custody and distribution, then sign the release APK (#8).</p>
+<p>7. Choose a project licence. None is selected.</p>
+<p>8. Arrange an independent documentation review (#11).</p>
+<p>9. Supply the investigation archive and the REA documents if more reference study is wanted (OI-147).</p>
+<p>10. Review and merge pull request #14. The engineers do not merge.</p>
 <h2>Documentation entry points</h2>
 <table>
 <tr><td>Topic</td><td>File</td></tr>
 <tr><td>Overview, build</td><td>`README.md`, `START_HERE.md`</td></tr>
 <tr><td>Feature truth</td><td>`FEATURE_MATRIX.md`</td></tr>
 <tr><td>Outstanding work</td><td>`OUTSTANDING_ISSUES.md`</td></tr>
-<tr><td>Acceptance</td><td>`docs/verification/acceptance-status.md`, `docs/testing/physical-device-acceptance.md`</td></tr>
+<tr><td>Acceptance</td><td>`docs/verification/acceptance-status.md`, `docs/verification/final-verification.md`, `docs/testing/physical-device-acceptance.md`</td></tr>
+<tr><td>Traceability and evidence</td><td>`docs/verification/traceability-matrix.md`, `docs/verification/evidence-index.md`, `docs/verification/issue-reconciliation.md`</td></tr>
 <tr><td>Architecture, mechanisms, workflows</td><td>`docs/architecture/`</td></tr>
 <tr><td>Data and schema</td><td>`docs/architecture/data-architecture.md`, `docs/architecture/canonical-data-model.md`</td></tr>
 <tr><td>Algorithms</td><td>`docs/algorithms/`</td></tr>
 <tr><td>API and backend operations</td><td>`docs/api/`, `docs/operations/`</td></tr>
-<tr><td>Decisions</td><td>`docs/adr/` (0001 to 0014)</td></tr>
+<tr><td>Decisions</td><td>`docs/adr/` (0001 to 0016)</td></tr>
 <tr><td>Security and privacy</td><td>`docs/security/`</td></tr>
 <tr><td>Users</td><td>`docs/user/`</td></tr>
 <tr><td>Licences</td><td>`docs/development/dependency-licences.md`</td></tr>

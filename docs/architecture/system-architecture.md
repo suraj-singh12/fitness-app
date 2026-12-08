@@ -11,7 +11,7 @@ This is an independent offline-first fitness and activity tracking application, 
 | Language | Kotlin | Native Android support, concise domain modeling, coroutine interop | implemented |
 | Build | Gradle multi-module with committed wrapper | Reproducible fresh-checkout builds and independently testable modules | implemented |
 | UI | Jetpack Compose (Material 3) five-tab shell, `ui/AppActivity` | Single-activity state-driven UI with testable view models. The View `MainActivity` was removed (FEAT-008) | implemented; device and accessibility acceptance pending |
-| Persistence | SQLiteOpenHelper | Explicit transaction/migration control while schema evolves rapidly | implemented through schema v13 |
+| Persistence | SQLiteOpenHelper | Explicit transaction/migration control while schema evolves rapidly | implemented through schema v14 |
 | Room | Deferred, not rejected | Useful when schema stabilizes; no unnecessary framework migration | documented decision |
 | Recording | Foreground service plus pure state machine | Platform lifecycle isolation and deterministic unit tests | implemented |
 | State propagation | `RecordingStateCenter` StateFlow | Service is authoritative; UI observes rather than owning conflicting recording state | implemented |

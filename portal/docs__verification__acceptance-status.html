@@ -15,7 +15,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Recording state machine, time semantics, calculations</td><td>automated only</td><td>JVM synthetic-clock and golden tests</td><td>D-03, D-07</td><td>#2, #7</td></tr>
 <tr><td>Foreground service, notification, permissions, process death, reboot</td><td>awaiting device</td><td>Robolectric restart tests only</td><td>D-02 to D-06</td><td>#7</td></tr>
 <tr><td>GPS accuracy per sport</td><td>awaiting device</td><td>none</td><td>D-07, D-08</td><td>#2</td></tr>
-<tr><td>Persistence, migrations v1 to v13, transactional save</td><td>automated only</td><td>Robolectric with real SQLite fixtures (reconstructed, not from shipped builds)</td><td>D-18</td><td>#3</td></tr>
+<tr><td>Persistence, migrations v1 to v14, transactional save</td><td>automated only</td><td>Robolectric with real SQLite fixtures (reconstructed, not from shipped builds)</td><td>D-18</td><td>#3</td></tr>
 <tr><td>Compose UI, five tabs, navigation</td><td>automated only</td><td>Robolectric Compose tests, compiled androidTest</td><td>D-01, D-09, D-20, D-22</td><td>#3, #6</td></tr>
 <tr><td>Training intelligence screens (zones, power, race estimates, load chart, recovery rules)</td><td>automated only</td><td>Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md`</td><td>D-23 to D-28, D-20</td><td>#4, #6</td></tr>
 <tr><td>Accessibility (TalkBack, scanner, font scale, rotation)</td><td>awaiting device</td><td>contrast calculated, semantics tested</td><td>D-20</td><td>#6</td></tr>
@@ -33,9 +33,10 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Android sync client, WorkManager, Keystore token vault</td><td>awaiting device</td><td>engine and HTTP transport tested against the real backend on the JVM; sign-out revocation, account switch reset, single-flight refresh and the server address policy tested on the JVM and Robolectric</td><td>D-16, D-17</td><td>#13, #10</td></tr>
 <tr><td>Encrypted backup and restore</td><td>automated only</td><td>`BackupTest`, `AppBackupTest`</td><td>D-19</td><td>#3</td></tr>
 <tr><td>Battery, memory, thermal, database growth</td><td>awaiting device</td><td>JVM benchmark only</td><td>D-21</td><td>#9</td></tr>
-<tr><td>Security and privacy</td><td>automated only (static audit)</td><td>`docs/security/security-privacy-audit.md`</td><td>scan, owner decisions</td><td>#10</td></tr>
-<tr><td>Release signing and distribution</td><td>awaiting owner</td><td>unsigned APKs only</td><td>key custody</td><td>#8</td></tr>
-<tr><td>Documentation accuracy</td><td>automated only (self-review)</td><td>FEAT-007 refresh</td><td>independent review</td><td>#11</td></tr>
+<tr><td>Security and privacy</td><td>automated only (static audit and scans)</td><td>`docs/security/security-assessment.md`, `docs/security/dependency-scan.md` (OSV rescan 2026-12-08: no issues)</td><td>device tests, owner decisions (ADR 0016, privacy policy)</td><td>#10</td></tr>
+<tr><td>Release signing and distribution</td><td>awaiting owner</td><td>R8 minified unsigned release APKs, `scripts/check-release-r8.sh` passes</td><td>key custody, run the minified build on a device</td><td>#8</td></tr>
+<tr><td>Documentation accuracy</td><td>automated only (self-review)</td><td>2026-12-08 refresh: `traceability-matrix.md`, `evidence-index.md`, `final-verification.md`</td><td>independent review</td><td>#11</td></tr>
+<tr><td>Account-owned training documents</td><td>not built</td><td>workouts, plans, goal and profile are device-wide (OI-154)</td><td>add owner scope (schema v15)</td><td>#15</td></tr>
 </table>
 <h2>Reference investigation</h2>
 <table>
@@ -43,7 +44,8 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Original investigation archive (`fitness-product-investigation.zip`)</td><td>unavailable to the engineering team. Nothing was fabricated from it</td></tr>
 <tr><td>Reference XAPK</td><td>the owner&#x27;s local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). A second copy shared by Drive link was not fetched. No code, asset or credential from it is in the repository</td></tr>
 <tr><td>REA and ArtCraft-REA</td><td>not installed in the build environment and not obtainable from a documented source, so not used. No result is attributed to them</td></tr>
-<tr><td>Dynamic analysis, decompilation, network contact with the reference service</td><td>not performed</td></tr>
+<tr><td>Decompilation</td><td>performed in FEAT-001 of task-pr14-completion with apktool and jadx, output outside the repository, structure only (`docs/reference/reference-reconciliation.md`)</td></tr>
+<tr><td>Dynamic analysis, execution, network contact with the reference service</td><td>not performed</td></tr>
 </table>
 <h2>Environment limits</h2>
-<p>No Android device, no hardware virtualisation, no container daemon and no outside security scanner were available while this status was written.</p></main></body></html>
+<p>No Android device and no hardware virtualisation were available. Containers ran only under a rootless podman with overrides (<code>container-probe.md</code>). Scanners (OSV, trivy, gitleaks) were downloaded from their public releases and run (<code>docs/security/dependency-scan.md</code>). Updated 2026-12-08; master tracker: issue #16.</p></main></body></html>
