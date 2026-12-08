@@ -3,7 +3,9 @@ plugins {
     id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
 }
-configurations { robolectricAndroidAll }
+// One configuration per android-all jar: two versions of the same module in one configuration
+// would be reduced to the newest by Gradle conflict resolution, so a fresh checkout missed SDK 34.
+configurations { robolectricAndroidAll34; robolectricAndroidAll35 }
 def robolectricDepsDir = layout.buildDirectory.dir('robolectric-deps').get().asFile
 android {
     namespace 'com.recoveredfitness.app'
@@ -52,8 +54,8 @@ android {
     kotlinOptions { jvmTarget = '17' }
 }
 dependencies {
-    robolectricAndroidAll 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i7'
-    robolectricAndroidAll 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7'
+    robolectricAndroidAll34 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i7'
+    robolectricAndroidAll35 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7'
     implementation project(':core-domain')
     implementation project(':core-recording')
     implementation project(':core-export')
@@ -93,6 +95,7 @@ dependencies {
 }
 
 tasks.register('prepareRobolectricAndroidAll', Copy) {
-    from configurations.robolectricAndroidAll
+    from configurations.robolectricAndroidAll34
+    from configurations.robolectricAndroidAll35
     into robolectricDepsDir
 }
