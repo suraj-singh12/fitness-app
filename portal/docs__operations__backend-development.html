@@ -14,12 +14,13 @@ curl http://127.0.0.1:8080/health/ready
 <p>Migrations run automatically at start. See <code>docs/operations/configuration.md</code> for all variables.</p>
 <h2>Integration tests</h2>
 <p>The tests start the real server on a random port and talk to it over HTTP against a real PostgreSQL. They do not fall back to another database engine; without a database they fail with an explanation.</p>
-<p>Variables read by the tests: <code>BACKEND_TEST_PG_URL</code> (a JDBC URL of a database such as <code>postgres</code> where the user may create databases), <code>BACKEND_TEST_PG_USER</code>, <code>BACKEND_TEST_PG_PASSWORD</code>, and <code>BACKEND_TEST_PG_BIN</code> (a PostgreSQL <code>bin</code> directory with <code>pg_dump</code>, <code>pg_restore</code>, <code>psql</code>, <code>createdb</code>, used by the backup and restore test). Each test creates its own empty database.</p>
-<p>Without Docker, <code>scripts/test-postgres.sh</code> starts a throwaway PostgreSQL from any PostgreSQL <code>bin</code> directory and prints the variables:</p>
+<p>Variables read by the tests: <code>BACKEND_TEST_PG_URL</code> (a JDBC URL of a database such as <code>postgres</code> where the user may create databases), <code>BACKEND_TEST_PG_USER</code>, <code>BACKEND_TEST_PG_PASSWORD</code>, <code>BACKEND_TEST_PG_BIN</code>, <code>PG_DUMP</code> and <code>BACKEND_TEST_REQUIRE_PG_TOOLS</code>. Each test creates its own empty database.</p>
+<p><code>BackupRestoreTest</code> needs the PostgreSQL client tools <code>pg_dump</code>, <code>pg_restore</code>, <code>psql</code> and <code>createdb</code>. It looks for them in this order: the <code>BACKEND_TEST_PG_BIN</code> directory, the directory of the <code>PG_DUMP</code> executable, then every <code>PATH</code> entry. When no directory holds all four, the test is reported as skipped with the message <code>ENVIRONMENTALLY BLOCKED</code> and the places it tried. It is never counted as passed. With <code>BACKEND_TEST_REQUIRE_PG_TOOLS=true</code> the same condition fails the test, which is the setting for CI and acceptance runs.</p>
+<p><code>scripts/fetch-postgres-tools.sh</code> provides a reproducible bundle on Linux x86_64 without root or Docker. It downloads the pinned <code>pgserver</code> 0.1.4 wheel from PyPI (PostgreSQL 16.2, server and client tools), verifies its SHA-256 before extracting, caches it under <code>~/.cache/fitness-backend</code> (override with <code>PG_TOOLS_DIR</code>) and prints the <code>bin</code> directory.</p>
+<p>Without Docker, <code>scripts/test-postgres.sh</code> starts a throwaway PostgreSQL and prints the variables. <code>PG_BIN</code> defaults to the bundle from the fetch script. PostgreSQL refuses to run as root, so under root the server runs as <code>PG_RUN_AS</code> (default <code>ecs-user</code>). <code>PG_DATA</code> sets the data directory.</p>
 <pre><code>
-export PG_BIN=/path/to/postgresql/bin
 eval &quot;$(scripts/test-postgres.sh start)&quot;
-./gradlew :backend:build
+BACKEND_TEST_REQUIRE_PG_TOOLS=true ./gradlew :backend:test
 scripts/test-postgres.sh stop
 </code></pre>
 <p>Where Docker is available, <code>docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=test postgres:16</code> plus the four variables works the same way.</p>

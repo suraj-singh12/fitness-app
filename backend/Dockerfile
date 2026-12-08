@@ -1,7 +1,7 @@
 # Runtime image for the backend. Build the distribution first (it needs the Android-capable Gradle setup of this repository):
 #   ./gradlew :backend:installDist
 #   docker build -f backend/Dockerfile -t recovered-fitness-backend backend
-# Status: written but NOT built or run in the authoring environment (no container daemon was available).
+# Status: built and run (host network, local PostgreSQL 16.2) in the authoring sandbox; see docs/verification/container-probe.md. The image uses the OCI format by default under podman, which ignores HEALTHCHECK; build with `--format docker` to keep it.
 FROM eclipse-temurin:17-jre
 RUN useradd --system --uid 10001 --no-create-home backend
 WORKDIR /opt/backend
