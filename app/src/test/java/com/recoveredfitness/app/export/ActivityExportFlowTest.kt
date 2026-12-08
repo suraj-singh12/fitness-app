@@ -85,6 +85,39 @@ class ActivityExportFlowTest {
         assertTrue(!gpx.contains("lat=\"47.0\""))
     }
 
+    @Test fun `privacy zones from settings are applied to every format and the stored activity keeps its positions`() {
+        val ok = importFit(ActivityType.RUN)
+        store.saveActivityWithSensors(ok.activity, ok.sensorSamples)
+        val id = ok.activity.summary.id
+        val settings = PrivacySettings(context)
+        context.getSharedPreferences("privacy", 0).edit().clear().commit()
+        assertEquals(null, settings.addZone("home", 47.0, 8.0, 150.0))
+        assertEquals(1, settings.zones().size)
+        val stored = store.loadActivity(id)!!
+        val sensors = sensorStore.samplesFor(id)
+        for (format in ExportFormat.entries) {
+            val out = ActivityFileExporter.render(stored, sensors, format, false, settings.zones())
+            val back = (ActivityImportService().importStream(Format.valueOf(format.name), ByteArrayInputStream(out.bytes)) as ActivityImportService.ImportResult.Success).activity
+            // A 150 m zone around the start covers the first samples; the rest of the route stays.
+            assertTrue("$format start hidden", back.points.first().latitudeDegrees > 47.0005)
+        }
+        val gpx = String(ActivityFileExporter.render(stored, sensors, ExportFormat.GPX, false, settings.zones()).bytes)
+        assertTrue(!gpx.contains("lat=\"47.0\""))
+        assertEquals(47.0, store.loadActivity(id)!!.points.first().latitudeDegrees, 0.0001)
+    }
+
+    @Test fun `settings validate zones cap their number and survive removal and a damaged value`() {
+        val settings = PrivacySettings(context)
+        context.getSharedPreferences("privacy", 0).edit().clear().commit()
+        assertNotNull(settings.addZone("x", null, 8.0, 100.0)); assertNotNull(settings.addZone("x", 95.0, 8.0, 100.0)); assertNotNull(settings.addZone("x", 1.0, 8.0, 10.0))
+        repeat(PrivacySettings.MAX_ZONES) { assertEquals(null, settings.addZone("z$it", 1.0 + it, 8.0, 100.0)) }
+        assertNotNull(settings.addZone("one more", 1.0, 8.0, 100.0))
+        settings.removeZone(0); assertEquals(PrivacySettings.MAX_ZONES - 1, settings.zones().size)
+        settings.trimMeters = 5; assertEquals(PrivacySettings.MIN_TRIM, settings.trimMeters)
+        context.getSharedPreferences("privacy", 0).edit().putString("zones", "not json").commit()
+        assertTrue(settings.zones().isEmpty())
+    }
+
     @Test fun `limitation text names the lost variant for TCX and is absent for base sports`() {
         assertNotNull(ActivityFileExporter.limitation(ActivityType.TRAIL_RUN)); assertNotNull(ActivityFileExporter.limitation(ActivityType.HIKE))
         assertEquals(null, ActivityFileExporter.limitation(ActivityType.RUN))

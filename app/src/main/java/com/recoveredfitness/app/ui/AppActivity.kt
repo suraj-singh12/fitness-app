@@ -144,7 +144,8 @@ class AppActivity : ComponentActivity(), ShellHost {
     override fun requestHealthPermissions() { container.health.permissionIntent(this)?.let { healthPermissions.launch(it) } }
     private fun renderExport(id: String, format: ExportFormat, hideEnds: Boolean): File? {
         val activity = container.activities.loadActivity(id) ?: return null
-        val rendered = ActivityFileExporter.render(activity, container.sensors.samplesFor(id), format, hideEnds)
+        val privacy = com.recoveredfitness.app.export.PrivacySettings(this)
+        val rendered = ActivityFileExporter.render(activity, container.sensors.samplesFor(id), format, hideEnds, privacy.zones(), privacy.trimMeters.toDouble())
         val dir = File(getExternalFilesDir(null), "exports").apply { mkdirs() }
         return File(dir, rendered.fileName).apply { writeBytes(rendered.bytes) }
     }
@@ -161,7 +162,7 @@ class AppActivity : ComponentActivity(), ShellHost {
             val message = withContext(container.io) {
                 runCatching {
                     val files = ExportFormat.entries.map { renderExport(id, it, hideEnds) ?: return@runCatching null }
-                    "Exported ${files.joinToString(", ") { it.name }} to app storage" + if (hideEnds) " with the first and last 200 m hidden" else ""
+                    "Exported ${files.joinToString(", ") { it.name }} to app storage" + if (hideEnds) " with the first and last ${com.recoveredfitness.app.export.PrivacySettings(this@AppActivity).trimMeters} m hidden" else ""
                 }.getOrNull()
             }
             onDone(message)

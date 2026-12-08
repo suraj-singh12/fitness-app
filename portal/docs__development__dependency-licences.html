@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/development/dependency-licences.md</title><style>
-body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a><a href="docs__architecture__mechanism-catalogue.html">docs/architecture/mechanism-catalogue.md</a></nav><main><h1>Dependency licence inventory</h1>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__adr__0016-local-database-encryption.html">docs/adr/0016-local-database-encryption.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a></nav><main><h1>Dependency licence inventory</h1>
 <p>Generated on 2026-12-07 at revision <code>a7878d6</code> by <code>tools/licence_inventory.py</code> from the resolved Gradle classpaths and the licence fields of the POM files in the Gradle cache. It lists what each upstream POM declares. It is an inventory for review and not legal advice, and it does not replace reading the upstream licence texts. Where a POM declares nothing the tool prints &quot;not declared in POM&quot; (none occurred in this run).</p>
 <p>Regenerate:</p>
 <pre><code>
@@ -18,7 +18,7 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>Apache 2.0 (most artifacts)</td><td>AndroidX, Compose, Kotlin, kotlinx, Ktor, Netty, HikariCP, Flyway community, WorkManager, Health Connect client, Guava and others</td><td>Permissive. Keep NOTICE obligations when redistributing binaries</td></tr>
 <tr><td>BSD (2 and 3 clause)</td><td>MapLibre Native `android-sdk` and gestures (declared &quot;BSD&quot;; the MapLibre project documents BSD-2-Clause), PostgreSQL JDBC (BSD-2-Clause), Health Connect protobuf (BSD-3-Clause), ASM and Hamcrest (test only)</td><td>Permissive</td></tr>
 <tr><td>MIT</td><td>slf4j, checker-qual, Robolectric (test only)</td><td>Permissive. Robolectric is MIT, not Apache as an earlier table in `dependencies.md` stated</td></tr>
-<tr><td>Public Domain</td><td>`org.json:json` 20240303</td><td>Declared as Public Domain by its POM. Older releases of this library carried a different JSON.org licence, so keep the version pinned or re-check on upgrade</td></tr>
+<tr><td>Public Domain</td><td>`org.json:json` 20260814</td><td>Declared as Public Domain by its POM. Older releases of this library carried a different JSON.org licence, so keep the version pinned or re-check on upgrade</td></tr>
 <tr><td>Eclipse Public License 1.0</td><td>JUnit 4 (test only)</td><td>Not shipped in the app or backend</td></tr>
 <tr><td>CDDL + GPLv2 with classpath exception</td><td>`javax.annotation:javax.annotation-api` (unit-test classpath only)</td><td>Not shipped</td></tr>
 <tr><td>Unicode-3.0, Bouncy Castle licence</td><td>`icu4j`, `bcprov` (unit-test classpath only, pulled by Robolectric)</td><td>Not shipped</td></tr>
@@ -132,7 +132,7 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>`com.google.code.gson:gson`</td><td>2.10.1</td><td>Apache-2.0</td></tr>
 <tr><td>`com.google.errorprone:error_prone_annotations`</td><td>2.11.0</td><td>Apache 2.0</td></tr>
 <tr><td>`com.google.guava:failureaccess`</td><td>1.0.1</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`com.google.guava:guava`</td><td>31.1-android</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`com.google.guava:guava`</td><td>33.8.0-android</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`com.google.guava:listenablefuture`</td><td>9999.0-empty-to-avoid-conflict-with-guava</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`com.google.j2objc:j2objc-annotations`</td><td>1.3</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`com.jakewharton.timber:timber`</td><td>5.0.1</td><td>The Apache Software License, Version 2.0</td></tr>
@@ -152,7 +152,7 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-core`</td><td>1.10.2</td><td>Apache-2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm`</td><td>1.10.2</td><td>Apache-2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-guava`</td><td>1.10.2</td><td>Apache-2.0</td></tr>
-<tr><td>`org.json:json`</td><td>20240303</td><td>Public Domain</td></tr>
+<tr><td>`org.json:json`</td><td>20260814</td><td>Public Domain</td></tr>
 <tr><td>`org.jspecify:jspecify`</td><td>1.0.0</td><td>The Apache License, Version 2.0</td></tr>
 <tr><td>`org.maplibre.gl:android-sdk`</td><td>13.8.0</td><td>BSD</td></tr>
 <tr><td>`org.maplibre.gl:android-sdk-geojson`</td><td>6.0.1</td><td>The Apache Software License, Version 2.0</td></tr>
@@ -164,11 +164,11 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>Artifact</td><td>Version</td><td>Declared licence</td></tr>
 <tr><td>`at.favre.lib:bcrypt`</td><td>0.10.2</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`at.favre.lib:bytes`</td><td>1.5.0</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson:jackson-bom`</td><td>2.15.2</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.core:jackson-annotations`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.core:jackson-core`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.core:jackson-databind`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.dataformat:jackson-dataformat-toml`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson:jackson-bom`</td><td>2.22.4</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.core:jackson-annotations`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.core:jackson-core`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.core:jackson-databind`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.dataformat:jackson-dataformat-toml`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`com.fasterxml.jackson.datatype:jackson-datatype-jsr310`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`com.typesafe:config`</td><td>1.4.3</td><td>Apache-2.0</td></tr>
 <tr><td>`com.zaxxer:HikariCP`</td><td>5.1.0</td><td>The Apache Software License, Version 2.0</td></tr>
@@ -194,23 +194,23 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>`io.ktor:ktor-utils-jvm`</td><td>2.3.12</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`io.ktor:ktor-websockets`</td><td>2.3.12</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`io.ktor:ktor-websockets-jvm`</td><td>2.3.12</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-buffer`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-codec`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-codec-http`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-codec-http2`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-common`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-handler`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-resolver`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-classes-epoll`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-classes-kqueue`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-native-epoll`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-native-kqueue`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-native-unix-common`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-buffer`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-codec`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-codec-http`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-codec-http2`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-common`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-handler`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-resolver`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-classes-epoll`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-classes-kqueue`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-native-epoll`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-native-kqueue`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-native-unix-common`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`org.checkerframework:checker-qual`</td><td>3.42.0</td><td>The MIT License</td></tr>
 <tr><td>`org.eclipse.jetty.alpn:alpn-api`</td><td>1.1.3.v20160715</td><td>Apache Software License - Version 2.0; Eclipse Public License - Version 1.0</td></tr>
-<tr><td>`org.flywaydb:flyway-core`</td><td>10.20.1</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`org.flywaydb:flyway-database-postgresql`</td><td>10.20.1</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`org.flywaydb:flyway-core`</td><td>10.22.0</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`org.flywaydb:flyway-database-postgresql`</td><td>10.22.0</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`org.fusesource.jansi:jansi`</td><td>2.4.1</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`org.jetbrains:annotations`</td><td>23.0.0</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`org.jetbrains.kotlin:kotlin-reflect`</td><td>1.8.22</td><td>The Apache License, Version 2.0</td></tr>
@@ -224,8 +224,8 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-core`</td><td>1.7.1</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm`</td><td>1.7.1</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-jdk8`</td><td>1.7.1</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`org.json:json`</td><td>20240303</td><td>Public Domain</td></tr>
-<tr><td>`org.postgresql:postgresql`</td><td>42.7.4</td><td>BSD-2-Clause</td></tr>
+<tr><td>`org.json:json`</td><td>20260814</td><td>Public Domain</td></tr>
+<tr><td>`org.postgresql:postgresql`</td><td>42.7.15</td><td>BSD-2-Clause</td></tr>
 <tr><td>`org.slf4j:slf4j-api`</td><td>2.0.16</td><td>MIT License</td></tr>
 <tr><td>`org.slf4j:slf4j-simple`</td><td>2.0.16</td><td>MIT License</td></tr>
 </table>
@@ -382,7 +382,7 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-guava`</td><td>1.10.2</td><td>Apache-2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-test`</td><td>1.10.2</td><td>Apache-2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm`</td><td>1.10.2</td><td>Apache-2.0</td></tr>
-<tr><td>`org.json:json`</td><td>20240303</td><td>Public Domain</td></tr>
+<tr><td>`org.json:json`</td><td>20260814</td><td>Public Domain</td></tr>
 <tr><td>`org.jspecify:jspecify`</td><td>1.0.0</td><td>The Apache License, Version 2.0</td></tr>
 <tr><td>`org.maplibre.gl:android-sdk`</td><td>13.8.0</td><td>BSD</td></tr>
 <tr><td>`org.maplibre.gl:android-sdk-geojson`</td><td>6.0.1</td><td>The Apache Software License, Version 2.0</td></tr>
@@ -413,11 +413,11 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>Artifact</td><td>Version</td><td>Declared licence</td></tr>
 <tr><td>`at.favre.lib:bcrypt`</td><td>0.10.2</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`at.favre.lib:bytes`</td><td>1.5.0</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson:jackson-bom`</td><td>2.15.2</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.core:jackson-annotations`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.core:jackson-core`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.core:jackson-databind`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`com.fasterxml.jackson.dataformat:jackson-dataformat-toml`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson:jackson-bom`</td><td>2.22.4</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.core:jackson-annotations`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.core:jackson-core`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.core:jackson-databind`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
+<tr><td>`com.fasterxml.jackson.dataformat:jackson-dataformat-toml`</td><td>2.22.4</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`com.fasterxml.jackson.datatype:jackson-datatype-jsr310`</td><td>2.15.2</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`com.typesafe:config`</td><td>1.4.3</td><td>Apache-2.0</td></tr>
 <tr><td>`com.zaxxer:HikariCP`</td><td>5.1.0</td><td>The Apache Software License, Version 2.0</td></tr>
@@ -443,24 +443,24 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>`io.ktor:ktor-utils-jvm`</td><td>2.3.12</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`io.ktor:ktor-websockets`</td><td>2.3.12</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`io.ktor:ktor-websockets-jvm`</td><td>2.3.12</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-buffer`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-codec`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-codec-http`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-codec-http2`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-common`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-handler`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-resolver`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-classes-epoll`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-classes-kqueue`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-native-epoll`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-native-kqueue`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`io.netty:netty-transport-native-unix-common`</td><td>4.1.111.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-buffer`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-codec`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-codec-http`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-codec-http2`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-common`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-handler`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-resolver`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-classes-epoll`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-classes-kqueue`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-native-epoll`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-native-kqueue`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`io.netty:netty-transport-native-unix-common`</td><td>4.1.141.Final</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`junit:junit`</td><td>4.13.2</td><td>Eclipse Public License 1.0</td></tr>
 <tr><td>`org.checkerframework:checker-qual`</td><td>3.42.0</td><td>The MIT License</td></tr>
 <tr><td>`org.eclipse.jetty.alpn:alpn-api`</td><td>1.1.3.v20160715</td><td>Apache Software License - Version 2.0; Eclipse Public License - Version 1.0</td></tr>
-<tr><td>`org.flywaydb:flyway-core`</td><td>10.20.1</td><td>Apache License, Version 2.0</td></tr>
-<tr><td>`org.flywaydb:flyway-database-postgresql`</td><td>10.20.1</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`org.flywaydb:flyway-core`</td><td>10.22.0</td><td>Apache License, Version 2.0</td></tr>
+<tr><td>`org.flywaydb:flyway-database-postgresql`</td><td>10.22.0</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`org.fusesource.jansi:jansi`</td><td>2.4.1</td><td>Apache License, Version 2.0</td></tr>
 <tr><td>`org.hamcrest:hamcrest-core`</td><td>1.3</td><td>New BSD License</td></tr>
 <tr><td>`org.jetbrains:annotations`</td><td>23.0.0</td><td>The Apache Software License, Version 2.0</td></tr>
@@ -475,8 +475,9 @@ python3 tools/licence_inventory.py &quot;$GRADLE_USER_HOME/caches/modules-2/file
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-core`</td><td>1.7.1</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm`</td><td>1.7.1</td><td>The Apache Software License, Version 2.0</td></tr>
 <tr><td>`org.jetbrains.kotlinx:kotlinx-coroutines-jdk8`</td><td>1.7.1</td><td>The Apache Software License, Version 2.0</td></tr>
-<tr><td>`org.json:json`</td><td>20240303</td><td>Public Domain</td></tr>
-<tr><td>`org.postgresql:postgresql`</td><td>42.7.4</td><td>BSD-2-Clause</td></tr>
+<tr><td>`org.json:json`</td><td>20260814</td><td>Public Domain</td></tr>
+<tr><td>`org.postgresql:postgresql`</td><td>42.7.15</td><td>BSD-2-Clause</td></tr>
 <tr><td>`org.slf4j:slf4j-api`</td><td>2.0.16</td><td>MIT License</td></tr>
 <tr><td>`org.slf4j:slf4j-simple`</td><td>2.0.16</td><td>MIT License</td></tr>
-</table></main></body></html>
+</table>
+<p>Versions of netty, PostgreSQL JDBC, Jackson, Flyway, org.json and guava were updated after the FEAT-005 vulnerability scan; the licences are unchanged for these upgrades (re-check org.json on every change, as above).</p></main></body></html>

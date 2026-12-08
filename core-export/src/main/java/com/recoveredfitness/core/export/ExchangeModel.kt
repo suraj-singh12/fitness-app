@@ -217,4 +217,33 @@ object ExchangeRedaction {
             if (i in hidden) s.copy(latitudeDegrees = null, longitudeDegrees = null, altitudeMeters = null) else s
         })
     }
+
+    /**
+     * Removes the position and altitude of every sample that lies inside any of [zones] (for example around home or work). The input is not changed.
+     * Time and sensor readings stay. A sample is hidden when its distance to a zone centre is at most the zone radius.
+     */
+    fun applyZones(activity: ExchangeActivity, zones: List<PrivacyZone>): ExchangeActivity {
+        if (zones.isEmpty()) return activity
+        return activity.copy(samples = activity.samples.map { s ->
+            val lat = s.latitudeDegrees; val lon = s.longitudeDegrees
+            if (lat != null && lon != null && zones.any { it.contains(lat, lon) }) s.copy(latitudeDegrees = null, longitudeDegrees = null, altitudeMeters = null) else s
+        })
+    }
+
+    /** Zones first, then (when [hideEnds]) the start and end trim of [trimMeters]. This is the single entry point export and share use. */
+    fun apply(activity: ExchangeActivity, zones: List<PrivacyZone>, hideEnds: Boolean, trimMeters: Double = DEFAULT_RADIUS_METERS): ExchangeActivity {
+        val zoned = applyZones(activity, zones)
+        return if (hideEnds) hideStartAndEnd(zoned, trimMeters) else zoned
+    }
+}
+
+/** A circle on the map inside which exported tracks carry no position. [label] is only for the user's own list and is never exported. */
+data class PrivacyZone(val label: String, val latitudeDegrees: Double, val longitudeDegrees: Double, val radiusMeters: Double) {
+    init {
+        require(latitudeDegrees in -90.0..90.0 && longitudeDegrees in -180.0..180.0) { "zone centre is not a valid coordinate" }
+        require(radiusMeters.isFinite() && radiusMeters in MIN_RADIUS_METERS..MAX_RADIUS_METERS) { "zone radius must be between ${MIN_RADIUS_METERS.toInt()} and ${MAX_RADIUS_METERS.toInt()} m" }
+    }
+    fun contains(lat: Double, lon: Double): Boolean =
+        GeoMath.distanceMeters(GeoPoint(0, latitudeDegrees, longitudeDegrees), GeoPoint(0, lat, lon)) <= radiusMeters
+    companion object { const val MIN_RADIUS_METERS = 50.0; const val MAX_RADIUS_METERS = 5000.0 }
 }

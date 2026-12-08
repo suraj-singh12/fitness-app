@@ -55,7 +55,8 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>FIT export and share from the activity detail screen, GPX/TCX/FIT export with heart rate, cadence, power, laps from stored data</td><td>`ActivityExportFlowTest`, `ToolsComposeTest`</td><td>implemented+automatically verified; share sheet and file provider not run on a device</td></tr>
 <tr><td>Sport and sub sport kept in FIT (`sub_sport`) and GPX (`type`); TCX limitation shown in the UI</td><td>`ExchangeRobustnessTest`, `ActivityExportFlowTest`</td><td>implemented+automatically verified; TCX cannot hold variants</td></tr>
 <tr><td>Imported laps stored with the activity</td><td>`ActivityExportFlowTest`, `ExchangeRobustnessTest`</td><td>implemented+automatically verified</td></tr>
-<tr><td>Hide first and last 200 m of the route on export and share</td><td>`ExchangeRobustnessTest`, `ActivityExportFlowTest`</td><td>implemented+automatically verified; per export option, not the privacy settings</td></tr>
+<tr><td>Hide first and last 200 m of the route on export and share</td><td>`ExchangeRobustnessTest`, `ActivityExportFlowTest`</td><td>implemented+automatically verified; per export option, distance from the privacy settings</td></tr>
+<tr><td>Privacy zones (home, work) and trim distance for export and share</td><td>`ExchangeRobustnessTest`, `ActivityExportFlowTest` (`PrivacySettings`)</td><td>implemented+automatically verified; form in You &gt; Location privacy for exports not run on a device (OI-144)</td></tr>
 <tr><td>Import hardening: truncation at every length, random corruption, bad CRC, huge file limit, cancellation, billion laughs, duplicate import</td><td>`ExchangeRobustnessTest`</td><td>implemented+automatically verified</td></tr>
 <tr><td>Independent validation (third-party files, fitdecode, fitparse, gpxpy, GPX and TCX XSDs)</td><td>`tools/interop_validate.py`, `independent-validation.md`</td><td>executed in the sandbox; not part of CI because the fixtures are not committed</td></tr>
 <tr><td>BLE cycling speed/cadence (CSC), cycling power and running speed/cadence parsers with rollover handling</td><td>`CyclingSensorsTest`</td><td>implemented+automatically verified; the Android BLE client subscribes and stores samples (`LiveSensorHubTest`, `LiveSensorStoreTest`); not verified with real sensors (OI-129)</td></tr>
@@ -78,7 +79,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Social/clubs/challenges/community features</td><td>would require backend/community data; not faked</td><td>outside current scope</td></tr>
 <tr><td>Route planning/navigation guidance</td><td>only saved route display exists</td><td>partial/not implemented</td></tr>
 <tr><td>Notifications beyond recording controls</td><td>none</td><td>not implemented</td></tr>
-<tr><td>Security/privacy hardening</td><td>backup/cleartext disabled, scoped permissions, docs</td><td>implemented+automatically verified where static</td></tr>
+<tr><td>Security/privacy hardening</td><td>backup/extraction/cleartext disabled, scoped permissions, OSV/lint/trivy/gitleaks scans, dependency upgrades, checksum-verified Gradle build, R8 release build, ADR 0016 (no DB encryption), privacy policy draft</td><td>implemented+automatically verified where static; minified build and Keystore not run on a device (OI-143)</td></tr>
 <tr><td>Dependency vulnerability/license review</td><td>dependency inventory/documentation only</td><td>partial</td></tr>
 <tr><td>Release signing/distribution</td><td>guide only; no owner key authorized</td><td>externally blocked</td></tr>
 <tr><td>Runtime emulator/device acceptance</td><td>bounded emulator attempt failed environmentally; no runtime evidence exists</td><td>implemented awaiting runtime</td></tr>

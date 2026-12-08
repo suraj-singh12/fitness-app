@@ -3,6 +3,6 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     implementation 'org.jetbrains.kotlin:kotlin-stdlib'
-    implementation 'org.json:json:20240303'
+    implementation 'org.json:json:20260814'
     testImplementation 'junit:junit:4.13.2'
 }

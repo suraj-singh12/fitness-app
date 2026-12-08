@@ -336,7 +336,8 @@ data class SyncUi(val enabled: Boolean, val serverUrl: String, val signedIn: Boo
                   val pending: Int = 0, val failed: Int = 0, val failures: List<String> = emptyList(), val localOnly: Int = 0, val offer: com.recoveredfitness.app.sync.MigrationPreview? = null)
 data class YouUi(val profile: AthleteProfile = AthleteProfile(), val profileMessage: String? = null, val sync: SyncUi = SyncUi(false, "", false, null),
                  val hrZones: List<String> = emptyList(), val powerZones: List<String> = emptyList(), val paceZones: List<String> = emptyList(),
-                 val dataMessage: String? = null, val onlineTiles: Boolean = false)
+                 val dataMessage: String? = null, val onlineTiles: Boolean = false,
+                 val privacyZones: List<com.recoveredfitness.core.export.PrivacyZone> = emptyList(), val trimMeters: Int = 200, val privacyMessage: String? = null)
 
 class YouViewModel(private val c: AppContainer, private val currentYear: Int = java.time.Year.now().value, private val allowCleartext: Boolean = com.recoveredfitness.app.BuildConfig.DEBUG,
                    private val syncServer: (String, com.recoveredfitness.core.sync.TokenStore) -> HttpSyncTransport = { url, tokens -> HttpSyncTransport(url, tokens) }) : ViewModel() {
@@ -366,7 +367,9 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
         val (p, syncState, tiles) = withContext(c.io) {
             Triple(c.profile.load(), syncUi(message), c.context.getSharedPreferences("privacy", 0).getBoolean("online_map_tiles", false))
         }
-        mutable.update { it.copy(profile = p, hrZones = zonesHr(p), powerZones = zonesPower(p), paceZones = zonesPace(p), sync = syncState, onlineTiles = tiles) }
+        val privacy = com.recoveredfitness.app.export.PrivacySettings(c.context)
+        mutable.update { it.copy(profile = p, hrZones = zonesHr(p), powerZones = zonesPower(p), paceZones = zonesPace(p), sync = syncState, onlineTiles = tiles,
+            privacyZones = privacy.zones(), trimMeters = privacy.trimMeters) }
     }
 
     fun saveProfile(p: AthleteProfile) = viewModelScope.launch {
@@ -374,6 +377,24 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
         if (problem != null) { mutable.update { it.copy(profileMessage = problem) }; return@launch }
         withContext(c.io) { c.profile.save(p); runCatching { c.sync.onDocumentsChanged() } }
         mutable.update { it.copy(profile = p, profileMessage = "Profile saved", hrZones = zonesHr(p), powerZones = zonesPower(p), paceZones = zonesPace(p)) }
+    }
+
+    fun addPrivacyZone(label: String, lat: String, lon: String, radius: String) {
+        val privacy = com.recoveredfitness.app.export.PrivacySettings(c.context)
+        val problem = privacy.addZone(label, lat.trim().toDoubleOrNull(), lon.trim().toDoubleOrNull(), radius.trim().toDoubleOrNull())
+        mutable.update { it.copy(privacyZones = privacy.zones(), privacyMessage = problem ?: "Zone added") }
+    }
+
+    fun removePrivacyZone(index: Int) {
+        val privacy = com.recoveredfitness.app.export.PrivacySettings(c.context)
+        privacy.removeZone(index)
+        mutable.update { it.copy(privacyZones = privacy.zones(), privacyMessage = "Zone removed") }
+    }
+
+    fun setTrimMeters(meters: Int) {
+        val privacy = com.recoveredfitness.app.export.PrivacySettings(c.context)
+        privacy.trimMeters = meters
+        mutable.update { it.copy(trimMeters = privacy.trimMeters) }
     }
 
     fun setOnlineTiles(enabled: Boolean) {

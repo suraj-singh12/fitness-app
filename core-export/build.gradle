@@ -3,6 +3,6 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 dependencies {
     implementation project(':core-domain')
     implementation project(':core-recording')
-    implementation 'org.json:json:20240303'
+    implementation 'org.json:json:20260814'
     testImplementation 'junit:junit:4.13.2'
 }

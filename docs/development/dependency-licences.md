@@ -22,7 +22,7 @@ python3 tools/licence_inventory.py "$GRADLE_USER_HOME/caches/modules-2/files-2.1
 | Apache 2.0 (most artifacts) | AndroidX, Compose, Kotlin, kotlinx, Ktor, Netty, HikariCP, Flyway community, WorkManager, Health Connect client, Guava and others | Permissive. Keep NOTICE obligations when redistributing binaries |
 | BSD (2 and 3 clause) | MapLibre Native `android-sdk` and gestures (declared "BSD"; the MapLibre project documents BSD-2-Clause), PostgreSQL JDBC (BSD-2-Clause), Health Connect protobuf (BSD-3-Clause), ASM and Hamcrest (test only) | Permissive |
 | MIT | slf4j, checker-qual, Robolectric (test only) | Permissive. Robolectric is MIT, not Apache as an earlier table in `dependencies.md` stated |
-| Public Domain | `org.json:json` 20240303 | Declared as Public Domain by its POM. Older releases of this library carried a different JSON.org licence, so keep the version pinned or re-check on upgrade |
+| Public Domain | `org.json:json` 20260814 | Declared as Public Domain by its POM. Older releases of this library carried a different JSON.org licence, so keep the version pinned or re-check on upgrade |
 | Eclipse Public License 1.0 | JUnit 4 (test only) | Not shipped in the app or backend |
 | CDDL + GPLv2 with classpath exception | `javax.annotation:javax.annotation-api` (unit-test classpath only) | Not shipped |
 | Unicode-3.0, Bouncy Castle licence | `icu4j`, `bcprov` (unit-test classpath only, pulled by Robolectric) | Not shipped |
@@ -142,7 +142,7 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 | `com.google.code.gson:gson` | 2.10.1 | Apache-2.0 |
 | `com.google.errorprone:error_prone_annotations` | 2.11.0 | Apache 2.0 |
 | `com.google.guava:failureaccess` | 1.0.1 | The Apache Software License, Version 2.0 |
-| `com.google.guava:guava` | 31.1-android | Apache License, Version 2.0 |
+| `com.google.guava:guava` | 33.8.0-android | Apache License, Version 2.0 |
 | `com.google.guava:listenablefuture` | 9999.0-empty-to-avoid-conflict-with-guava | The Apache Software License, Version 2.0 |
 | `com.google.j2objc:j2objc-annotations` | 1.3 | The Apache Software License, Version 2.0 |
 | `com.jakewharton.timber:timber` | 5.0.1 | The Apache Software License, Version 2.0 |
@@ -162,7 +162,7 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 | `org.jetbrains.kotlinx:kotlinx-coroutines-core` | 1.10.2 | Apache-2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm` | 1.10.2 | Apache-2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-guava` | 1.10.2 | Apache-2.0 |
-| `org.json:json` | 20240303 | Public Domain |
+| `org.json:json` | 20260814 | Public Domain |
 | `org.jspecify:jspecify` | 1.0.0 | The Apache License, Version 2.0 |
 | `org.maplibre.gl:android-sdk` | 13.8.0 | BSD |
 | `org.maplibre.gl:android-sdk-geojson` | 6.0.1 | The Apache Software License, Version 2.0 |
@@ -175,11 +175,11 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 |---|---|---|
 | `at.favre.lib:bcrypt` | 0.10.2 | Apache License, Version 2.0 |
 | `at.favre.lib:bytes` | 1.5.0 | Apache License, Version 2.0 |
-| `com.fasterxml.jackson:jackson-bom` | 2.15.2 | Apache License, Version 2.0 |
-| `com.fasterxml.jackson.core:jackson-annotations` | 2.15.2 | The Apache Software License, Version 2.0 |
-| `com.fasterxml.jackson.core:jackson-core` | 2.15.2 | The Apache Software License, Version 2.0 |
-| `com.fasterxml.jackson.core:jackson-databind` | 2.15.2 | The Apache Software License, Version 2.0 |
-| `com.fasterxml.jackson.dataformat:jackson-dataformat-toml` | 2.15.2 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson:jackson-bom` | 2.22.4 | Apache License, Version 2.0 |
+| `com.fasterxml.jackson.core:jackson-annotations` | 2.22.4 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson.core:jackson-core` | 2.22.4 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson.core:jackson-databind` | 2.22.4 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson.dataformat:jackson-dataformat-toml` | 2.22.4 | The Apache Software License, Version 2.0 |
 | `com.fasterxml.jackson.datatype:jackson-datatype-jsr310` | 2.15.2 | The Apache Software License, Version 2.0 |
 | `com.typesafe:config` | 1.4.3 | Apache-2.0 |
 | `com.zaxxer:HikariCP` | 5.1.0 | The Apache Software License, Version 2.0 |
@@ -205,23 +205,23 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 | `io.ktor:ktor-utils-jvm` | 2.3.12 | The Apache Software License, Version 2.0 |
 | `io.ktor:ktor-websockets` | 2.3.12 | The Apache Software License, Version 2.0 |
 | `io.ktor:ktor-websockets-jvm` | 2.3.12 | The Apache Software License, Version 2.0 |
-| `io.netty:netty-buffer` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-codec` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-codec-http` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-codec-http2` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-common` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-handler` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-resolver` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-classes-epoll` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-classes-kqueue` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-native-epoll` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-native-kqueue` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-native-unix-common` | 4.1.111.Final | Apache License, Version 2.0 |
+| `io.netty:netty-buffer` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-codec` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-codec-http` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-codec-http2` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-common` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-handler` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-resolver` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-classes-epoll` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-classes-kqueue` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-native-epoll` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-native-kqueue` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-native-unix-common` | 4.1.141.Final | Apache License, Version 2.0 |
 | `org.checkerframework:checker-qual` | 3.42.0 | The MIT License |
 | `org.eclipse.jetty.alpn:alpn-api` | 1.1.3.v20160715 | Apache Software License - Version 2.0; Eclipse Public License - Version 1.0 |
-| `org.flywaydb:flyway-core` | 10.20.1 | Apache License, Version 2.0 |
-| `org.flywaydb:flyway-database-postgresql` | 10.20.1 | Apache License, Version 2.0 |
+| `org.flywaydb:flyway-core` | 10.22.0 | Apache License, Version 2.0 |
+| `org.flywaydb:flyway-database-postgresql` | 10.22.0 | Apache License, Version 2.0 |
 | `org.fusesource.jansi:jansi` | 2.4.1 | Apache License, Version 2.0 |
 | `org.jetbrains:annotations` | 23.0.0 | The Apache Software License, Version 2.0 |
 | `org.jetbrains.kotlin:kotlin-reflect` | 1.8.22 | The Apache License, Version 2.0 |
@@ -235,8 +235,8 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 | `org.jetbrains.kotlinx:kotlinx-coroutines-core` | 1.7.1 | The Apache Software License, Version 2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm` | 1.7.1 | The Apache Software License, Version 2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-jdk8` | 1.7.1 | The Apache Software License, Version 2.0 |
-| `org.json:json` | 20240303 | Public Domain |
-| `org.postgresql:postgresql` | 42.7.4 | BSD-2-Clause |
+| `org.json:json` | 20260814 | Public Domain |
+| `org.postgresql:postgresql` | 42.7.15 | BSD-2-Clause |
 | `org.slf4j:slf4j-api` | 2.0.16 | MIT License |
 | `org.slf4j:slf4j-simple` | 2.0.16 | MIT License |
 
@@ -394,7 +394,7 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 | `org.jetbrains.kotlinx:kotlinx-coroutines-guava` | 1.10.2 | Apache-2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-test` | 1.10.2 | Apache-2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm` | 1.10.2 | Apache-2.0 |
-| `org.json:json` | 20240303 | Public Domain |
+| `org.json:json` | 20260814 | Public Domain |
 | `org.jspecify:jspecify` | 1.0.0 | The Apache License, Version 2.0 |
 | `org.maplibre.gl:android-sdk` | 13.8.0 | BSD |
 | `org.maplibre.gl:android-sdk-geojson` | 6.0.1 | The Apache Software License, Version 2.0 |
@@ -426,11 +426,11 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 |---|---|---|
 | `at.favre.lib:bcrypt` | 0.10.2 | Apache License, Version 2.0 |
 | `at.favre.lib:bytes` | 1.5.0 | Apache License, Version 2.0 |
-| `com.fasterxml.jackson:jackson-bom` | 2.15.2 | Apache License, Version 2.0 |
-| `com.fasterxml.jackson.core:jackson-annotations` | 2.15.2 | The Apache Software License, Version 2.0 |
-| `com.fasterxml.jackson.core:jackson-core` | 2.15.2 | The Apache Software License, Version 2.0 |
-| `com.fasterxml.jackson.core:jackson-databind` | 2.15.2 | The Apache Software License, Version 2.0 |
-| `com.fasterxml.jackson.dataformat:jackson-dataformat-toml` | 2.15.2 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson:jackson-bom` | 2.22.4 | Apache License, Version 2.0 |
+| `com.fasterxml.jackson.core:jackson-annotations` | 2.22.4 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson.core:jackson-core` | 2.22.4 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson.core:jackson-databind` | 2.22.4 | The Apache Software License, Version 2.0 |
+| `com.fasterxml.jackson.dataformat:jackson-dataformat-toml` | 2.22.4 | The Apache Software License, Version 2.0 |
 | `com.fasterxml.jackson.datatype:jackson-datatype-jsr310` | 2.15.2 | The Apache Software License, Version 2.0 |
 | `com.typesafe:config` | 1.4.3 | Apache-2.0 |
 | `com.zaxxer:HikariCP` | 5.1.0 | The Apache Software License, Version 2.0 |
@@ -456,24 +456,24 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 | `io.ktor:ktor-utils-jvm` | 2.3.12 | The Apache Software License, Version 2.0 |
 | `io.ktor:ktor-websockets` | 2.3.12 | The Apache Software License, Version 2.0 |
 | `io.ktor:ktor-websockets-jvm` | 2.3.12 | The Apache Software License, Version 2.0 |
-| `io.netty:netty-buffer` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-codec` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-codec-http` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-codec-http2` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-common` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-handler` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-resolver` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-classes-epoll` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-classes-kqueue` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-native-epoll` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-native-kqueue` | 4.1.111.Final | Apache License, Version 2.0 |
-| `io.netty:netty-transport-native-unix-common` | 4.1.111.Final | Apache License, Version 2.0 |
+| `io.netty:netty-buffer` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-codec` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-codec-http` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-codec-http2` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-common` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-handler` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-resolver` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-classes-epoll` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-classes-kqueue` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-native-epoll` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-native-kqueue` | 4.1.141.Final | Apache License, Version 2.0 |
+| `io.netty:netty-transport-native-unix-common` | 4.1.141.Final | Apache License, Version 2.0 |
 | `junit:junit` | 4.13.2 | Eclipse Public License 1.0 |
 | `org.checkerframework:checker-qual` | 3.42.0 | The MIT License |
 | `org.eclipse.jetty.alpn:alpn-api` | 1.1.3.v20160715 | Apache Software License - Version 2.0; Eclipse Public License - Version 1.0 |
-| `org.flywaydb:flyway-core` | 10.20.1 | Apache License, Version 2.0 |
-| `org.flywaydb:flyway-database-postgresql` | 10.20.1 | Apache License, Version 2.0 |
+| `org.flywaydb:flyway-core` | 10.22.0 | Apache License, Version 2.0 |
+| `org.flywaydb:flyway-database-postgresql` | 10.22.0 | Apache License, Version 2.0 |
 | `org.fusesource.jansi:jansi` | 2.4.1 | Apache License, Version 2.0 |
 | `org.hamcrest:hamcrest-core` | 1.3 | New BSD License |
 | `org.jetbrains:annotations` | 23.0.0 | The Apache Software License, Version 2.0 |
@@ -488,8 +488,10 @@ Build tooling (Android Gradle Plugin 8.13.1, Kotlin Gradle plugin 2.1.0, Compose
 | `org.jetbrains.kotlinx:kotlinx-coroutines-core` | 1.7.1 | The Apache Software License, Version 2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm` | 1.7.1 | The Apache Software License, Version 2.0 |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-jdk8` | 1.7.1 | The Apache Software License, Version 2.0 |
-| `org.json:json` | 20240303 | Public Domain |
-| `org.postgresql:postgresql` | 42.7.4 | BSD-2-Clause |
+| `org.json:json` | 20260814 | Public Domain |
+| `org.postgresql:postgresql` | 42.7.15 | BSD-2-Clause |
 | `org.slf4j:slf4j-api` | 2.0.16 | MIT License |
 | `org.slf4j:slf4j-simple` | 2.0.16 | MIT License |
 
+
+Versions of netty, PostgreSQL JDBC, Jackson, Flyway, org.json and guava were updated after the FEAT-005 vulnerability scan; the licences are unchanged for these upgrades (re-check org.json on every change, as above).

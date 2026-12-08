@@ -133,7 +133,7 @@ fun AppShell(
                     Tab.TRAINING -> TrainingScreen(training.state.collectAsState().value, LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
                         { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, { w -> record.selectWorkout(w.id); tab = Tab.RECORD }, { insightsOpen = true },
                         training::reschedule, training::skip, training::setRecoveryWeek, { openActivity = it })
-                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, SyncActions(you::signIn, you::syncNow, you::signOut, you::retryFailed, you::discardFailed, you::confirmMigration, you::declineMigration, you::showMigrationOffer, you::deleteSyncedData, you::deleteAccount), { tool = it }, you::deleteAllActivities)
+                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, SyncActions(you::signIn, you::syncNow, you::signOut, you::retryFailed, you::discardFailed, you::confirmMigration, you::declineMigration, you::showMigrationOffer, you::deleteSyncedData, you::deleteAccount), { tool = it }, you::deleteAllActivities, com.recoveredfitness.app.ui.screens.PrivacyActions(you::addPrivacyZone, you::removePrivacyZone, you::setTrimMeters))
                 }
             }
         }

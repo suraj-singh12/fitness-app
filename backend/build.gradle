@@ -8,17 +8,20 @@ application { mainClass = 'com.recoveredfitness.backend.MainKt' }
 
 def ktor = '2.3.12'
 dependencies {
+    // Security overrides (docs/security/dependency-scan.md): newer transitive netty and jackson than ktor 2.3.12 and flyway 10 declare.
+    implementation platform('io.netty:netty-bom:4.1.141.Final')
+    implementation platform('com.fasterxml.jackson:jackson-bom:2.22.4')
     implementation project(':core-sync')
     implementation 'org.jetbrains.kotlin:kotlin-stdlib'
     implementation "io.ktor:ktor-server-core-jvm:$ktor"
     implementation "io.ktor:ktor-server-netty-jvm:$ktor"
     implementation "io.ktor:ktor-server-status-pages-jvm:$ktor"
-    implementation 'org.postgresql:postgresql:42.7.4'
+    implementation 'org.postgresql:postgresql:42.7.15'
     implementation 'com.zaxxer:HikariCP:5.1.0'
-    implementation 'org.flywaydb:flyway-core:10.20.1'
-    runtimeOnly 'org.flywaydb:flyway-database-postgresql:10.20.1'
+    implementation 'org.flywaydb:flyway-core:10.22.0'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql:10.22.0'
     implementation 'at.favre.lib:bcrypt:0.10.2'
-    implementation 'org.json:json:20240303'
+    implementation 'org.json:json:20260814'
     runtimeOnly 'org.slf4j:slf4j-simple:2.0.16'
     testImplementation 'junit:junit:4.13.2'
     testImplementation project(':core-domain')

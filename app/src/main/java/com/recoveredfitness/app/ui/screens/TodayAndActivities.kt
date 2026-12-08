@@ -202,7 +202,7 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
             var hideEnds by rememberSaveable(s.id) { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(hideEnds, { hideEnds = it }, modifier = Modifier.testTag("hide-ends"))
-                Text("Hide the first and last 200 m of the route")
+                Text("Hide the start and end of the route (distance set in You > Privacy)")
             }
             ActivityFileExporter.limitation(s.type)?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("export-limitation")) }
             Text(ActivityFileExporter.LIMITS_NOTE, style = MaterialTheme.typography.bodySmall)

@@ -53,7 +53,8 @@ class SyncActions(
 
 @Composable
 fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit, onOnlineTiles: (Boolean) -> Unit, sync: SyncActions,
-              onOpenTool: (Tool) -> Unit = {}, onDeleteAll: () -> Unit = {}) {
+              onOpenTool: (Tool) -> Unit = {}, onDeleteAll: () -> Unit = {},
+              privacy: PrivacyActions = PrivacyActions()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("you"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("You", style = MaterialTheme.typography.headlineMedium)
         ProfileSection(ui, onSaveProfile)
@@ -76,6 +77,7 @@ fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit,
             Text("Off by default. When on, map tile requests reveal the area you are viewing to the tile provider. Your track is drawn on the device and is never sent with them.", style = MaterialTheme.typography.bodySmall)
             Text("Location and health data stay on this device unless you export, share or turn on sync.", style = MaterialTheme.typography.bodySmall)
         }
+        PrivacyZonesSection(ui, privacy)
     }
 }
 
@@ -212,4 +214,34 @@ private fun DataSection(ui: YouUi, host: YouHost, onDeleteAll: () -> Unit) {
         text = { Text("This permanently deletes every saved activity and its sensor data from this device. Routes, workouts and plans are kept. Deletions are sent to the server if sync is on.") },
         confirmButton = { TextButton(onClick = { confirmDeleteAll = false; onDeleteAll() }, modifier = Modifier.testTag("delete-all-confirm")) { Text("Delete all") } },
         dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } })
+}
+
+class PrivacyActions(val addZone: (label: String, lat: String, lon: String, radius: String) -> Unit = { _, _, _, _ -> },
+                     val removeZone: (Int) -> Unit = {}, val setTrim: (Int) -> Unit = {})
+
+@Composable
+private fun PrivacyZonesSection(ui: YouUi, actions: PrivacyActions) {
+    SectionTitle("Location privacy for exports")
+    AppCard(Modifier.testTag("privacy-zones")) {
+        Text("Positions inside a zone are left out of every exported or shared GPX, TCX and FIT file. Your stored activities are not changed. Server sync is not affected: it sends your full data to the server you chose.", style = MaterialTheme.typography.bodySmall)
+        ui.privacyZones.forEachIndexed { i, z ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${z.label}: ${"%.4f".format(z.latitudeDegrees)}, ${"%.4f".format(z.longitudeDegrees)}, ${z.radiusMeters.toInt()} m", Modifier.weight(1f))
+                OutlinedButton(onClick = { actions.removeZone(i) }, modifier = Modifier.testTag("zone-remove-$i")) { Text("Remove") }
+            }
+        }
+        var label by rememberSaveable { mutableStateOf("") }
+        var lat by rememberSaveable { mutableStateOf("") }
+        var lon by rememberSaveable { mutableStateOf("") }
+        var radius by rememberSaveable { mutableStateOf("200") }
+        val dec = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        OutlinedTextField(label, { label = it }, label = { Text("Zone name (for you only)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(lat, { lat = it }, label = { Text("Latitude") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth().testTag("zone-lat"))
+        OutlinedTextField(lon, { lon = it }, label = { Text("Longitude") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth().testTag("zone-lon"))
+        OutlinedTextField(radius, { radius = it }, label = { Text("Radius in metres (50 to 5000)") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth().testTag("zone-radius"))
+        OutlinedButton(onClick = { actions.addZone(label, lat, lon, radius) }, modifier = Modifier.testTag("zone-add")) { Text("Add zone") }
+        var trim by rememberSaveable(ui.trimMeters) { mutableStateOf(ui.trimMeters.toString()) }
+        OutlinedTextField(trim, { trim = it; it.toIntOrNull()?.let(actions.setTrim) }, label = { Text("Distance hidden at start and end when you choose to hide them (m)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("trim-meters"))
+        ui.privacyMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("privacy-message")) }
+    }
 }

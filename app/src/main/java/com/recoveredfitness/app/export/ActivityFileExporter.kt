@@ -7,6 +7,7 @@ import com.recoveredfitness.core.export.ExchangeRedaction
 import com.recoveredfitness.core.export.ExportedSensorSample
 import com.recoveredfitness.core.export.FitExchange
 import com.recoveredfitness.core.export.GpxExchange
+import com.recoveredfitness.core.export.PrivacyZone
 import com.recoveredfitness.core.export.TcxExchange
 
 enum class ExportFormat(val label: String, val extension: String, val mimeType: String) {
@@ -17,9 +18,10 @@ class RenderedExport(val fileName: String, val mimeType: String, val bytes: Byte
 
 /** Turns one stored activity (with its heart rate, cadence and power samples) into a GPX, TCX or FIT file. Pure, so it runs on any thread and is unit tested. */
 object ActivityFileExporter {
-    fun render(activity: RecordedActivity, sensors: List<ExportedSensorSample>, format: ExportFormat, hideStartAndEnd: Boolean = false): RenderedExport {
-        var exchange = ExchangeMapper.fromRecorded(activity, sensors)
-        if (hideStartAndEnd) exchange = ExchangeRedaction.hideStartAndEnd(exchange)
+    fun render(activity: RecordedActivity, sensors: List<ExportedSensorSample>, format: ExportFormat, hideStartAndEnd: Boolean = false,
+               zones: List<PrivacyZone> = emptyList(), trimMeters: Double = ExchangeRedaction.DEFAULT_RADIUS_METERS): RenderedExport {
+        // Redaction works on the exchange copy; the stored activity is not touched.
+        val exchange = ExchangeRedaction.apply(ExchangeMapper.fromRecorded(activity, sensors), zones, hideStartAndEnd, trimMeters)
         val bytes = when (format) {
             ExportFormat.GPX -> GpxExchange.export(exchange).toByteArray(Charsets.UTF_8)
             ExportFormat.TCX -> TcxExchange.export(exchange).toByteArray(Charsets.UTF_8)

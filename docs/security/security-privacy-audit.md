@@ -29,12 +29,12 @@ Evidence classes used below: **static** (read in code or configuration), **teste
 | S-04 | Exposure | Only `AppActivity` is exported (launcher and the Health Connect rationale action). `RecordingService` and `FileProvider` are not exported | static | info | good |
 | S-05 | FileProvider | Grants URI permission only for `exports/` under the app-specific external files directory | static (`file_paths.xml`) | info | good |
 | S-06 | Permissions | Fine and coarse location, foreground service location, notifications, Bluetooth scan (flag `neverForLocation`) and connect, vibrate, internet, network state, three Health Connect write permissions. No background location, no contacts, no storage permission | static | info | minimal for the features |
-| S-07 | Storage | The SQLite file holds precise location and health data without database encryption. A rooted device or a physical device compromise exposes it. Full-disk encryption of the OS is the only protection | static | medium | open, accepted risk, evaluation recorded in OI list |
+| S-07 | Storage | The SQLite file holds precise location and health data without database encryption. A rooted device or a physical device compromise exposes it. Full-disk encryption of the OS is the only protection | static | medium | accepted risk; evaluation and triggers in ADR 0016 (FEAT-005) |
 | S-08 | Exports | Exports in app-specific external storage are plain files. The UI states "Writes unencrypted data to the place you choose" for JSON export | static | low | disclosed to the user |
 | S-09 | Tokens | Tokens are stored encrypted. No token or password is logged: the source has no `Log.*` calls | static (grep) | info | good |
 | S-10 | XML | GPX and TCX import refuses any DOCTYPE or entity declaration with a byte-level guard that does not depend on parser feature support (Android's parser may ignore the feature switches), and refuses UTF-16/32 input. XXE, entity expansion and oversized input have tests that run the guard against an unhardened parser | tested (`ImportHardeningTest`, import tests) | info | good, not run on a device (OI-132) |
 | S-11 | Import | Imports are size limited (30 MB), streamed, cancellable and run off the main thread | tested in part | info | good |
-| S-12 | Build | `minifyEnabled false` for debug and release. The release APK is not obfuscated or shrunk, and is unsigned | static | low | open for the release-readiness issue (#8) |
+| S-12 | Build | `minifyEnabled false` for debug and release. The release APK is not obfuscated or shrunk, and is unsigned | static | low | fixed in FEAT-005: R8 minification and resource shrinking on, see `release-hardening.md`. Still unsigned and not run on a device |
 | S-13 | Build | No secrets, API keys or production endpoints in the source or Gradle files (pattern search of `app`, `backend`, `core-*`, compose and Docker files) | static | info | good |
 | S-14 | Maps | Online map tiles are off by default. When enabled, tile requests reveal the viewed area to the tile provider. The default style uses the public OpenStreetMap server, whose policy discourages heavy use | static, doc | medium | open (OI-106, issue #1) |
 | S-15 | BLE | Scan filters on the public Heart Rate Service. Device name and address are shown to the user when scanning; the user picks the device. Retention of the chosen address is local | static | low | BLE privacy assessment with real hardware outstanding (issue #4) |
@@ -79,15 +79,15 @@ Source: `backend/`, `docs/operations/security-and-limits.md`, tests in `backend/
 
 ## 5. Supply chain
 
-Dependencies and their licences are listed in `docs/development/dependency-licences.md`. Resolved versions were taken from Gradle at the audited revision. No vulnerability database scan was run in this environment, so no statement is made about known CVEs. The Garmin FIT SDK is not a dependency (ADR 0011). Gradle settings include the `maven.aliyun.com` central mirror next to `mavenCentral()`. A mirror is a trust decision: it is listed here so the owner can remove it for a release build.
+Dependencies and their licences are listed in `docs/development/dependency-licences.md`. FEAT-005 ran OSV-Scanner, Android lint, trivy and gitleaks; results, versions and the upgrades they caused are in `dependency-scan.md`. The Garmin FIT SDK is not a dependency (ADR 0011). The `maven.aliyun.com` mirror was removed; only Google Maven, Maven Central and the Gradle Plugin Portal remain, and `gradle/verification-metadata.xml` pins checksums (`release-hardening.md`). Full assessment: `security-assessment.md`.
 
 ## 6. Recommended next actions
 
-1. Run a dependency vulnerability scan (OWASP dependency-check or an equivalent) and add it to the release gate (OI-114).
-2. Decide on database encryption or an explicit accepted-risk statement (S-07).
+1. Done in FEAT-005 (OSV-Scanner); add the scan to a CI release gate (OI-114).
+2. Done: ADR 0016 records the decision not to encrypt now and the triggers to revisit (S-07).
 3. Done after review: the cleartext inconsistency (S-03) is resolved with one shared address policy and a debug-only manifest.
-4. Enable shrinking for release and set signing through owner-controlled secrets (S-12, OI-115).
-5. Add privacy zones or start/end trimming for exports and shares.
+4. Shrinking is enabled (S-12). Signing through owner-controlled secrets is open (OI-115).
+5. Done in FEAT-005: privacy zones and configurable trim.
 6. Deploy the backend behind TLS, run the Docker path once, run a basic penetration test and rate-limit load test (B-05, B-06, B-11, B-12).
-7. Write a privacy policy before any distribution.
+7. Draft written (`privacy-policy.md`); owner items are marked `TODO-OWNER`.
 8. Run the physical-device procedure (`docs/testing/physical-device-acceptance.md`) to verify Keystore, permissions and Bluetooth behaviour.

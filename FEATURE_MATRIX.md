@@ -60,7 +60,8 @@ The first table below ("Implementation status") records only our implementation 
 | FIT export and share from the activity detail screen, GPX/TCX/FIT export with heart rate, cadence, power, laps from stored data | `ActivityExportFlowTest`, `ToolsComposeTest` | implemented+automatically verified; share sheet and file provider not run on a device |
 | Sport and sub sport kept in FIT (`sub_sport`) and GPX (`type`); TCX limitation shown in the UI | `ExchangeRobustnessTest`, `ActivityExportFlowTest` | implemented+automatically verified; TCX cannot hold variants |
 | Imported laps stored with the activity | `ActivityExportFlowTest`, `ExchangeRobustnessTest` | implemented+automatically verified |
-| Hide first and last 200 m of the route on export and share | `ExchangeRobustnessTest`, `ActivityExportFlowTest` | implemented+automatically verified; per export option, not the privacy settings |
+| Hide first and last 200 m of the route on export and share | `ExchangeRobustnessTest`, `ActivityExportFlowTest` | implemented+automatically verified; per export option, distance from the privacy settings |
+| Privacy zones (home, work) and trim distance for export and share | `ExchangeRobustnessTest`, `ActivityExportFlowTest` (`PrivacySettings`) | implemented+automatically verified; form in You > Location privacy for exports not run on a device (OI-144) |
 | Import hardening: truncation at every length, random corruption, bad CRC, huge file limit, cancellation, billion laughs, duplicate import | `ExchangeRobustnessTest` | implemented+automatically verified |
 | Independent validation (third-party files, fitdecode, fitparse, gpxpy, GPX and TCX XSDs) | `tools/interop_validate.py`, `independent-validation.md` | executed in the sandbox; not part of CI because the fixtures are not committed |
 | BLE cycling speed/cadence (CSC), cycling power and running speed/cadence parsers with rollover handling | `CyclingSensorsTest` | implemented+automatically verified; the Android BLE client subscribes and stores samples (`LiveSensorHubTest`, `LiveSensorStoreTest`); not verified with real sensors (OI-129) |
@@ -83,7 +84,7 @@ The first table below ("Implementation status") records only our implementation 
 | Social/clubs/challenges/community features | would require backend/community data; not faked | outside current scope |
 | Route planning/navigation guidance | only saved route display exists | partial/not implemented |
 | Notifications beyond recording controls | none | not implemented |
-| Security/privacy hardening | backup/cleartext disabled, scoped permissions, docs | implemented+automatically verified where static |
+| Security/privacy hardening | backup/extraction/cleartext disabled, scoped permissions, OSV/lint/trivy/gitleaks scans, dependency upgrades, checksum-verified Gradle build, R8 release build, ADR 0016 (no DB encryption), privacy policy draft | implemented+automatically verified where static; minified build and Keystore not run on a device (OI-143) |
 | Dependency vulnerability/license review | dependency inventory/documentation only | partial |
 | Release signing/distribution | guide only; no owner key authorized | externally blocked |
 | Runtime emulator/device acceptance | bounded emulator attempt failed environmentally; no runtime evidence exists | implemented awaiting runtime |

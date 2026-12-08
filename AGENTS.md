@@ -68,7 +68,7 @@ Use Java 17 and Android SDK platform 36.
   :core-sync:test :core-analytics:test :core-maps:test :reference-server:build :backend:build :benchmarks:build
 ```
 
-Backend tests need PostgreSQL: run `scripts/test-postgres.sh start` (set `PG_BIN`) and `eval` its output in the same shell as Gradle. In the project sandbox run `source /projects/sandbox/.tc/env.sh` first and use `-Duser.home=/projects/sandbox/.tc/home`. Render diagrams with `tools/render_diagrams.sh` and regenerate the portal with `python3 tools/generate_portal.py`.
+Backend tests need PostgreSQL: run `scripts/test-postgres.sh start` (set `PG_BIN`) and `eval` its output in the same shell as Gradle. In the project sandbox run `source /projects/sandbox/.tc/env.sh` first and use `-Duser.home=/projects/sandbox/.tc/home`. Gradle dependency verification is on (`gradle/verification-metadata.xml`); after changing a dependency regenerate it as described in `docs/security/release-hardening.md`. After `:app:assembleRelease` run `scripts/check-release-r8.sh`. Render diagrams with `tools/render_diagrams.sh` and regenerate the portal with `python3 tools/generate_portal.py`.
 
 Physical-device evidence must follow `docs/testing/testing-guide.md` and record revision, APK hash, device/OS, date and limitations.
 

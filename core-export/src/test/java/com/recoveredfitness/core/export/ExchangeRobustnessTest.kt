@@ -87,6 +87,46 @@ class ExchangeRobustnessTest {
         assertTrue(r.samples.none { it.hasPosition })
     }
 
+    @Test fun `a privacy zone removes positions inside it and leaves the input and other readings alone`() {
+        val a = activity(ActivityType.RUN, 300)
+        val centre = a.samples[0]
+        val zone = PrivacyZone("home", centre.latitudeDegrees!!, centre.longitudeDegrees!!, 100.0)
+        val r = ExchangeRedaction.applyZones(a, listOf(zone))
+        assertTrue(a.samples.all { it.hasPosition })
+        assertNull(r.samples[0].latitudeDegrees); assertNotNull(r.samples[200].latitudeDegrees)
+        val hidden = r.samples.takeWhile { !it.hasPosition }.size
+        assertTrue("hidden $hidden", hidden in 8..16)
+        assertEquals(a.samples.map { it.heartRateBpm }, r.samples.map { it.heartRateBpm })
+        assertTrue(r.samples.drop(hidden).all { it.hasPosition })
+    }
+
+    @Test fun `a zone in the middle of a route hides only that stretch and no zones changes nothing`() {
+        val a = activity(ActivityType.RUN, 300)
+        val mid = a.samples[150]
+        val r = ExchangeRedaction.applyZones(a, listOf(PrivacyZone("work", mid.latitudeDegrees!!, mid.longitudeDegrees!!, 60.0)))
+        assertNull(r.samples[150].latitudeDegrees); assertNotNull(r.samples[0].latitudeDegrees); assertNotNull(r.samples[299].latitudeDegrees)
+        assertEquals(a, ExchangeRedaction.applyZones(a, emptyList()))
+    }
+
+    @Test fun `apply combines zones with the optional end trim and exported files carry no hidden coordinate`() {
+        val a = activity(ActivityType.RUN, 300)
+        val mid = a.samples[150]
+        val zone = PrivacyZone("work", mid.latitudeDegrees!!, mid.longitudeDegrees!!, 60.0)
+        val noTrim = ExchangeRedaction.apply(a, listOf(zone), hideEnds = false)
+        assertNotNull(noTrim.samples[0].latitudeDegrees); assertNull(noTrim.samples[150].latitudeDegrees)
+        val both = ExchangeRedaction.apply(a, listOf(zone), hideEnds = true, trimMeters = 100.0)
+        assertNull(both.samples[0].latitudeDegrees); assertNull(both.samples[150].latitudeDegrees)
+        val gpx = GpxExchange.export(both)
+        assertTrue(!gpx.contains("lat=\"${mid.latitudeDegrees}\""))
+    }
+
+    @Test fun `zones reject invalid centres and radii`() {
+        for (bad in listOf({ PrivacyZone("x", 91.0, 0.0, 100.0) }, { PrivacyZone("x", 0.0, 181.0, 100.0) }, { PrivacyZone("x", 0.0, 0.0, 10.0) },
+                           { PrivacyZone("x", 0.0, 0.0, 6000.0) }, { PrivacyZone("x", 0.0, 0.0, Double.NaN) })) {
+            assertTrue(runCatching { bad() }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
     // ---- malformed, truncated, corrupt FIT
 
     @Test fun `every truncation of a fit file fails cleanly`() {
