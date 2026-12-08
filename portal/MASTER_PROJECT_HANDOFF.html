@@ -30,7 +30,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <ul>
 <li>Automated: passing, see above.</li>
 <li>Device: none. No physical device, accelerated emulator or container daemon was available. Every hardware-dependent item is <code>awaiting device</code> in <code>docs/verification/acceptance-status.md</code>. Do not move an item to accepted without the evidence record in <code>docs/testing/physical-device-acceptance.md</code>.</li>
-<li>Security and privacy: static self-audit only (<code>docs/security/security-privacy-audit.md</code>). No vulnerability scan, penetration test or load test.</li>
+<li>Security and privacy: static self-audit only (<code>docs/security/security-privacy-audit.md</code>). No vulnerability scan or penetration test. A bounded backend load test and an end to end run exist (<code>evidence/backend-load</code>, <code>evidence/backend-e2e</code>).</li>
 <li>Performance: JVM benchmark only (<code>benchmarks/results/2026-12-07-calculation.txt</code>).</li>
 <li>Artefacts: checksums in <code>docs/verification/artifact-checksums.md</code>. APKs are git-ignored. Release APKs are unsigned.</li>
 <li>GitHub issues #1 to #13 are open and reconciled in <code>docs/verification/issue-reconciliation.md</code>, with proposed <code>gh api</code> commands and a master issue body. The engineers did not modify any issue.</li>

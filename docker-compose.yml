@@ -1,7 +1,7 @@
 # Local or small self-hosted deployment: PostgreSQL plus the backend.
 # Usage: cp .env.example .env, edit the secrets, ./gradlew :backend:installDist, docker compose up --build
-# Status: `docker-compose config` validated; `up` not executed (docs/verification/container-probe.md). The same database, migrations and
-# application were tested against a real PostgreSQL 16 started without Docker (docs/operations/backend-development.md).
+# Status: `docker-compose config` validated; the services ran under podman with a host network override (docs/verification/container-probe.md); the unmodified start was not completed in the sandbox.
+# The same database, migrations and application were tested against a real PostgreSQL 16 started without Docker (docs/operations/backend-development.md).
 services:
   postgres:
     image: postgres:16

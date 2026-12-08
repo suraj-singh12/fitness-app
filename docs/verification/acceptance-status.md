@@ -29,8 +29,8 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | Health Connect export | awaiting device | mapping and duplicate tests | D-15 | #12 |
 | Training load, insights, critical speed, drift | automated only | golden tests against an independent Python generator. Formulas need domain review (OI-124) | domain review | #2 |
 | Workouts, plans, calendar, adherence | automated only | JVM and Robolectric | D-03 | #3 |
-| Backend (accounts, sync, REST) | automated only | 45 integration tests on real PostgreSQL 16, including refresh races, invalid-token limits, account quotas and concurrent pushes | TLS deployment, pentest | #13 |
-| Backend Docker image and compose | awaiting owner | never built (no container daemon) | run once | #13 |
+| Backend (accounts, sync, REST) | automated only | 48 integration tests on real PostgreSQL 16, including refresh races, invalid-token limits, account quotas and concurrent pushes. `scripts/backend-e2e.sh` (114 checks: restart, backup and restore, database outage, deletion, isolation, conflicts) and `scripts/backend-load.sh` (4000 requests, 0 errors) against the real distribution, evidence in `evidence/backend-*` | TLS deployment, pentest, soak test | #13 |
+| Backend Docker image and compose | partly verified | image built and run on PostgreSQL 16.2; compose services started under podman with a host network override and answered `/health/ready` and registration. Unmodified compose start not completed (sandbox limits) | run once on a Docker host | #13 |
 | Android sync client, WorkManager, Keystore token vault | awaiting device | engine and HTTP transport tested against the real backend on the JVM; sign-out revocation, account switch reset, single-flight refresh and the server address policy tested on the JVM and Robolectric | D-16, D-17 | #13, #10 |
 | Encrypted backup and restore | automated only | `BackupTest`, `AppBackupTest` | D-19 | #3 |
 | Battery, memory, thermal, database growth | awaiting device | JVM benchmark only | D-21 | #9 |

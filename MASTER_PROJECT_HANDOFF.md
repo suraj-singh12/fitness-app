@@ -36,7 +36,7 @@ Offline-first Android app (Compose, schema v14), pure Kotlin core modules, a per
 
 - Automated: passing, see above.
 - Device: none. No physical device, accelerated emulator or container daemon was available. Every hardware-dependent item is `awaiting device` in `docs/verification/acceptance-status.md`. Do not move an item to accepted without the evidence record in `docs/testing/physical-device-acceptance.md`.
-- Security and privacy: static self-audit only (`docs/security/security-privacy-audit.md`). No vulnerability scan, penetration test or load test.
+- Security and privacy: static self-audit only (`docs/security/security-privacy-audit.md`). No vulnerability scan or penetration test. A bounded backend load test and an end to end run exist (`evidence/backend-load`, `evidence/backend-e2e`).
 - Performance: JVM benchmark only (`benchmarks/results/2026-12-07-calculation.txt`).
 - Artefacts: checksums in `docs/verification/artifact-checksums.md`. APKs are git-ignored. Release APKs are unsigned.
 - GitHub issues #1 to #13 are open and reconciled in `docs/verification/issue-reconciliation.md`, with proposed `gh api` commands and a master issue body. The engineers did not modify any issue.

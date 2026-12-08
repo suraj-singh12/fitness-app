@@ -36,4 +36,5 @@ Docker Compose additionally reads `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASS
 - Registration answers 409 `account_exists` for a known email, while login answers identically for unknown email and wrong password. A client can therefore test whether an email is registered through the register endpoint. This is an accepted trade-off for a clear sign-up message; the auth limit (10 per address per minute) bounds the rate. Closing it needs email verification, which does not exist yet.
 - Logs are JSON lines on stdout. They never contain passwords, tokens, request bodies or query strings.
 - Health: `/health/live` for process liveness, `/health/ready` also checks the database and returns 503 when it is unreachable.
-- Docker: `backend/Dockerfile` and `docker-compose.yml` are written but were not built or run in the authoring environment because no container daemon was available. Treat them as untested until `docker compose up --build` has been run once on a machine with Docker.
+- Docker: the image was built and run against PostgreSQL, and the compose services were started under podman with a host network override; the unmodified `docker compose up` was not completed in the authoring sandbox. See `deployment.md` and `docs/verification/container-probe.md`.
+- Full deployment guide (requirements, TLS proxy, secrets, backups, monitoring, recovery): `deployment.md`.

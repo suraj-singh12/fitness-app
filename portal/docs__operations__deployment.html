@@ -1,0 +1,147 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/operations/deployment.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__adr__0016-local-database-encryption.html">docs/adr/0016-local-database-encryption.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a></nav><main><h1>Deployment guide (self-hosted backend)</h1>
+<p>This page is for the owner who runs the backend on a machine they control. Nothing here has been deployed publicly. Each section says what was exercised and what was not. Configuration keys are in <code>configuration.md</code>, limits in <code>security-and-limits.md</code>, backups in <code>backup-restore.md</code>.</p>
+<h2>What was verified and what was not</h2>
+<table>
+<tr><td>Item</td><td>Status</td></tr>
+<tr><td>Backend distribution (`:backend:installDist`) against a persistent PostgreSQL 16.2: registration, login, sessions, upload and download, account isolation, profile and training documents, sync, conflicts, restart, backup and restore, outage and recovery, deletion, rate limit, log content</td><td>Passed, 114 checks, `scripts/backend-e2e.sh`, summary in `evidence/backend-e2e/summary.md`</td></tr>
+<tr><td>Bounded load test, 4000 requests</td><td>Passed with 0 errors, `scripts/backend-load.sh`, numbers in `evidence/backend-load/result.md`</td></tr>
+<tr><td>Query plans and indexes</td><td>Reviewed with `EXPLAIN (ANALYZE, BUFFERS)`, `evidence/backend-db/explain.md`. One index added (migration V3)</td></tr>
+<tr><td>Container image run (host network, PostgreSQL 16.2)</td><td>Passed earlier, `docs/verification/container-probe.md`</td></tr>
+<tr><td>`docker-compose.yml` services started with podman and a host network override</td><td>Postgres 16 and backend containers started, `/health/ready` returned 200 and registration returned 201. The unmodified file was not run to completion here, see `docs/verification/container-probe.md`</td></tr>
+<tr><td>TLS reverse proxy examples below, systemd unit, cron entries</td><td>Not executed. They are written against the documented behaviour, review them before use</td></tr>
+<tr><td>Public internet exposure, TLS certificates, real devices, long soak runs, failover, point-in-time recovery</td><td>Not tested</td></tr>
+</table>
+<h2>Requirements</h2>
+<ul>
+<li>Linux host, one backend instance (rate limits are in memory per process). Tested on Linux x86_64 with 8 CPUs and 31 GiB RAM, which is far more than needed.</li>
+<li>Java 17 runtime for the distribution, or the container image (<code>eclipse-temurin:17-jre</code>).</li>
+<li>PostgreSQL 14 or newer (tested with 16.2). The backend runs Flyway migrations at start (<code>db/migration</code>, currently V1 to V3) and needs a role that owns the database.</li>
+<li>Sizing: in the load test (default pool of 10 connections) the JVM used up to about 1 GiB RSS because no heap limit was set. Set one, for example <code>JAVA_OPTS=-Xmx512m</code>, and test with your data. bcrypt at the default cost 12 is deliberately slow (a register call took 525 ms in the container probe), so sign-in bursts are CPU bound.</li>
+<li>Disk: the synthetic seed in <code>backend-explain.sql</code> (5000 activities with 4.5 million stream points for one account) used 16 MB for activities and 59 MB for streams. Real data compresses differently, plan from your own measurement. The per-account quotas (<code>MAX_ACTIVITIES_PER_USER</code>, <code>MAX_STREAM_POINTS_PER_USER</code>) bound growth.</li>
+<li>A domain name and a TLS certificate for the proxy.</li>
+</ul>
+<h2>Install without containers</h2>
+<pre><code>
+./gradlew :backend:installDist            # build/install/backend/bin/backend
+createdb fitness                           # as the owner role, see below
+</code></pre>
+<p>Create a dedicated, non-superuser role that owns the database, with a generated password:</p>
+<pre><code>
+CREATE ROLE fitness LOGIN PASSWORD &#x27;&lt;generated&gt;&#x27;;
+CREATE DATABASE fitness OWNER fitness;
+</code></pre>
+<p>Run the backend with environment variables only, for example from a systemd unit (not executed here):</p>
+<pre><code>
+[Unit]
+Description=Recovered Fitness backend
+After=network-online.target postgresql.service
+
+[Service]
+User=fitness-backend
+EnvironmentFile=/etc/fitness-backend.env      # mode 600, owned by root, see Secrets
+ExecStart=/opt/backend/bin/backend
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+</code></pre>
+<p>The start script honours <code>JAVA_OPTS</code>. <code>SIGTERM</code> (what <code>systemctl stop</code> and <code>docker stop</code> send) stops the server; <code>scripts/backend-e2e.sh</code> restarts the process this way and checks that data, tokens and revision numbers survive.</p>
+<h2>Install with Docker Compose</h2>
+<pre><code>
+cp .env.example .env            # set POSTGRES_PASSWORD, for example: openssl rand -hex 24
+./gradlew :backend:installDist
+docker compose up --build -d
+</code></pre>
+<p>The compose file publishes the backend on <code>${BACKEND_PORT:-8080}</code> and keeps PostgreSQL unpublished. Change the mapping to <code>127.0.0.1:8080:8080</code> when a proxy runs on the same host. Compose reads <code>POSTGRES_DB</code>, <code>POSTGRES_USER</code> and <code>POSTGRES_PASSWORD</code> from <code>.env</code> and passes <code>TRUST_PROXY_HEADER</code>; other backend keys must be added to the <code>environment:</code> block.</p>
+<h2>Secrets</h2>
+<ul>
+<li>The backend reads <code>DATABASE_URL</code>, <code>DATABASE_USER</code> and <code>DATABASE_PASSWORD</code> and refuses to start when one is missing. It has no other secrets: tokens are random and only their SHA-256 digests are stored, passwords are bcrypt hashes.</li>
+<li>Keep them in a root-owned file with mode 600 (<code>EnvironmentFile</code>), a Docker/Compose secret store or <code>.env</code> (git-ignored). Never put them on the command line, in the image or in the repository. <code>.env.example</code> holds placeholders only.</li>
+<li>Rotate the database password by changing it in PostgreSQL and in the environment file, then restarting the backend. Sessions and tokens are in the database and survive the restart.</li>
+<li>Backups hold password hashes and personal data. Encrypt them before they leave the host (for example <code>age</code> or <code>gpg</code>) and keep the key separately.</li>
+</ul>
+<h2>TLS termination</h2>
+<p>The backend speaks plain HTTP and the sync contract carries location data and bearer tokens, so it must only be reachable through a TLS proxy. Release builds of the app refuse <code>http://</code> server addresses.</p>
+<p>1. Bind the backend to loopback or a private network: <code>BIND_HOST=127.0.0.1</code>.</p>
+<p>2. Set <code>TRUST_PROXY_HEADER=true</code> only when the proxy overwrites <code>X-Forwarded-For</code> (the backend takes the last entry as client address). Without it all clients share one rate-limit bucket.</p>
+<p>3. Allow bodies of at least <code>MAX_SYNC_BODY_BYTES</code> (default 20 MiB) at the proxy.</p>
+<p>nginx (illustrative, not executed here):</p>
+<pre><code>
+server {
+    listen 443 ssl http2;
+    server_name fitness.example.org;
+    ssl_certificate     /etc/letsencrypt/live/fitness.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/fitness.example.org/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 21m;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;   # overwrite, never append client supplied values
+        proxy_read_timeout 60s;
+    }
+    location /health/ { allow 127.0.0.1; deny all; proxy_pass http://127.0.0.1:8080; }   # keep probes internal
+}
+server { listen 80; server_name fitness.example.org; return 301 https://$host$request_uri; }
+</code></pre>
+<p>Caddy (illustrative): <code>fitness.example.org { request_body { max_size 21MB } reverse_proxy 127.0.0.1:8080 }</code>. Caddy sets <code>X-Forwarded-For</code> itself and obtains certificates automatically.</p>
+<p>Check after setup: <code>curl -sS https://fitness.example.org/health/ready</code> returns <code>{&quot;status&quot;:&quot;UP&quot;}</code>, and <code>curl http://fitness.example.org:8080</code> from outside the host fails.</p>
+<h2>Health and readiness</h2>
+<table>
+<tr><td>Endpoint</td><td>Meaning</td></tr>
+<tr><td>`GET /health/live`</td><td>The process answers. Always 200 while running</td></tr>
+<tr><td>`GET /health/ready`</td><td>200 when the database answers a ping, 503 `{&quot;status&quot;:&quot;DOWN&quot;}` otherwise</td></tr>
+</table>
+<p><code>scripts/backend-e2e.sh</code> stops PostgreSQL under a running backend: liveness stays 200, readiness is 503, API calls return a JSON 5xx without internal details, and after PostgreSQL returns the backend recovers on its own without a restart. The container image has a <code>HEALTHCHECK</code> on <code>/health/ready</code>; build with <code>--format docker</code> under podman or the instruction is dropped.</p>
+<h2>Logging</h2>
+<ul>
+<li>The application writes one JSON object per line to stdout: <code>ts</code>, <code>level</code>, <code>event</code>, and for requests <code>method</code>, templated <code>path</code> (ids replaced by <code>:id</code>), <code>status</code>, <code>ms</code>, <code>user</code>. It never logs passwords, tokens, bodies or query strings; the e2e run greps the log for every issued token and password and finds none.</li>
+<li>Ktor and the JVM add a few plain text lines at start. Treat the stream as mixed: parse lines that start with <code>{</code>.</li>
+<li>systemd keeps it in the journal (<code>journalctl -u fitness-backend -o cat</code>); Docker keeps it in the container log (<code>docker compose logs backend</code>). Configure rotation (<code>journald.conf</code> <code>SystemMaxUse</code>, or the Docker <code>json-file</code> <code>max-size</code> and <code>max-file</code> options).</li>
+<li>Logs contain user ids and timing. Treat them as personal data and limit retention.</li>
+</ul>
+<h2>Monitoring</h2>
+<p>There is no metrics endpoint. Use what exists:</p>
+<ul>
+<li>Probe <code>/health/ready</code> every 30 to 60 seconds from outside the host through the proxy path you expose, and alert after 3 failures.</li>
+<li>Alert on log events: <code>&quot;level&quot;:&quot;ERROR&quot;</code> (an unhandled exception is logged as event <code>unhandled</code> with the exception type), repeated <code>&quot;status&quot;:429</code> (an attack, or <code>TRUST_PROXY_HEADER</code> set wrongly so users share a bucket), repeated <code>&quot;status&quot;:401</code>, and <code>&quot;status&quot;:503</code>.</li>
+<li>Watch PostgreSQL: disk free, connections, <code>pg_stat_activity</code> long transactions, and the age of the newest backup file.</li>
+<li>Watch the JVM process memory and CPU with your host monitoring. In the load test a 4000 request mix used about 30 CPU seconds in total.</li>
+</ul>
+<h2>Backup schedule and restore drill</h2>
+<p>Use <code>scripts/backup.sh</code> and <code>scripts/restore.sh</code> (see <code>backup-restore.md</code>). A suggested schedule (not executed here):</p>
+<pre><code>
+# /etc/cron.d/fitness-backup : daily at 02:15, keep 14 days, then copy off host and encrypt
+15 2 * * * fitness  PGHOST=127.0.0.1 PGUSER=fitness PGDATABASE=fitness PGPASSFILE=/etc/fitness/pgpass /opt/fitness/scripts/backup.sh /var/backups/fitness/fitness-$(date +\%F).dump &amp;&amp; find /var/backups/fitness -name &#x27;*.dump&#x27; -mtime +14 -delete
+</code></pre>
+<p>Restore drill, once after setup and then every quarter or after a PostgreSQL major upgrade:</p>
+<p>1. <code>scripts/restore.sh &lt;dump&gt; fitness_drill</code> (refuses an existing database).</p>
+<p>2. Start a second backend on another port with <code>DATABASE_URL</code> pointing at <code>fitness_drill</code> and check <code>/health/ready</code>, a login and one activity download.</p>
+<p>3. Drop <code>fitness_drill</code>.</p>
+<p><code>scripts/backend-e2e.sh</code> performs exactly this once on synthetic data and also checks that a write made after the backup is absent from the restored copy, so the recovery point is the time of the dump. Between dumps up to a day of data can be lost. Shorten the interval, or add WAL archiving (not tested here), if that is too much.</p>
+<h2>Operational recovery</h2>
+<table>
+<tr><td>Situation</td><td>Action</td></tr>
+<tr><td>Backend process died</td><td>systemd or Docker restarts it. Data, sessions and revision counters are in PostgreSQL. After a restart tokens issued earlier keep working</td></tr>
+<tr><td>PostgreSQL unreachable</td><td>`/health/ready` is 503 and the API returns 5xx. Fix or restart the database. The backend reconnects by itself, no restart needed. Clients keep their local data and retry</td></tr>
+<tr><td>Database lost or corrupted</td><td>Stop the backend. Restore the newest dump into a new database with `scripts/restore.sh`, point `DATABASE_URL` at it, start the backend (Flyway applies newer migrations). Data written after the dump is lost on the server. How a client that is ahead of a rolled back server behaves has not been tested</td></tr>
+<tr><td>Bad migration or release</td><td>Stop the backend, restore the pre-upgrade dump into a new database, start the previous distribution on it. Take a dump before every upgrade. Flyway migrations are not reversible</td></tr>
+<tr><td>Leaked token or lost device</td><td>The user revokes the session (`POST /api/v1/auth/revoke`) or all others. Access tokens last 15 minutes, refresh tokens 30 days (`ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_SECONDS`)</td></tr>
+<tr><td>Leaked database credentials</td><td>Change the role password, update the environment file, restart. If dumps leaked, treat all passwords as exposed (bcrypt hashes) and ask users to change them; there is no forced reset yet</td></tr>
+<tr><td>Users locked out together</td><td>Usually `TRUST_PROXY_HEADER=false` behind a proxy. Fix the setting, restart (limits are in memory, a restart clears them)</td></tr>
+<tr><td>Account deletion request</td><td>The user deletes in the app, or `DELETE /api/v1/account` with the password. Rows cascade. Existing backups still hold the data until they expire</td></tr>
+</table>
+<h2>Upgrades</h2>
+<p>1. Take a dump. 2. Build or pull the new distribution. 3. Stop the old process, start the new one: Flyway applies the pending migrations and the process starts only after they succeed. 4. Check <code>/health/ready</code> and the e2e script against a copy if the change is large.</p>
+<h2>Known operational gaps</h2>
+<ul>
+<li>Sessions are never purged after expiry or revocation, so <code>sessions</code> grows with every login. Pruning is open (OI-126).</li>
+<li>Every push recomputes the account&#x27;s live activity count and stored stream points (query Q4 in <code>evidence/backend-db/explain.md</code>, about 37 ms at 4.5 million points, linear in the account&#x27;s data, bounded by the quotas). A maintained counter would remove it.</li>
+<li>No TLS in the process, no metrics endpoint, no distributed rate limiting, no point-in-time recovery, no email verification or password reset.</li>
+</ul></main></body></html>

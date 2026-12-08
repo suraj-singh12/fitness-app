@@ -48,9 +48,9 @@ environment=jvm-17.0.2 host-utc-2026-12-07T18:08:46.216358896Z deterministic-syn
 <h2>What was not run</h2>
 <ul>
 <li><code>:app:connectedDebugAndroidTest</code> and any device test (no device).</li>
-<li><code>docker build</code> and <code>docker compose up</code> (no container daemon).</li>
+<li>Unmodified <code>docker compose up</code> (sandbox podman lacks nftables and scheduled healthchecks; the image and services ran with a host network override, see <code>docs/verification/container-probe.md</code>).</li>
 <li>A dependency vulnerability scan.</li>
-<li>Any load, penetration or fuzz test.</li>
+<li>Penetration and fuzz tests, soak tests, and load beyond the bounded run in <code>evidence/backend-load</code>.</li>
 </ul>
 <h2>Other checks in FEAT-007</h2>
 <ul>

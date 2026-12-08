@@ -62,9 +62,9 @@ These are JVM timings on synthetic data on a shared sandbox host. They are not d
 ## What was not run
 
 - `:app:connectedDebugAndroidTest` and any device test (no device).
-- `docker build` and `docker compose up` (no container daemon).
+- Unmodified `docker compose up` (sandbox podman lacks nftables and scheduled healthchecks; the image and services ran with a host network override, see `docs/verification/container-probe.md`).
 - A dependency vulnerability scan.
-- Any load, penetration or fuzz test.
+- Penetration and fuzz tests, soak tests, and load beyond the bounded run in `evidence/backend-load`.
 
 ## Other checks in FEAT-007
 

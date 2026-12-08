@@ -14,4 +14,4 @@
 | SQL | Parameterised statements only. Text filters escape `%`, `_` and `\` |
 | Logs | Method, templated path (UUIDs replaced), status, duration, user id |
 
-Known gaps: no TLS in the process, no email verification or password reset, no multi-factor, no audit log, no tombstone pruning, no distributed rate limiting, no CORS (the clients are native apps), no encryption at rest beyond what the database host provides, and no penetration test or load test has been run.
+Known gaps: no TLS in the process, no email verification or password reset, no multi-factor, no audit log, no tombstone pruning, no distributed rate limiting, no CORS (the clients are native apps), no encryption at rest beyond what the database host provides, and no penetration test has been run. A bounded load test (4000 requests, one machine) is recorded in `evidence/backend-load/result.md`; it is a baseline, not a capacity guarantee.

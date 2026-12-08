@@ -34,5 +34,6 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>Registration answers 409 <code>account_exists</code> for a known email, while login answers identically for unknown email and wrong password. A client can therefore test whether an email is registered through the register endpoint. This is an accepted trade-off for a clear sign-up message; the auth limit (10 per address per minute) bounds the rate. Closing it needs email verification, which does not exist yet.</li>
 <li>Logs are JSON lines on stdout. They never contain passwords, tokens, request bodies or query strings.</li>
 <li>Health: <code>/health/live</code> for process liveness, <code>/health/ready</code> also checks the database and returns 503 when it is unreachable.</li>
-<li>Docker: <code>backend/Dockerfile</code> and <code>docker-compose.yml</code> are written but were not built or run in the authoring environment because no container daemon was available. Treat them as untested until <code>docker compose up --build</code> has been run once on a machine with Docker.</li>
+<li>Docker: the image was built and run against PostgreSQL, and the compose services were started under podman with a host network override; the unmodified <code>docker compose up</code> was not completed in the authoring sandbox. See <code>deployment.md</code> and <code>docs/verification/container-probe.md</code>.</li>
+<li>Full deployment guide (requirements, TLS proxy, secrets, backups, monitoring, recovery): <code>deployment.md</code>.</li>
 </ul></main></body></html>

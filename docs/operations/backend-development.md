@@ -40,8 +40,18 @@ Authoring environment (truthful record): no container daemon was usable (podman 
 
 ## What the tests cover
 
-`BackendIntegrationTest` (22 tests, migrations V1 and V2): registration and validation, bcrypt storage and hashed tokens, token expiry, refresh rotation and reuse detection, logout and revoke, account deletion with cascade check, rate limiting, payload limits, idempotent push, contract examples from `docs/api/examples`, rejection of changed immutable content, last-writer-wins conflicts in both directions, tombstones and terminal deletion, revision cursor paging, cross-account isolation (404 on read, edit, delete, session revoke, documents, feed), REST CRUD with keyset pagination and filters, documents and profile, restart persistence, Flyway migration and database level constraints.
+`BackendIntegrationTest` (22 tests, migrations V1 to V3): registration and validation, bcrypt storage and hashed tokens, token expiry, refresh rotation and reuse detection, logout and revoke, account deletion with cascade check, rate limiting, payload limits, idempotent push, contract examples from `docs/api/examples`, rejection of changed immutable content, last-writer-wins conflicts in both directions, tombstones and terminal deletion, revision cursor paging, cross-account isolation (404 on read, edit, delete, session revoke, documents, feed), REST CRUD with keyset pagination and filters, documents and profile, restart persistence, Flyway migration and database level constraints.
 
 `DocumentFeedTest` (6 tests): the document change feed in revision order with tombstones, paging without gaps, conditional writes that do not burn revisions, tombstone revival and quota, per-account isolation, and migration V2 applied to a database that already holds documents and a profile. `DocumentClientIntegrationTest` (2 tests) runs the real `DocumentSyncEngine` and `HttpSyncTransport` with up to four devices against the real server: sharing, conflicts with copies, goal and profile conflicts, tombstones, token refresh, quota and offline behaviour, and acceptance of the new sport names.
 
 `BackupRestoreTest` runs the real `scripts/backup.sh` and `scripts/restore.sh`, refuses a restore over an existing database, and serves the restored database to check data and sessions.
+
+## Whole-system scripts
+
+| Script | Purpose |
+|---|---|
+| `scripts/backend-e2e.sh` | Starts PostgreSQL and the installed backend, runs an HTTP scenario (`scripts/backend_e2e.py`) with restart, backup and restore, database outage, deletion and rate limit, writes `evidence/backend-e2e/summary.md`. Exit code 0 only when every check passes |
+| `scripts/backend-load.sh [users threads requests seed]` | Bounded load test (`scripts/backend_load.py`), writes `evidence/backend-load/result.md` with hardware, parameters, latency percentiles, CPU and memory |
+| `scripts/backend-explain.sh` | Seeds synthetic data and records `EXPLAIN (ANALYZE, BUFFERS)` of the hot queries in `evidence/backend-db/explain.md` |
+
+All three fetch the pinned PostgreSQL bundle, need Linux x86_64 and `:backend:installDist` (built automatically unless `SKIP_BUILD=1`). `scripts/test-postgres.sh` accepts `PG_FSYNC=on` for durability-sensitive measurements. Deployment guidance is in `deployment.md`.
