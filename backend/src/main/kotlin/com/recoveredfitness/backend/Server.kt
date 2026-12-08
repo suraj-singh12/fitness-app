@@ -172,6 +172,11 @@ class BackendServer(private val config: AppConfig, private val clock: Clock = Cl
                 call.reply(200, JSONObject().put("deleted", true))
             }
 
+            delete("/api/v1/sync/data") {
+                val p = call.principal(); val b = call.jsonBody()
+                call.reply(200, blocking { auth.deleteSyncedData(p, b.optString("password")) })
+            }
+
             // ---- sync ----
             post("/api/v1/sync/push") {
                 val p = call.principal()

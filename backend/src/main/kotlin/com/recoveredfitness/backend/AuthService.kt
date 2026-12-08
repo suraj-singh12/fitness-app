@@ -152,6 +152,42 @@ class AuthService(private val db: Db, private val config: AppConfig, private val
         db.tx { c -> c.prepareStatement("DELETE FROM users WHERE id = ?").use { it.setObject(1, p.userId); it.executeUpdate() } }
     }
 
+    /**
+     * Deletes everything the account has synchronized but keeps the account and its sessions. Needs the password, like account deletion.
+     * Activities and documents become tombstones with new revisions, so other signed-in devices learn of the deletion on their next pull;
+     * streams and personal content are erased. The profile is blanked (version and revision advance). Returns the number of activities and documents deleted.
+     */
+    fun deleteSyncedData(p: Principal, password: String): JSONObject {
+        val hash = db.tx { c -> c.prepareStatement("SELECT password_hash FROM users WHERE id = ?").use { ps -> ps.setObject(1, p.userId); ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null } } }
+        if (!hasher.verify(password, hash)) throw ApiException(403, "forbidden", "password does not match")
+        return db.tx { c ->
+            c.prepareStatement("INSERT INTO sync_counters (user_id) VALUES (?) ON CONFLICT DO NOTHING").use { it.setObject(1, p.userId); it.executeUpdate() }
+            var rev: Long; var docRev: Long
+            c.prepareStatement("SELECT last_revision, last_doc_revision FROM sync_counters WHERE user_id = ? FOR UPDATE").use { it.setObject(1, p.userId); it.executeQuery().use { rs -> rs.next(); rev = rs.getLong(1); docRev = rs.getLong(2) } }
+            val ts = now(); val nowMillis = ts.toInstant().toEpochMilli()
+            c.prepareStatement("DELETE FROM activity_streams WHERE user_id = ?").use { it.setObject(1, p.userId); it.executeUpdate() }
+            val activities = c.prepareStatement(
+                "WITH live AS (SELECT id, row_number() OVER (ORDER BY revision) AS n FROM activities WHERE user_id = ? AND NOT deleted) " +
+                    "UPDATE activities a SET deleted = true, deleted_at_millis = ?, version = a.version + 1, revision = ? + live.n, type = NULL, started_at_millis = NULL, ended_at_millis = NULL, name = NULL, notes = NULL, doc = NULL, content_hash = '', edited_at_millis = ?, edited_device_id = 'server', updated_at = ? " +
+                    "FROM live WHERE a.user_id = ? AND a.id = live.id").use {
+                it.setObject(1, p.userId); it.setLong(2, nowMillis); it.setLong(3, rev); it.setLong(4, nowMillis); it.setObject(5, ts); it.setObject(6, p.userId); it.executeUpdate()
+            }
+            val documents = c.prepareStatement(
+                "WITH live AS (SELECT kind, id, row_number() OVER (ORDER BY revision) AS n FROM user_documents WHERE user_id = ? AND NOT deleted) " +
+                    "UPDATE user_documents d SET deleted = true, name = '', data = '{}'::jsonb, version = d.version + 1, revision = ? + live.n, updated_at = ? " +
+                    "FROM live WHERE d.user_id = ? AND d.kind = live.kind AND d.id = live.id").use {
+                it.setObject(1, p.userId); it.setLong(2, docRev); it.setObject(3, ts); it.setObject(4, p.userId); it.executeUpdate()
+            }
+            docRev += documents
+            val profile = c.prepareStatement("UPDATE profiles SET data = '{}'::jsonb, version = version + 1, revision = ?, updated_at = ? WHERE user_id = ? AND data <> '{}'::jsonb").use {
+                it.setLong(1, docRev + 1); it.setObject(2, ts); it.setObject(3, p.userId); it.executeUpdate()
+            }
+            docRev += profile
+            c.prepareStatement("UPDATE sync_counters SET last_revision = ?, last_doc_revision = ? WHERE user_id = ?").use { it.setLong(1, rev + activities); it.setLong(2, docRev); it.setObject(3, p.userId); it.executeUpdate() }
+            JSONObject().put("deletedActivities", activities).put("deletedDocuments", documents).put("profileCleared", profile > 0)
+        }
+    }
+
     private fun normalizeEmail(email: String): String {
         val e = email.trim().lowercase()
         if (e.length > 254 || !emailPattern.matches(e)) throw badRequest("invalid email address")
