@@ -78,6 +78,24 @@ object SchemaMigrations {
             db.execSQL("ALTER TABLE goals ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1")
             db.execSQL("ALTER TABLE athlete_profile ADD COLUMN version INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE athlete_profile ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1")
+        },
+        Migration(14, "account and server scoped sync bookkeeping, activity membership and consent log") { db, _ ->
+            // scope identifies one account on one server (hash of address and email). '' is an unassigned legacy scope: rows written before v14 carry it, and the
+            // coordinator assigns them to the account the settings say the bookkeeping belongs to, or leaves them unused.
+            db.execSQL("ALTER TABLE sync_outbox ADD COLUMN scope TEXT NOT NULL DEFAULT ''")
+            db.execSQL("CREATE INDEX sync_outbox_scope_due ON sync_outbox(scope, state, next_attempt_at, seq)")
+            db.execSQL("CREATE TABLE sync_versions_v14(scope TEXT NOT NULL, activity_id TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(scope, activity_id))")
+            db.execSQL("INSERT INTO sync_versions_v14(scope, activity_id, version) SELECT '', activity_id, version FROM sync_versions")
+            db.execSQL("DROP TABLE sync_versions"); db.execSQL("ALTER TABLE sync_versions_v14 RENAME TO sync_versions")
+            db.execSQL("CREATE TABLE sync_state_v14(scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(scope, key))")
+            db.execSQL("INSERT INTO sync_state_v14(scope, key, value) SELECT '', key, value FROM sync_state")
+            db.execSQL("DROP TABLE sync_state"); db.execSQL("ALTER TABLE sync_state_v14 RENAME TO sync_state")
+            // An activity belongs to no account (no row) until it is uploaded with consent, recorded while sync is on, or received from the account.
+            // No foreign key: a delete tombstone and the record of what the account holds outlive the activity row.
+            db.execSQL("CREATE TABLE sync_membership(scope TEXT NOT NULL, activity_id TEXT NOT NULL, origin TEXT NOT NULL CHECK(origin IN ('CONSENT','NEW_WHILE_SYNCING','PULLED','LEGACY')), at INTEGER NOT NULL, PRIMARY KEY(scope, activity_id))")
+            db.execSQL("CREATE INDEX sync_membership_activity ON sync_membership(activity_id)")
+            db.execSQL("INSERT INTO sync_membership(scope, activity_id, origin, at) SELECT '', activity_id, 'LEGACY', 0 FROM sync_versions WHERE scope = '' AND activity_id IN (SELECT id FROM activities)")
+            db.execSQL("CREATE TABLE sync_consent_log(id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, at INTEGER NOT NULL, activities INTEGER NOT NULL, documents INTEGER NOT NULL, categories TEXT NOT NULL)")
         }
     )
 

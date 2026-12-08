@@ -43,14 +43,21 @@ interface YouHost {
     fun restore(passphrase: CharArray)
 }
 
+/** What the Sync section can ask for. The view model implements each of them; none of them uploads anything without the consent dialog. */
+class SyncActions(
+    val signIn: (url: String, email: String, password: String, register: Boolean) -> Unit = { _, _, _, _ -> }, val syncNow: () -> Unit = {},
+    val signOut: (removeAccountData: Boolean) -> Unit = {}, val retryFailed: () -> Unit = {}, val discardFailed: () -> Unit = {},
+    val confirmMigration: (includeDocuments: Boolean) -> Unit = {}, val declineMigration: () -> Unit = {}, val showMigrationOffer: () -> Unit = {},
+    val deleteSyncedData: (password: String) -> Unit = {}, val deleteAccount: (password: String, removeAccountData: Boolean) -> Unit = { _, _ -> }
+)
+
 @Composable
-fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit, onOnlineTiles: (Boolean) -> Unit,
-              onSignIn: (url: String, email: String, password: String, register: Boolean) -> Unit, onSyncNow: () -> Unit, onSignOut: () -> Unit,
+fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit, onOnlineTiles: (Boolean) -> Unit, sync: SyncActions,
               onOpenTool: (Tool) -> Unit = {}, onDeleteAll: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("you"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("You", style = MaterialTheme.typography.headlineMedium)
         ProfileSection(ui, onSaveProfile)
-        SyncSection(ui, onSignIn, onSyncNow, onSignOut)
+        SyncSection(ui, sync)
         DataSection(ui, host, onDeleteAll)
         SectionTitle("Devices and files")
         AppCard(Modifier.testTag("tools")) {
@@ -104,32 +111,82 @@ private fun ProfileSection(ui: YouUi, onSave: (AthleteProfile) -> Unit) {
 }
 
 @Composable
-private fun SyncSection(ui: YouUi, onSignIn: (String, String, String, Boolean) -> Unit, onSyncNow: () -> Unit, onSignOut: () -> Unit) {
+private fun SyncSection(ui: YouUi, actions: SyncActions) {
     SectionTitle("Sync")
     val s = ui.sync
     var url by rememberSaveable(s.serverUrl) { mutableStateOf(s.serverUrl) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var switching by rememberSaveable { mutableStateOf(false) }
+    var confirmSignOut by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletePassword by rememberSaveable { mutableStateOf("") }
+    var removeData by rememberSaveable { mutableStateOf(false) }
     AppCard(Modifier.testTag("sync")) {
         Text(if (s.enabled && s.signedIn) "Sync is on" else "Sync is off", style = MaterialTheme.typography.titleSmall)
-        Text("Sync sends your activities to a server you choose. There is no default server. Your password is sent once to sign in and is not stored; only the session tokens are kept, encrypted with a key held by the device.", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(url, { url = it }, label = { Text("Server address (https)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
-        if (!s.signedIn) {
+        Text("Sync sends activities that belong to the account you sign in to, and only those, to a server you choose. There is no default server. Activities already on this device are never uploaded unless you agree in a dialog that lists what would leave the device. Your password is sent once to sign in and is not stored; only the session tokens are kept, encrypted with a key held by the device.", style = MaterialTheme.typography.bodySmall)
+        if (!s.signedIn || switching) {
+            if (s.signedIn) Text("Switch account or server. Your current session stays active until the new sign in succeeds.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(url, { url = it }, label = { Text("Server address (https)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !s.busy, onClick = { onSignIn(url, email, password, false); password = "" }) { Text("Sign in") }
-                OutlinedButton(enabled = !s.busy, onClick = { onSignIn(url, email, password, true); password = "" }) { Text("Create account") }
+                Button(enabled = !s.busy, onClick = { actions.signIn(url, email, password, false); password = ""; switching = false }) { Text("Sign in") }
+                OutlinedButton(enabled = !s.busy, onClick = { actions.signIn(url, email, password, true); password = ""; switching = false }) { Text("Create account") }
+                if (s.signedIn) TextButton(onClick = { switching = false; password = "" }) { Text("Cancel") }
             }
         } else {
+            Text("Signed in to ${s.serverUrl}", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !s.busy, onClick = onSyncNow) { Text("Sync now") }
-                OutlinedButton(onClick = onSignOut) { Text("Sign out and turn sync off") }
+                Button(enabled = !s.busy, onClick = actions.syncNow) { Text("Sync now") }
+                OutlinedButton(onClick = { switching = true }) { Text("Switch account or server") }
             }
+            OutlinedButton(onClick = { confirmSignOut = true }) { Text("Sign out and turn sync off") }
+            if (s.localOnly > 0) OutlinedButton(onClick = actions.showMigrationOffer, modifier = Modifier.testTag("sync-offer")) { Text("Upload ${s.localOnly} local activities to this account") }
+            OutlinedButton(onClick = { confirmDelete = "data" }) { Text("Delete my synchronized data on the server") }
+            OutlinedButton(onClick = { confirmDelete = "account" }) { Text("Delete my account") }
         }
         if (s.busy) Text("Working")
+        if (s.signedIn || s.pending > 0 || s.failed > 0) Text("Waiting to upload: ${s.pending}. Failed: ${s.failed}.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sync-queue"))
+        if (s.failed > 0) {
+            s.failures.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !s.busy, onClick = actions.retryFailed, modifier = Modifier.testTag("sync-retry")) { Text("Retry failed") }
+                OutlinedButton(onClick = actions.discardFailed) { Text("Discard failed") }
+            }
+        }
         s.message?.let { Text(it) }
         s.lastReport?.let { Text("Last sync: $it", style = MaterialTheme.typography.bodySmall) }
+    }
+    s.offer?.let { o ->
+        var withDocs by rememberSaveable { mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(onDismissRequest = actions.declineMigration, title = { Text("Upload local data to this account?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("These items are only on this device. If you continue they are copied to ${s.serverUrl} and become part of the account you just signed in to.")
+                    Text("${o.activities} activities, including ${o.withLocation} with GPS location, ${o.withHeartRate} with heart rate, ${o.withPowerOrCadence} with power or cadence, ${o.withNotes} with notes.")
+                    if (o.documents > 0) Row { androidx.compose.material3.Checkbox(withDocs, { withDocs = it }); Text("Also upload ${o.workouts} workouts, ${o.plans} plans${if (o.hasGoal) ", the weekly goal" else ""}${if (o.hasProfile) " and the athlete profile (heart rate, FTP, birth year)" else ""}.") }
+                    Text("Choosing Not now uploads nothing. You can decide later from the Sync section.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { actions.confirmMigration(withDocs) }, modifier = Modifier.testTag("migrate-confirm")) { Text("Upload") } },
+            dismissButton = { TextButton(onClick = actions.declineMigration, modifier = Modifier.testTag("migrate-decline")) { Text("Not now") } })
+    }
+    if (confirmSignOut) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmSignOut = false }, title = { Text("Sign out?") },
+        text = { Column { Text("Sync turns off. By default your activities stay on this device and are kept as local-only."); Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities from this device. Only activities the server already holds are removed; anything not yet uploaded is kept.") } } },
+        confirmButton = { TextButton(onClick = { confirmSignOut = false; actions.signOut(removeData); removeData = false }) { Text("Sign out") } },
+        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } })
+    confirmDelete?.let { kind ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { confirmDelete = null; deletePassword = "" }, title = { Text(if (kind == "account") "Delete your account?" else "Delete synchronized data?") },
+            text = {
+                Column {
+                    Text(if (kind == "account") "This permanently deletes the account, its sessions and everything it stores on the server. It cannot be undone." else "This permanently deletes the activities, workouts, plans, goal and profile the account stores on the server. The account stays. Copies on this device stay and become local-only.")
+                    OutlinedTextField(deletePassword, { deletePassword = it }, label = { Text("Password to confirm") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    if (kind == "account") Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities from this device.") }
+                }
+            },
+            confirmButton = { TextButton(enabled = deletePassword.isNotEmpty(), onClick = { if (kind == "account") actions.deleteAccount(deletePassword, removeData) else actions.deleteSyncedData(deletePassword); confirmDelete = null; deletePassword = ""; removeData = false }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null; deletePassword = "" }) { Text("Cancel") } })
     }
 }
 

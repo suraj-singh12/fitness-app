@@ -92,12 +92,15 @@ class SyncTests {
         assertEquals("sync is off", c.runOnce(Fake()).detail)
     }
 
-    @Test fun `enabling sync queues existing activities and a run delivers them once`() {
+    @Test fun `enabling sync queues nothing, consent queues existing activities and a run delivers them once`() {
         val store = ActivityStore(db)
         store.saveActivity(sampleActivity("a1", 1_000)); store.saveActivity(sampleActivity("a2", 50_000))
         val c = coordinator(); val t = Fake()
         c.enable("http://127.0.0.1:1")
-        assertEquals(2, c.outbox.counts().pending); assertEquals(1, scheduled)
+        assertEquals(0, c.outbox.counts().pending); assertEquals(2, c.previewLocalMigration().activities)
+        assertEquals(0, c.runOnce(t).accepted); assertTrue(t.sent.isEmpty())
+        assertEquals(2, c.migrateLocalData()); scheduled = 0
+        assertEquals(2, c.outbox.counts().pending)
         val r = c.runOnce(t)
         assertEquals(SyncOutcome.OK, r.outcome); assertEquals(2, r.accepted); assertEquals(0, c.outbox.counts().pending)
         assertEquals(0, c.runOnce(t).accepted)
@@ -112,7 +115,7 @@ class SyncTests {
         val r1 = c.runOnce(t)
         assertEquals(SyncOutcome.OFFLINE_RETRY, r1.outcome); assertEquals(1, c.outbox.counts().pending)
         c.runOnce(t); assertTrue(t.sent.isEmpty())
-        now += 31_000; t.online = true
+        now += 40_000; t.online = true // 30 s base delay plus at most 20 percent jitter
         assertEquals(1, c.runOnce(t).accepted); assertEquals(0, c.outbox.counts().pending)
     }
 

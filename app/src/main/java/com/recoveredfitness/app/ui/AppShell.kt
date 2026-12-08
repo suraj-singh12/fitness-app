@@ -29,6 +29,7 @@ import com.recoveredfitness.app.recording.RecordingStateCenter
 import com.recoveredfitness.app.ui.screens.ActivitiesScreen
 import com.recoveredfitness.app.ui.screens.ActivityDetailScreen
 import com.recoveredfitness.app.ui.screens.ImportScreen
+import com.recoveredfitness.app.ui.screens.SyncActions
 import com.recoveredfitness.app.ui.screens.InsightsScreen
 import com.recoveredfitness.app.ui.screens.RoutesScreen
 import com.recoveredfitness.app.ui.screens.SensorsScreen
@@ -130,7 +131,7 @@ fun AppShell(
                     Tab.TRAINING -> TrainingScreen(training.state.collectAsState().value, LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
                         { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, { w -> record.selectWorkout(w.id); tab = Tab.RECORD }, { insightsOpen = true },
                         training::reschedule, training::skip, training::setRecoveryWeek, { openActivity = it })
-                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, { u, e, p, r -> you.signIn(u, e, p, r) }, you::syncNow, you::signOut, { tool = it }, you::deleteAllActivities)
+                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, SyncActions(you::signIn, you::syncNow, you::signOut, you::retryFailed, you::discardFailed, you::confirmMigration, you::declineMigration, you::showMigrationOffer, you::deleteSyncedData, you::deleteAccount), { tool = it }, you::deleteAllActivities)
                 }
             }
         }

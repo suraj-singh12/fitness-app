@@ -44,7 +44,7 @@ class YouViewModelTest {
         }
         server.start()
         tokens = MemoryTokens(); container = UiTestSupport.freshContainer(tokens)
-        vm = YouViewModel(container, 2025) { HttpSyncTransport(it, tokens) }
+        vm = YouViewModel(container, 2025) { url, t -> HttpSyncTransport(url, t) }
     }
     @After fun tearDown() { server.shutdown() }
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -70,7 +70,7 @@ class YouViewModelTest {
     @Test fun `a rejected password leaves sync off and says so`() {
         vm.signIn(url, "me@example.org", "wrong", register = false); idle()
         val s = vm.state.value.sync
-        assertFalse(s.signedIn); assertFalse(s.enabled); assertEquals("email or password rejected", s.message); assertNull(tokens.refreshToken)
+        assertFalse(s.signedIn); assertFalse(s.enabled); assertEquals("Sign in failed: email or password rejected.", s.message); assertNull(tokens.refreshToken)
     }
 
     @Test fun `sign out clears tokens and turns sync off without touching local data`() {
@@ -97,7 +97,7 @@ class YouViewModelTest {
         assertTrue(vm.state.value.sync.message!!.contains("could not be reached"))
     }
 
-    @Test fun `signing in to another account resets the sync bookkeeping, signing back in to the same one keeps it`() {
+    @Test fun `signing in to another account keeps each account's bookkeeping apart and returning finds it intact`() {
         container.activities.saveActivity(UiTestSupport.run("local"))
         vm.signIn(url, "a@example.org", "correct-password", false); idle()
         val outbox = container.sync.outbox
@@ -106,13 +106,13 @@ class YouViewModelTest {
         vm.signIn(url, "A@example.org", "correct-password", false); idle()
         assertEquals(3, outbox.latestVersion("local")); assertEquals(42L, outbox.pullCursor)
         vm.signIn(url, "b@example.org", "correct-password", false); idle()
-        assertEquals(0L, outbox.pullCursor)
-        assertEquals(1, outbox.counts().pending) // the local activity is queued for the new account, not skipped as already synced
+        assertEquals(0L, outbox.pullCursor); assertNull(outbox.latestVersion("local"))
+        assertEquals("nothing is queued for the new account", 0, outbox.counts().pending)
         assertTrue(vm.state.value.sync.message!!.contains("different account"))
-        assertTrue(seen.contains("logout:Bearer acc")) // the first account's session was ended on the way out
+        assertTrue(seen.contains("logout:Bearer acc")) // the first account's session was ended after the new one was established
     }
 
-    @Test fun `a different server address also resets the bookkeeping`() {
+    @Test fun `a different server address is a different scope`() {
         vm.signIn(url, "a@example.org", "correct-password", false); idle()
         container.sync.outbox.pullCursor = 7
         val other = MockWebServer().apply { dispatcher = server.dispatcher; start() }
@@ -124,7 +124,7 @@ class YouViewModelTest {
     }
 
     @Test fun `a release configuration refuses cleartext addresses at sign in`() {
-        val release = YouViewModel(container, 2025, allowCleartext = false) { HttpSyncTransport(it, tokens) }
+        val release = YouViewModel(container, 2025, allowCleartext = false) { url, t -> HttpSyncTransport(url, t) }
         release.signIn(url, "me@example.org", "correct-password", false); idle()
         assertEquals("This build only connects over https.", release.state.value.sync.message); assertTrue(seen.isEmpty())
     }

@@ -190,6 +190,33 @@ class SchemaMigrationTest {
     }
 
     @Test
+    fun `v14 scopes the sync bookkeeping of a real version 13 database without losing queued work`() {
+        build { db ->
+            SchemaMigrations.migrate(db, 0, 13); db.version = 13
+            db.execSQL("INSERT INTO activities(id,type,started_at,ended_at,elapsed_ms,moving_ms,distance_m,elevation_gain_m,elevation_loss_m,average_speed_mps,average_moving_speed_mps,max_speed_mps) VALUES('a1','RUN',1,2,1,1,1.0,0,0,0,0,0)")
+            db.execSQL("INSERT INTO sync_outbox(activity_id,change_json,attempts,next_attempt_at,last_error,state,created_at) VALUES('a1','{}',2,99,'offline','PENDING',5)")
+            db.execSQL("INSERT INTO sync_outbox(activity_id,change_json,state,created_at) VALUES('a2','{}','FAILED',6)")
+            db.execSQL("INSERT INTO sync_versions(activity_id,version) VALUES('a1',3)")
+            db.execSQL("INSERT INTO sync_versions(activity_id,version) VALUES('gone',1)")
+            db.execSQL("INSERT INTO sync_state(key,value) VALUES('pull_cursor','42')")
+            db.execSQL("INSERT INTO sync_state(key,value) VALUES('doc_cursor','7')")
+        }
+        val helper = RecoveredFitnessDatabase(context)
+        val db = helper.readableDatabase
+        assertEquals(SchemaMigrations.currentVersion, db.version)
+        assertTrue(SchemaMigrations.currentVersion >= 14)
+        fun rows(sql: String): List<String> { val out = mutableListOf<String>(); db.rawQuery(sql, null).use { while (it.moveToNext()) out += (0 until it.columnCount).joinToString("|") { i -> it.getString(i) ?: "null" } }; return out }
+        assertEquals(listOf("|a1|2|99|offline|PENDING", "|a2|0|0|null|FAILED"), rows("SELECT scope,activity_id,attempts,next_attempt_at,last_error,state FROM sync_outbox ORDER BY seq"))
+        assertEquals(listOf("|a1|3", "|gone|1"), rows("SELECT scope,activity_id,version FROM sync_versions ORDER BY activity_id"))
+        assertEquals(listOf("|doc_cursor|7", "|pull_cursor|42"), rows("SELECT scope,key,value FROM sync_state ORDER BY key"))
+        assertEquals("only activities that still exist become legacy members", listOf("|a1|LEGACY"), rows("SELECT scope,activity_id,origin FROM sync_membership"))
+        db.execSQL("INSERT INTO sync_versions(scope,activity_id,version) VALUES('s2','a1',1)") // the same activity can be known to a second account
+        assertEquals(2, rows("SELECT * FROM sync_versions WHERE activity_id='a1'").size)
+        db.rawQuery("PRAGMA foreign_key_check", null).use { assertEquals(0, it.count) }
+        helper.close()
+    }
+
+    @Test
     fun `legacy v1 checkpoint payload is imported as an in-progress session`() {
         build {
             HistoricalSchemas.create(it, 1)

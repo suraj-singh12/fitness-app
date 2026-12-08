@@ -18,7 +18,8 @@ import org.json.JSONObject
  * instead of creating two goals.
  */
 class AppDocumentStore(private val database: RecoveredFitnessDatabase, private val training: TrainingStore = TrainingStore(database),
-                       private val goals: GoalStore = GoalStore(database), private val profile: AthleteProfileStore = AthleteProfileStore(database)) : DocumentSyncStore {
+                       private val goals: GoalStore = GoalStore(database), private val profile: AthleteProfileStore = AthleteProfileStore(database),
+                       private val scope: () -> String = { "" }) : DocumentSyncStore {
     companion object {
         val GOAL_ID: String = UUID.nameUUIDFromBytes("recovered-fitness:goal:weekly-distance".toByteArray()).toString()
         const val PROFILE_ID = "profile"
@@ -86,6 +87,6 @@ class AppDocumentStore(private val database: RecoveredFitnessDatabase, private v
         if (local.kind == DocKinds.WORKOUT || local.kind == DocKinds.PLAN) training.saveConflictCopy(local.kind, local.name, local.data) else null
 
     override var cursor: Long
-        get() = database.readableDatabase.rawQuery("SELECT value FROM sync_state WHERE key='doc_cursor'", null).use { if (it.moveToFirst()) it.getString(0).toLong() else 0L }
-        set(value) { database.writableDatabase.insertWithOnConflict("sync_state", null, ContentValues().apply { put("key", "doc_cursor"); put("value", value.toString()) }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE) }
+        get() = database.readableDatabase.rawQuery("SELECT value FROM sync_state WHERE scope=? AND key='doc_cursor'", arrayOf(scope())).use { if (it.moveToFirst()) it.getString(0).toLong() else 0L }
+        set(value) { database.writableDatabase.insertWithOnConflict("sync_state", null, ContentValues().apply { put("scope", scope()); put("key", "doc_cursor"); put("value", value.toString()) }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE) }
 }
