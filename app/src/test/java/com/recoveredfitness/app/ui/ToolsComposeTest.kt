@@ -172,7 +172,16 @@ class ToolsComposeTest {
     @Test fun `share is handed to the host`() {
         detailWith(FakeHealth())
         rule.onNodeWithTag("share-gpx").performScrollTo().performClick()
-        assertEquals(listOf("share:hc"), host.calls)
+        assertEquals(listOf("share:GPX:hc:hide=false"), host.calls)
+    }
+
+    @Test fun `FIT share and export are reachable and pass the hide start and end choice`() {
+        detailWith(FakeHealth())
+        rule.onNodeWithTag("share-fit").performScrollTo().performClick()
+        rule.onNodeWithTag("hide-ends").performScrollTo().performClick()
+        rule.onNodeWithTag("share-fit").performScrollTo().performClick()
+        rule.onNodeWithTag("export-all").performScrollTo().performClick()
+        assertEquals(listOf("share:FIT:hc:hide=false", "share:FIT:hc:hide=true", "export:hc:hide=true"), host.calls)
     }
 
     // ---- notification discard, delete all, totals

@@ -22,7 +22,7 @@ class MemoryTokens : TokenStore { override var accessToken: String? = null; over
 /** Records what the UI asked the host to do. Nothing here starts a service or opens a picker. */
 class FakeHost : ShellHost {
     val calls = mutableListOf<String>()
-    override fun exportActivity(id: String, onDone: (String?) -> Unit) { calls += "export:$id"; onDone("Exported test files") }
+    override fun exportActivity(id: String, hideEnds: Boolean, onDone: (String?) -> Unit) { calls += "export:$id:hide=$hideEnds"; onDone("Exported test files") }
     override fun start(type: ActivityType, workoutId: String?) { calls += "start:$type:$workoutId" }
     override fun pause() { calls += "pause" }
     override fun resume() { calls += "resume" }
@@ -33,7 +33,7 @@ class FakeHost : ShellHost {
     override fun exportJson() { calls += "exportJson" }
     override fun backup(passphrase: CharArray) { calls += "backup:${passphrase.size}" }
     override fun restore(passphrase: CharArray) { calls += "restore:${passphrase.size}" }
-    override fun shareGpx(id: String) { calls += "share:$id" }
+    override fun shareActivity(id: String, format: com.recoveredfitness.app.export.ExportFormat, hideEnds: Boolean) { calls += "share:${format.name}:$id:hide=$hideEnds" }
     override fun pickImportFile() { calls += "pick" }
     override fun requestHealthPermissions() { calls += "healthPermissions" }
 }

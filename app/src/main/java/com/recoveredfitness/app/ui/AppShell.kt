@@ -42,6 +42,7 @@ import com.recoveredfitness.app.ui.screens.TrainingScreen
 import com.recoveredfitness.app.ui.screens.YouHost
 import com.recoveredfitness.app.ui.screens.YouScreen
 import com.recoveredfitness.app.ui.theme.AppTheme
+import com.recoveredfitness.app.export.ExportFormat
 import java.time.LocalDate
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -51,10 +52,10 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 /** What the activity provides to the shell: recording commands, pickers, and a way to export one activity. */
 interface ShellHost : RecordActions, YouHost {
-    /** Writes GPX and TCX files off the main thread and reports the message to show (null on failure) on the main thread. */
-    fun exportActivity(id: String, onDone: (String?) -> Unit)
-    /** Writes the GPX of one activity and opens the system share sheet. */
-    fun shareGpx(id: String)
+    /** Writes GPX, TCX and FIT files off the main thread and reports the message to show (null on failure) on the main thread. [hideEnds] removes the first and last 200 m of the route. */
+    fun exportActivity(id: String, hideEnds: Boolean, onDone: (String?) -> Unit)
+    /** Writes one activity in [format] and opens the system share sheet. [hideEnds] removes the first and last 200 m of the route. */
+    fun shareActivity(id: String, format: ExportFormat, hideEnds: Boolean)
     /** Opens the system screen for the files to import. The chosen file comes back through [ImportViewModel]. */
     fun pickImportFile()
     fun requestHealthPermissions()
@@ -110,8 +111,8 @@ fun AppShell(
                     val ui by detail.state.collectAsState()
                     LaunchedEffect(ui.deleted) { if (ui.deleted) openActivity = null }
                     ActivityDetailScreen(ui, onBack = { openActivity = null }, onCursor = detail::setCursor, onSave = { n, no -> detail.saveMetadata(n, no) }, onDelete = detail::delete,
-                        onExport = { host.exportActivity(id) { detail.setMessage(it ?: "Export failed") } }, onRpe = detail::setRpe,
-                        onSaveRoute = detail::saveRoute, onShare = { host.shareGpx(id) }, onHealthPermissions = host::requestHealthPermissions, onHealthExport = detail::exportToHealth)
+                        onExport = { hide -> host.exportActivity(id, hide) { detail.setMessage(it ?: "Export failed") } }, onRpe = detail::setRpe,
+                        onSaveRoute = detail::saveRoute, onShare = { format, hide -> host.shareActivity(id, format, hide) }, onHealthPermissions = host::requestHealthPermissions, onHealthExport = detail::exportToHealth)
                 } else if (tool != null && tab == Tab.YOU) {
                     when (tool) {
                         Tool.SENSORS -> SensorsScreen(sensorsAccess, { tool = null })

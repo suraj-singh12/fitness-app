@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,11 +30,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.recoveredfitness.app.export.ActivityFileExporter
+import com.recoveredfitness.app.export.ExportFormat
 import com.recoveredfitness.app.maps.TrackMaps
 import com.recoveredfitness.app.ui.ActivitiesUi
 import com.recoveredfitness.app.ui.DetailUi
@@ -141,8 +145,8 @@ fun ActivitiesScreen(ui: ActivitiesUi, onFilter: (ActivityType?) -> Unit, onQuer
 }
 
 @Composable
-fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit, onExport: (() -> Unit)?, onRpe: (Int?) -> Unit = {},
-                       onSaveRoute: () -> Unit = {}, onShare: (() -> Unit)? = null, onHealthPermissions: () -> Unit = {}, onHealthExport: () -> Unit = {}) {
+fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit, onExport: ((hideEnds: Boolean) -> Unit)?, onRpe: (Int?) -> Unit = {},
+                       onSaveRoute: () -> Unit = {}, onShare: ((ExportFormat, hideEnds: Boolean) -> Unit)? = null, onHealthPermissions: () -> Unit = {}, onHealthExport: () -> Unit = {}) {
     val context: Context = LocalContext.current
     val activity = ui.activity
     var confirmDelete by remember { mutableStateOf(false) }
@@ -193,8 +197,21 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         Button(onClick = { onSave(name, notes) }) { Text("Save details") }
         ui.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         if (hasTrack) OutlinedButton(onClick = onSaveRoute, modifier = Modifier.testTag("save-route")) { Text("Save track as route") }
-        if (onExport != null) OutlinedButton(onClick = onExport) { Text("Export GPX and TCX") }
-        if (onShare != null) OutlinedButton(onClick = onShare, modifier = Modifier.testTag("share-gpx")) { Text("Share GPX") }
+        if (onExport != null || onShare != null) {
+            SectionTitle("Export")
+            var hideEnds by rememberSaveable(s.id) { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(hideEnds, { hideEnds = it }, modifier = Modifier.testTag("hide-ends"))
+                Text("Hide the first and last 200 m of the route")
+            }
+            ActivityFileExporter.limitation(s.type)?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("export-limitation")) }
+            Text(ActivityFileExporter.LIMITS_NOTE, style = MaterialTheme.typography.bodySmall)
+            if (onExport != null) OutlinedButton(onClick = { onExport(hideEnds) }, modifier = Modifier.testTag("export-all")) { Text("Export GPX, TCX and FIT") }
+            if (onShare != null) {
+                OutlinedButton(onClick = { onShare(ExportFormat.GPX, hideEnds) }, modifier = Modifier.testTag("share-gpx")) { Text("Share GPX") }
+                OutlinedButton(onClick = { onShare(ExportFormat.FIT, hideEnds) }, modifier = Modifier.testTag("share-fit")) { Text("Share FIT") }
+            }
+        }
         ui.health?.let { h ->
             SectionTitle("Health Connect")
             AppCard(Modifier.testTag("health")) {

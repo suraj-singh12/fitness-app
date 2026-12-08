@@ -45,7 +45,17 @@ internal class DoctypeGuardInputStream(input: InputStream) : java.io.FilterInput
     private companion object { val DOCTYPE = "<!DOCTYPE".toByteArray(); val ENTITY = "<!ENTITY".toByteArray() }
 }
 
-private fun timeOrNull(text: String): Long? = runCatching { Instant.parse(text.trim()).toEpochMilli() }.getOrNull()
+/**
+ * xsd:dateTime as written by real files: `Z`, an offset such as `+02:00`, or no zone at all (read as UTC, as most software does).
+ * Times before 1970 are treated as missing because the app stores epoch milliseconds, so they are reported as omitted points instead of failing the file.
+ */
+private fun timeOrNull(text: String): Long? {
+    val t = text.trim()
+    val millis = runCatching { Instant.parse(t).toEpochMilli() }.getOrNull()
+        ?: runCatching { java.time.OffsetDateTime.parse(t).toInstant().toEpochMilli() }.getOrNull()
+        ?: runCatching { java.time.LocalDateTime.parse(t).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }.getOrNull()
+    return millis?.takeIf { it >= 0 }
+}
 
 /** Base handler: collects element text, tracks the element path by local name and refuses external entities. */
 private abstract class ExchangeHandler : DefaultHandler() {
@@ -66,14 +76,14 @@ private abstract class ExchangeHandler : DefaultHandler() {
 
 object GpxExchange {
     /**
-     * GPX 1.1 with heart rate and cadence in the Garmin TrackPointExtension v1 and power in a plain `power` extension element.
+     * GPX 1.1 with heart rate and cadence in the Garmin TrackPointExtension v1 and power in the Garmin PowerExtension v1 (`gpxpx:PowerInWatts`). A bare `power` element, which other software writes, is read but not written because it is not valid GPX.
      * GPX has no lap concept, so laps are not written; see docs/interoperability/activity-formats.md.
      */
     fun export(activity: ExchangeActivity): String = buildString { export(activity, this) }
 
     fun export(activity: ExchangeActivity, out: Appendable) {
         out.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
-        out.append("""<gpx version="1.1" creator="RecoveredFitness" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">""").append('\n')
+        out.append("""<gpx version="1.1" creator="RecoveredFitness" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" xmlns:gpxpx="http://www.garmin.com/xmlschemas/PowerExtension/v1">""").append('\n')
         out.append("  <trk>")
         activity.name?.let { out.append("<name>").append(XmlSupport.escape(it)).append("</name>") }
         out.append("<type>").append(gpxType(activity.type)).append("</type><trkseg>\n")
@@ -84,7 +94,7 @@ object GpxExchange {
             out.append("<time>").append(Instant.ofEpochMilli(s.timestampMillis).toString()).append("</time>")
             if (s.heartRateBpm != null || s.cadenceRpm != null || s.powerWatts != null) {
                 out.append("<extensions>")
-                s.powerWatts?.let { out.append("<power>").append(it.toString()).append("</power>") }
+                s.powerWatts?.let { out.append("<gpxpx:PowerExtension><gpxpx:PowerInWatts>").append(it.toString()).append("</gpxpx:PowerInWatts></gpxpx:PowerExtension>") }
                 if (s.heartRateBpm != null || s.cadenceRpm != null) {
                     out.append("<gpxtpx:TrackPointExtension>")
                     s.heartRateBpm?.let { out.append("<gpxtpx:hr>").append(it.toString()).append("</gpxtpx:hr>") }
@@ -98,7 +108,7 @@ object GpxExchange {
         out.append("  </trkseg></trk>\n</gpx>\n")
     }
 
-    private fun gpxType(t: ActivityType) = when (t.family) { ActivityType.RUN -> "running"; ActivityType.RIDE -> "cycling"; ActivityType.WALK -> "walking"; ActivityType.HIKE -> "hiking"; else -> "other" }
+    private fun gpxType(t: ActivityType) = SportMapping.toGpx(t)
 
     /** Streaming import. Points without a usable time or coordinates are skipped and reported in [ExchangeDecode.warnings]. */
     fun import(input: InputStream, limitBytes: Long = 30L * 1024 * 1024, isCancelled: () -> Boolean = { false }): ExchangeDecode {
@@ -122,7 +132,7 @@ object GpxExchange {
                     inPoint && name == "time" -> time = timeOrNull(content)
                     inPoint && name == "hr" -> hr = content.toIntOrNull()
                     inPoint && name == "cad" -> cad = content.toIntOrNull()
-                    inPoint && name == "power" -> power = content.toIntOrNull()
+                    inPoint && (name == "power" || name == "PowerInWatts") -> power = content.toIntOrNull()
                     !inPoint && name == "name" && this.name == null && "trk" in path -> this.name = content.ifBlank { null }
                     !inPoint && name == "type" && "trk" in path && type == null -> type = content
                 }
@@ -149,7 +159,7 @@ object TcxExchange {
     fun export(activity: ExchangeActivity): String = buildString { export(activity, this) }
 
     fun export(activity: ExchangeActivity, out: Appendable) {
-        val sport = when (activity.type.family) { ActivityType.RUN -> "Running"; ActivityType.RIDE -> "Biking"; else -> "Other" }
+        val sport = SportMapping.toTcx(activity.type)
         val laps = activity.laps.ifEmpty { listOf(ExchangeLap(activity.startedAtMillis, (activity.endedAtMillis - activity.startedAtMillis).coerceAtLeast(0), null)) }
         out.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
         out.append("""<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="$TPX_NS">""").append('\n')

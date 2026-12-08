@@ -1,5 +1,6 @@
 package com.recoveredfitness.core.export
 
+import com.recoveredfitness.core.domain.ActivityLap
 import com.recoveredfitness.core.domain.ActivitySummary
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.RecordedActivity
@@ -68,7 +69,9 @@ class ActivityImportService(private val calculator: ActivityCalculator = Activit
             startedAtMillis = calculation.acceptedPoints.first().timestampMillis, endedAtMillis = calculation.acceptedPoints.last().timestampMillis,
             metrics = calculation.metrics, splits = calculation.splits, name = decoded.activity.name
         )
-        return ImportResult.Success(RecordedActivity(summary, calculation.acceptedPoints), calculation.rejectedPointCount, decoded.warnings,
+        // A single lap that spans the whole file carries no information (exports write one when the activity has none), so only real lap lists are stored.
+        val storedLaps = decoded.activity.laps.takeIf { it.size > 1 }?.mapIndexed { i, l -> ActivityLap(i + 1, l.elapsedMillis, l.distanceMeters ?: 0.0) } ?: emptyList()
+        return ImportResult.Success(RecordedActivity(summary, calculation.acceptedPoints, laps = storedLaps), calculation.rejectedPointCount, decoded.warnings,
             ExchangeMapper.sensorSamples(decoded.activity.samples), decoded.activity.laps)
     }
 

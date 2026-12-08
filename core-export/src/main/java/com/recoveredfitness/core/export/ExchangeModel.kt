@@ -3,6 +3,7 @@ package com.recoveredfitness.core.export
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.RecordedActivity
+import com.recoveredfitness.core.recording.GeoMath
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -85,7 +86,7 @@ object ExchangeMapper {
 
     /**
      * Builds an exchange activity from the app's stored activity. Each GPS point gets the latest heart-rate, cadence and power reading
-     * at or before its time and within [MAX_SENSOR_AGE_MILLIS]. Splits become laps; the whole activity is one lap when there are no splits.
+     * at or before its time and within [MAX_SENSOR_AGE_MILLIS]. Laps marked by the athlete are used when there are any, otherwise splits become laps; the whole activity is one lap when there are no splits.
      */
     fun fromRecorded(activity: RecordedActivity, sensors: List<ExportedSensorSample> = emptyList()): ExchangeActivity {
         fun series(type: String) = sensors.filter { it.sensorType == type }.sortedBy { it.timestampMillis }
@@ -99,7 +100,11 @@ object ExchangeMapper {
             ExchangeSample(p.timestampMillis, p.latitudeDegrees, p.longitudeDegrees, p.altitudeMeters, latest(hr, p.timestampMillis), latest(cad, p.timestampMillis), latest(pw, p.timestampMillis))
         }
         val s = activity.summary
-        val laps = if (s.splits.isEmpty()) listOf(ExchangeLap(s.startedAtMillis, s.metrics.elapsedMillis, s.metrics.distanceMeters))
+        val laps = if (activity.laps.isNotEmpty()) {
+            // Laps marked by the athlete are measured in active time, so their start times ignore pauses: they are laid end to end from the start.
+            var start = s.startedAtMillis
+            activity.laps.sortedBy { it.index }.map { l -> ExchangeLap(start, l.activeMillis, l.distanceMeters).also { start += l.activeMillis } }
+        } else if (s.splits.isEmpty()) listOf(ExchangeLap(s.startedAtMillis, s.metrics.elapsedMillis, s.metrics.distanceMeters))
         else {
             var start = s.startedAtMillis
             s.splits.map { sp -> ExchangeLap(start, sp.durationMillis, sp.distanceMeters).also { start += sp.durationMillis } }
@@ -117,10 +122,99 @@ object ExchangeMapper {
     }
 }
 
-internal fun sportFromText(text: String?): ActivityType = when (text?.trim()?.lowercase()) {
-    "run", "running" -> ActivityType.RUN
-    "ride", "cycling", "biking", "bike" -> ActivityType.RIDE
-    "walk", "walking" -> ActivityType.WALK
-    "hike", "hiking" -> ActivityType.HIKE
-    else -> ActivityType.OTHER
+/**
+ * Sport and sub-sport vocabulary of the three formats. FIT carries both `sport` and `sub_sport`, GPX carries free text in `trk/type`
+ * (written as Garmin Connect style names such as `trail_running`), TCX has only Running, Biking and Other and so loses the variant.
+ */
+internal object SportMapping {
+    private const val FIT_GENERIC = 0; private const val FIT_RUNNING = 1; private const val FIT_CYCLING = 2; private const val FIT_FITNESS_EQUIPMENT = 4
+    private const val FIT_TRAINING = 10; private const val FIT_WALKING = 11; private const val FIT_HIKING = 17
+
+    /** FIT (sport, sub_sport) written for [t]. Sub sport values: treadmill 1, trail 3, indoor_cycling 6, mountain 8, e_bike_fitness 28, gravel_cycling 46. */
+    fun toFit(t: ActivityType): Pair<Int, Int> = when (t) {
+        ActivityType.RUN -> FIT_RUNNING to 0; ActivityType.TRAIL_RUN -> FIT_RUNNING to 3; ActivityType.INDOOR_RUN -> FIT_RUNNING to 1
+        ActivityType.RIDE -> FIT_CYCLING to 0; ActivityType.GRAVEL_RIDE -> FIT_CYCLING to 46; ActivityType.MOUNTAIN_BIKE -> FIT_CYCLING to 8
+        ActivityType.E_BIKE -> FIT_CYCLING to 28; ActivityType.INDOOR_RIDE -> FIT_CYCLING to 6
+        ActivityType.WALK -> FIT_WALKING to 0; ActivityType.HIKE -> FIT_HIKING to 0; ActivityType.WORKOUT -> FIT_TRAINING to 0
+        ActivityType.OTHER -> FIT_GENERIC to 0
+    }
+
+    fun fromFit(sport: Int?, sub: Int?): ActivityType = when (sport) {
+        FIT_RUNNING -> when (sub) { 1 -> ActivityType.INDOOR_RUN; 3 -> ActivityType.TRAIL_RUN; else -> ActivityType.RUN }
+        FIT_CYCLING -> when (sub) { 6 -> ActivityType.INDOOR_RIDE; 8 -> ActivityType.MOUNTAIN_BIKE; 28, 47 -> ActivityType.E_BIKE; 46 -> ActivityType.GRAVEL_RIDE; else -> ActivityType.RIDE }
+        FIT_WALKING -> ActivityType.WALK
+        FIT_HIKING -> ActivityType.HIKE
+        FIT_TRAINING -> ActivityType.WORKOUT
+        FIT_FITNESS_EQUIPMENT -> when (sub) { 1 -> ActivityType.INDOOR_RUN; 6 -> ActivityType.INDOOR_RIDE; else -> ActivityType.WORKOUT }
+        else -> ActivityType.OTHER
+    }
+
+    fun toGpx(t: ActivityType): String = when (t) {
+        ActivityType.RUN -> "running"; ActivityType.TRAIL_RUN -> "trail_running"; ActivityType.INDOOR_RUN -> "treadmill_running"
+        ActivityType.RIDE -> "cycling"; ActivityType.GRAVEL_RIDE -> "gravel_cycling"; ActivityType.MOUNTAIN_BIKE -> "mountain_biking"
+        ActivityType.E_BIKE -> "e_bike_fitness"; ActivityType.INDOOR_RIDE -> "indoor_cycling"
+        ActivityType.WALK -> "walking"; ActivityType.HIKE -> "hiking"; ActivityType.WORKOUT -> "training"; ActivityType.OTHER -> "other"
+    }
+
+    /** Reads GPX `type` text (our names, Garmin Connect names and common spellings). Unknown text is [ActivityType.OTHER]. */
+    fun fromText(text: String?): ActivityType = when (text?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_')) {
+        "run", "running" -> ActivityType.RUN
+        "trail_running", "trail_run" -> ActivityType.TRAIL_RUN
+        "treadmill_running", "treadmill", "indoor_running", "virtual_run" -> ActivityType.INDOOR_RUN
+        "ride", "cycling", "biking", "bike", "road_biking" -> ActivityType.RIDE
+        "gravel_cycling", "gravel_ride" -> ActivityType.GRAVEL_RIDE
+        "mountain_biking", "mountain_bike", "mountain_biking_" -> ActivityType.MOUNTAIN_BIKE
+        "e_bike_fitness", "e_bike_mountain", "e_bike", "ebikeride" -> ActivityType.E_BIKE
+        "indoor_cycling", "virtual_ride" -> ActivityType.INDOOR_RIDE
+        "walk", "walking" -> ActivityType.WALK
+        "hike", "hiking" -> ActivityType.HIKE
+        "training", "workout", "strength_training", "cardio" -> ActivityType.WORKOUT
+        else -> ActivityType.OTHER
+    }
+
+    /** The TCX sport attribute: only the family survives. */
+    fun toTcx(t: ActivityType): String = when (t.family) { ActivityType.RUN -> "Running"; ActivityType.RIDE -> "Biking"; else -> "Other" }
+
+    /** True when exporting [t] to [format] writes a different (less specific) sport than the app holds. */
+    fun losesDetail(t: ActivityType, format: String): Boolean = when (format.uppercase()) {
+        "TCX" -> t != ActivityType.RUN && t != ActivityType.RIDE && t != ActivityType.OTHER
+        else -> false
+    }
+}
+
+internal fun sportFromText(text: String?): ActivityType = SportMapping.fromText(text)
+
+/**
+ * Optional privacy step for export and share: removes the position and altitude of the first and last [radiusMeters] of the route
+ * (measured along the path). Time, heart rate, cadence, power and distance are kept. When the whole route is shorter than twice the radius
+ * every position is removed. Names, notes and the rest of the track are not changed, so this hides where an activity starts and ends but does not
+ * anonymise the route.
+ */
+object ExchangeRedaction {
+    const val DEFAULT_RADIUS_METERS = 200.0
+
+    fun hideStartAndEnd(activity: ExchangeActivity, radiusMeters: Double = DEFAULT_RADIUS_METERS): ExchangeActivity {
+        require(radiusMeters >= 0 && radiusMeters.isFinite()) { "radius must be a finite, non-negative number" }
+        val positioned = activity.samples.indices.filter { activity.samples[it].hasPosition }
+        if (positioned.isEmpty() || radiusMeters == 0.0) return activity
+        fun geo(i: Int) = GeoPoint(activity.samples[i].timestampMillis, activity.samples[i].latitudeDegrees!!, activity.samples[i].longitudeDegrees!!)
+        val hidden = HashSet<Int>()
+        var walked = 0.0
+        hidden += positioned.first()
+        for (k in 1 until positioned.size) {
+            walked += GeoMath.distanceMeters(geo(positioned[k - 1]), geo(positioned[k]))
+            if (walked >= radiusMeters) break
+            hidden += positioned[k]
+        }
+        walked = 0.0
+        hidden += positioned.last()
+        for (k in positioned.size - 2 downTo 0) {
+            walked += GeoMath.distanceMeters(geo(positioned[k + 1]), geo(positioned[k]))
+            if (walked >= radiusMeters) break
+            hidden += positioned[k]
+        }
+        return activity.copy(samples = activity.samples.mapIndexed { i, s ->
+            if (i in hidden) s.copy(latitudeDegrees = null, longitudeDegrees = null, altitudeMeters = null) else s
+        })
+    }
 }

@@ -1,6 +1,5 @@
 package com.recoveredfitness.core.export
 
-import com.recoveredfitness.core.domain.ActivityType
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
@@ -12,7 +11,7 @@ class FitFormatException(message: String) : Exception(message)
 /**
  * Independent minimal reader and writer for the documented public subset of the FIT activity file layout (ADR 0011).
  * It is written from the public protocol description (file header, definition and data messages, base types, CRC-16) and
- * does not use, include or derive from the Garmin FIT SDK. Supported messages: file_id, record, lap, session, activity.
+ * does not use, include or derive from the Garmin FIT SDK. Supported messages: file_id, record, lap, session (with sport and sub_sport), activity.
  * Unknown messages and fields are skipped by size, never interpreted. Timestamps have one-second resolution.
  */
 object FitExchange {
@@ -42,8 +41,6 @@ object FitExchange {
     private fun fitTime(millis: Long): Long = millis / 1000 - FIT_EPOCH_UNIX_SECONDS
     private fun unixMillis(fit: Long): Long = (fit + FIT_EPOCH_UNIX_SECONDS) * 1000
 
-    private fun sportCode(t: ActivityType) = when (t.family) { ActivityType.RUN -> 1; ActivityType.RIDE -> 2; ActivityType.WALK -> 11; ActivityType.HIKE -> 17; else -> 0 }
-    private fun sportType(code: Int) = when (code) { 1 -> ActivityType.RUN; 2 -> ActivityType.RIDE; 11 -> ActivityType.WALK; 17 -> ActivityType.HIKE; else -> ActivityType.OTHER }
 
     // ---- writer ----
 
@@ -101,10 +98,11 @@ object FitExchange {
         val totalMillis = (endMillis - activity.startedAtMillis).coerceAtLeast(0)
         val distance = laps.mapNotNull { it.distanceMeters }.takeIf { it.isNotEmpty() }?.sum()
         w.definition(3, MSG_SESSION, listOf(Field(253, 4, BT_UINT32), Field(2, 4, BT_UINT32), Field(7, 4, BT_UINT32), Field(8, 4, BT_UINT32), Field(9, 4, BT_UINT32),
-            Field(5, 1, BT_ENUM), Field(25, 2, BT_UINT16), Field(26, 2, BT_UINT16), Field(254, 2, BT_UINT16)))
+            Field(5, 1, BT_ENUM), Field(6, 1, BT_ENUM), Field(25, 2, BT_UINT16), Field(26, 2, BT_UINT16), Field(254, 2, BT_UINT16)))
         w.header(3); w.u32(endFit); w.u32(startFit); w.u32(totalMillis); w.u32(totalMillis)
         w.u32(distance?.let { Math.round(it * 100.0).coerceIn(0L, INVALID_U32 - 1) } ?: INVALID_U32)
-        w.u8(sportCode(activity.type)); w.u16(0); w.u16(laps.size); w.u16(0)
+        val (fitSport, fitSubSport) = SportMapping.toFit(activity.type)
+        w.u8(fitSport); w.u8(fitSubSport); w.u16(0); w.u16(laps.size); w.u16(0)
         // activity
         w.definition(4, MSG_ACTIVITY, listOf(Field(253, 4, BT_UINT32), Field(0, 4, BT_UINT32), Field(1, 2, BT_UINT16), Field(2, 1, BT_ENUM)))
         w.header(4); w.u32(endFit); w.u32(totalMillis); w.u16(1); w.u8(0)
@@ -145,7 +143,7 @@ object FitExchange {
 
         val defs = arrayOfNulls<Definition>(16)
         val samples = ArrayList<ExchangeSample>(); val laps = ArrayList<ExchangeLap>()
-        var sport: ActivityType? = null; var startedFit: Long? = null
+        var sport: Int? = null; var subSport: Int? = null; var startedFit: Long? = null
         var lastTimestamp = 0L
         var consumed = 0L
         fun counted(): Int { consumed++; return byte() }
@@ -187,14 +185,14 @@ object FitExchange {
                         values[2]?.let { it / 5.0 - 500.0 }, values[3]?.toInt(), values[4]?.toInt(), values[7]?.toInt(), values[5]?.let { it / 100.0 })
                 }
                 MSG_LAP -> { val s = values[2]; val e = values[7]; if (s != null && e != null) laps += ExchangeLap(unixMillis(s), e, values[9]?.let { it / 100.0 }, values[11]?.toInt()?.takeIf { it > 0 }) }
-                MSG_SESSION -> { values[5]?.let { sport = sportType(it.toInt()) }; values[2]?.let { startedFit = it } }
+                MSG_SESSION -> { if (sport == null) { sport = values[5]?.toInt(); subSport = values[6]?.toInt() }; values[2]?.let { startedFit = it } }
             }
         }
         val computed = crc
         val stored = (stream.read().also { if (it < 0) throw FitFormatException("file is truncated") }) or ((stream.read().also { if (it < 0) throw FitFormatException("file is truncated") }) shl 8)
         if (stored != computed) throw FitFormatException("file CRC mismatch")
         val start = startedFit?.let(::unixMillis) ?: laps.firstOrNull()?.startedAtMillis ?: samples.firstOrNull()?.timestampMillis ?: 0
-        return ExchangeDecode(ExchangeActivity(sport ?: ActivityType.OTHER, start, samples, laps), emptyList())
+        return ExchangeDecode(ExchangeActivity(SportMapping.fromFit(sport, subSport), start, samples, laps), emptyList())
     }
 
     private fun sizeOf(base: Int) = when (base) { BT_ENUM, BT_SINT8, BT_UINT8, BT_UINT8Z -> 1; BT_SINT16, BT_UINT16, BT_UINT16Z -> 2; BT_SINT32, BT_UINT32, BT_UINT32Z -> 4; else -> 0 }

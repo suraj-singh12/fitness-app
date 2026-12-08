@@ -28,8 +28,8 @@ import com.recoveredfitness.app.ui.screens.LiveCadencePower
 import com.recoveredfitness.app.ui.screens.LiveHr
 import kotlinx.coroutines.flow.scan
 import com.recoveredfitness.core.domain.ActivityType
-import com.recoveredfitness.core.export.GpxCodec
-import com.recoveredfitness.core.export.TcxCodec
+import com.recoveredfitness.app.export.ActivityFileExporter
+import com.recoveredfitness.app.export.ExportFormat
 import java.io.File
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -142,26 +142,27 @@ class AppActivity : ComponentActivity(), ShellHost {
     // ---- ShellHost
     override fun pickImportFile() { importPicker.launch(arrayOf("*/*")) }
     override fun requestHealthPermissions() { container.health.permissionIntent(this)?.let { healthPermissions.launch(it) } }
-    override fun shareGpx(id: String) {
+    private fun renderExport(id: String, format: ExportFormat, hideEnds: Boolean): File? {
+        val activity = container.activities.loadActivity(id) ?: return null
+        val rendered = ActivityFileExporter.render(activity, container.sensors.samplesFor(id), format, hideEnds)
+        val dir = File(getExternalFilesDir(null), "exports").apply { mkdirs() }
+        return File(dir, rendered.fileName).apply { writeBytes(rendered.bytes) }
+    }
+    override fun shareActivity(id: String, format: ExportFormat, hideEnds: Boolean) {
         lifecycleScope.launch {
             // Database read, serialization and file write happen off the main thread.
-            val gpx = withContext(container.io) {
-                val activity = container.activities.loadActivity(id) ?: return@withContext null
-                val dir = File(getExternalFilesDir(null), "exports").apply { mkdirs() }
-                File(dir, "activity-$id.gpx").apply { writeText(GpxCodec().export(activity)) }
-            } ?: return@launch
-            val uri = androidx.core.content.FileProvider.getUriForFile(this@AppActivity, "com.recoveredfitness.app.fileprovider", gpx)
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/gpx+xml"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Share GPX activity"))
+            val file = withContext(container.io) { runCatching { renderExport(id, format, hideEnds) }.getOrNull() } ?: return@launch
+            val uri = androidx.core.content.FileProvider.getUriForFile(this@AppActivity, "com.recoveredfitness.app.fileprovider", file)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = format.mimeType; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Share ${format.label} activity"))
         }
     }
-    override fun exportActivity(id: String, onDone: (String?) -> Unit) {
+    override fun exportActivity(id: String, hideEnds: Boolean, onDone: (String?) -> Unit) {
         lifecycleScope.launch {
             val message = withContext(container.io) {
-                val activity = container.activities.loadActivity(id) ?: return@withContext null
-                val dir = File(getExternalFilesDir(null), "exports").apply { mkdirs() }
-                val gpx = File(dir, "activity-$id.gpx").apply { writeText(GpxCodec().export(activity)) }
-                val tcx = File(dir, "activity-$id.tcx").apply { writeText(TcxCodec().export(activity)) }
-                "Exported ${gpx.name} and ${tcx.name} to app storage"
+                runCatching {
+                    val files = ExportFormat.entries.map { renderExport(id, it, hideEnds) ?: return@runCatching null }
+                    "Exported ${files.joinToString(", ") { it.name }} to app storage" + if (hideEnds) " with the first and last 200 m hidden" else ""
+                }.getOrNull()
             }
             onDone(message)
         }

@@ -31,6 +31,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <h2>Consequences</h2>
 <ul>
 <li>No Garmin code or Confidential Information is in the tree, so the licence agreement is not accepted by building or distributing the app.</li>
-<li>Compatibility is demonstrated only by our own round trip tests and by hand built vectors in the test suite. No file produced by a third-party device or by the Garmin SDK was available to test against, so interoperability with real devices is **not claimed**. This is recorded in OUTSTANDING_ISSUES.md.</li>
+<li>Compatibility was first shown only by our own round trip tests. It has since been checked against 38 third-party FIT files and two independent decoders (<code>docs/interoperability/independent-validation.md</code>). Acceptance of exported files by Garmin Connect or a device is **not claimed**. This is recorded in OUTSTANDING_ISSUES.md.</li>
+<li>The writer also writes <code>session.sub_sport</code>, and the reader reads <code>sport</code> and <code>sub_sport</code> of the first session.</li>
 <li>Owner decision: if the owner wants certified compatibility, the route is to accept the Garmin agreement and use the SDK in a server-side or tooling context under its terms, which this ADR does not do.</li>
 </ul></main></body></html>
