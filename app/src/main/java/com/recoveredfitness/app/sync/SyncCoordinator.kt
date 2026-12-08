@@ -75,7 +75,7 @@ class SyncCoordinator(
 ) {
     private val store = ActivityStore(database)
     private val sensors = SensorSampleStore(database)
-    /** The account and server the current bookkeeping belongs to. Empty means none (or unscoped bookkeeping from before schema v14 that has not been assigned). */
+    /** The account and server the current bookkeeping belongs to. Empty means none: bookkeeping from before schema v14 that is never assigned to an account (see the note above [isolateDocuments]). */
     private val scope: () -> String = { settings.accountKey ?: "" }
     val outbox = SqliteSyncOutbox(database, scope, nowMillis)
     val membership = SyncMembership(database, scope, nowMillis)
@@ -109,17 +109,10 @@ class SyncCoordinator(
         if (known.isNotEmpty()) scheduler.schedule()
     }
 
-    /** Bookkeeping written before schema v14 has no scope. It is assigned to the account the settings say it was built for. */
-    private fun adoptLegacyScope() {
-        val key = settings.accountKey ?: return
-        val db = database.writableDatabase
-        db.beginTransaction()
-        try {
-            db.execSQL("UPDATE sync_outbox SET scope=? WHERE scope=''", arrayOf(key))
-            for (t in listOf("sync_versions", "sync_state", "sync_membership")) { db.execSQL("UPDATE OR IGNORE $t SET scope=? WHERE scope=''", arrayOf(key)); db.execSQL("DELETE FROM $t WHERE scope=''") }
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
-    }
+    // Bookkeeping written before schema v14 carries scope '' and is deliberately never re-labelled. The settings do not say which account created it, so
+    // assigning it to whoever signs in next would send one account's queue and versions to another. While no account key is set (an upgraded install whose
+    // session is still the one that built it) the scope is '' and sync continues unchanged. After a sign in the rows stay under '' and are unused. Their
+    // LEGACY memberships keep those activities from being offered to the new account.
 
     /**
      * Makes workouts, plans, the goal and the profile that exist now local-only: they are not marked for upload and forget the server versions of any previous
@@ -155,7 +148,6 @@ class SyncCoordinator(
      * by [migrateLocalData]. The queue of another account stays on the device and is not touched.
      */
     fun enable(baseUrl: String, accountKey: String? = null) {
-        adoptLegacyScope()
         if (settings.accountKey != accountKey) { isolateDocuments(); settings.accountKey = accountKey; settings.lastReport = null }
         settings.baseUrl = baseUrl; settings.enabled = true
         scheduler.schedule()
@@ -243,7 +235,6 @@ class SyncCoordinator(
 
     fun runOnce(transport: SyncTransport? = null): SyncReport {
         val url = settings.baseUrl
-        adoptLegacyScope()
         if (!settings.enabled || (transport == null && url == null)) return SyncReport(SyncOutcome.OK, detail = "sync is off")
         val t = transport ?: transportFactory(url!!, tokens)
         val activities = engine(t).runOnce()

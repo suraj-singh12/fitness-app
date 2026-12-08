@@ -76,9 +76,11 @@ class RecordingService : Service(), LocationListener {
 
     /** Sticky restart delivers a null intent: re-enter the foreground and resume location updates for the restored recording. */
     private fun resumeAfterRestart() {
+        enterForegroundNow("Resuming recording")
         worker.command {
             // Recovery was queued first in onCreate, so the controller already holds the restored recording here.
-            if (!controller.isActive) main.post { stopSelf() }
+            val active = runCatching { controller.isActive }.getOrElse { reportFailure(it); false }
+            if (!active) main.post { finish() }
             else main.post {
                 finished = false
                 startForeground(1, notification(statusText()))
@@ -95,10 +97,11 @@ class RecordingService : Service(), LocationListener {
             stopSelf(); return
         }
         val type = ActivityType.parse(intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "RUN").takeIf { it.recordable } ?: ActivityType.RUN
+        enterForegroundNow("Starting recording")
         worker.command {
-            val ok = controller.isActive || controller.start(type)
+            val ok = runCatching { controller.isActive || controller.start(type) }.getOrElse { reportFailure(it); false }
             main.post {
-                if (!ok) { stopSelf(); return@post }
+                if (!ok) { finish(); return@post }
                 finished = false
                 startForeground(1, notification(statusText()))
                 if (RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING && !beginLocationUpdates()) {
@@ -108,6 +111,17 @@ class RecordingService : Service(), LocationListener {
             }
         }
     }
+
+    /**
+     * Main thread, synchronous. The platform requires startForeground shortly after startForegroundService, so it must not wait for the worker (a slow disk or a
+     * large recovery would exceed the deadline). A placeholder notification is posted at once and replaced when the controller has answered.
+     */
+    private fun enterForegroundNow(text: String) {
+        finished = false
+        startForeground(1, notification(text))
+    }
+
+    private fun reportFailure(t: Throwable) = RecordingStateCenter.postNotice("Recording storage error: ${t.message}")
 
     private fun beginLocationUpdates(): Boolean {
         if (tracking) return true
@@ -141,7 +155,8 @@ class RecordingService : Service(), LocationListener {
     /** Finalization runs on the worker; the service remains a foreground service until it reports back. */
     private fun stopRecording() {
         worker.command {
-            val outcome = controller.stop()
+            // The continuation below must always run, otherwise a throwing stop would leave the notification and the service stranded.
+            val outcome = runCatching { controller.stop() }.getOrElse { reportFailure(it); StopOutcome.Failed(it) }
             main.post {
                 when (outcome) {
                     is StopOutcome.Saved, is StopOutcome.NotSaved -> finish()

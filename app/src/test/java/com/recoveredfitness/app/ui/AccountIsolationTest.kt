@@ -138,6 +138,26 @@ class AccountIsolationTest {
         assertEquals(1, container.sync.runOnce(t).accepted)
     }
 
+    @Test fun `an upgraded version 13 install signing in as a different account does not hand the old queue, versions or memberships to it`() {
+        // State of a v13 install after the v14 migration (SchemaMigrationTest proves the migration): sync on, tokens of account A, no account key, rows with scope ''.
+        save("a1"); save("local")
+        container.tokens.accessToken = "acc-a@example.org"; container.tokens.refreshToken = "ref-a@example.org"
+        container.syncSettings.baseUrl = url; container.syncSettings.enabled = true
+        val db = container.database.writableDatabase
+        db.execSQL("INSERT INTO sync_outbox(scope,activity_id,change_json,state,created_at) VALUES('','a1','{}','PENDING',1)")
+        db.execSQL("INSERT INTO sync_versions(scope,activity_id,version) VALUES('','a1',3)")
+        db.execSQL("INSERT INTO sync_membership(scope,activity_id,origin,at) VALUES('','a1','LEGACY',1)")
+        assertNull(container.syncSettings.accountKey)
+        signIn("b@example.org")
+        assertEquals("A's pending change is not B's", 0, container.sync.outbox.counts().pending); assertNull(queued("a1"))
+        assertFalse("A's activity is not a member of B", container.sync.membership.isMember("a1"))
+        val t = Fake(); container.sync.runOnce(t); assertTrue("nothing of A is pushed to B's server", t.sent.isEmpty())
+        assertEquals("only the truly local activity is offered", 1, vm.state.value.sync.offer!!.activities)
+        fun count(sql: String) = db.rawQuery(sql, null).use { it.moveToFirst(); it.getInt(0) }
+        assertEquals(1, count("SELECT COUNT(*) FROM sync_outbox WHERE scope=''")); assertEquals(1, count("SELECT COUNT(*) FROM sync_versions WHERE scope=''"))
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox WHERE scope<>''"))
+    }
+
     @Test fun `the same email on a different server is a separate account scope`() {
         signIn("a@example.org"); save("a1"); container.sync.onActivitySaved("a1")
         val other = MockWebServer().apply { dispatcher = server.dispatcher; start() }
@@ -270,12 +290,12 @@ class AccountIsolationTest {
     @Test fun `terminal failures are visible and the user can retry them`() {
         signIn("a@example.org"); save("a1"); container.sync.onActivitySaved("a1")
         val forbidden = object : SyncTransport by Fake() {
-            override fun push(request: PushRequest) = TransportResult.Fatal("server rejected request with HTTP 403", com.recoveredfitness.core.sync.FailureKind.FORBIDDEN)
+            override fun push(request: PushRequest) = TransportResult.Fatal("server rejected request with HTTP 409", com.recoveredfitness.core.sync.FailureKind.CONFLICT)
         }
         assertEquals(SyncOutcome.FAILED_PERMANENTLY_SOME, container.sync.runOnce(forbidden).outcome)
         vm.refresh(); idle()
         val s = vm.state.value.sync
-        assertEquals(1, s.failed); assertTrue(s.failures.single().contains("FORBIDDEN"))
+        assertEquals(1, s.failed); assertTrue(s.failures.single().contains("CONFLICT"))
         assertEquals(1, container.sync.retryFailed()); assertEquals(1, container.sync.outbox.counts().pending)
         assertEquals(1, container.sync.runOnce(Fake()).accepted)
     }

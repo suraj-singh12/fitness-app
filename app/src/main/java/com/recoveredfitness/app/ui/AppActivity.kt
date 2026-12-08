@@ -67,6 +67,7 @@ class AppActivity : ComponentActivity(), ShellHost {
         super.onCreate(savedInstanceState)
         val app = application as RecoveredFitnessApplication
         container = app.container
+        if (savedInstanceState == null) lifecycleScope.launch(container.io) { clearSharedFiles() }
         val hr = app.sensorClient.measurement.map { m -> m?.let { LiveHr(it.measurement.heartRateBpm, it.timestampMillis) } }.stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
         val cadencePower = app.sensorClient.live.scan(LiveCadencePower(null, 0, null, 0)) { acc, r ->
             if (r == null) LiveCadencePower(null, 0, null, 0) else acc.copy(
@@ -142,17 +143,26 @@ class AppActivity : ComponentActivity(), ShellHost {
     // ---- ShellHost
     override fun pickImportFile() { importPicker.launch(arrayOf("*/*")) }
     override fun requestHealthPermissions() { container.health.permissionIntent(this)?.let { healthPermissions.launch(it) } }
-    private fun renderExport(id: String, format: ExportFormat, hideEnds: Boolean): File? {
+    /** Files made for sharing live in their own folder, which is emptied before the next share and when the app starts, so they do not pile up. */
+    private fun shareDir() = File(getExternalFilesDir(null), "exports/share")
+    private fun clearSharedFiles() { runCatching { shareDir().listFiles()?.forEach { it.delete() } } }
+    private fun renderExport(id: String, format: ExportFormat, hideEnds: Boolean, dir: File = File(getExternalFilesDir(null), "exports")): File? {
         val activity = container.activities.loadActivity(id) ?: return null
         val privacy = com.recoveredfitness.app.export.PrivacySettings(this)
         val rendered = ActivityFileExporter.render(activity, container.sensors.samplesFor(id), format, hideEnds, privacy.zones(), privacy.trimMeters.toDouble())
-        val dir = File(getExternalFilesDir(null), "exports").apply { mkdirs() }
+        dir.mkdirs()
         return File(dir, rendered.fileName).apply { writeBytes(rendered.bytes) }
     }
     override fun shareActivity(id: String, format: ExportFormat, hideEnds: Boolean) {
         lifecycleScope.launch {
             // Database read, serialization and file write happen off the main thread.
-            val file = withContext(container.io) { runCatching { renderExport(id, format, hideEnds) }.getOrNull() } ?: return@launch
+            val result = withContext(container.io) { clearSharedFiles(); runCatching { renderExport(id, format, hideEnds, shareDir()) } }
+            val file = result.getOrNull()
+            if (file == null) {
+                val why = result.exceptionOrNull()?.message ?: "the activity could not be found"
+                android.widget.Toast.makeText(this@AppActivity, "Could not prepare the ${format.label} file: $why", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
             val uri = androidx.core.content.FileProvider.getUriForFile(this@AppActivity, "com.recoveredfitness.app.fileprovider", file)
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = format.mimeType; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Share ${format.label} activity"))
         }

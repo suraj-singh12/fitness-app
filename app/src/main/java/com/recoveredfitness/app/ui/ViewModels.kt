@@ -508,13 +508,13 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
     fun discardFailed() = viewModelScope.launch { withContext(c.io) { c.sync.discardFailed() }; publishSync("Discarded failed changes. The activities stay on this device.") }
 
     /**
-     * Signs out. By default every activity stays on the device, visible, and becomes local-only; the account's queue stays until sign out removes it.
+     * Signs out. By default every activity stays on the device and visible. Activities of this account keep their membership, so they are not offered to another account; the account's queue stays for a later return.
      * With [removeAccountData] the activities that the server has acknowledged are removed from this device; anything still queued or failed is kept as local.
      */
     fun signOut(removeAccountData: Boolean = false) = viewModelScope.launch {
         val (ended, removed) = withContext(c.io) { val e = endCurrentSession(); e to c.sync.signedOut(removeAccountData) }
         offer = null
-        val data = if (removeAccountData) "$removed activities that the server holds were removed from this device; anything not yet uploaded was kept." else "Activities on this device are unchanged and now count as local-only."
+        val data = if (removeAccountData) "$removed activities that the server holds were removed from this device; anything not yet uploaded was kept." else "Activities on this device are unchanged. Those that belong to this account stay tied to it and are not offered to another account."
         val message = if (ended) "Signed out and the server session was ended. Sync is off. $data"
         else "Signed out on this device, but the server could not be reached to end the session. It stays valid on the server until it expires (30 days by default). Sync is off. $data"
         publishSync(message)
@@ -529,7 +529,7 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
         if (problem != null) { publishSync("Account was not deleted: $problem"); return@launch }
         val removed = withContext(c.io) { runCatching { c.tokens.accessToken = null; c.tokens.refreshToken = null }; c.sync.accountDeleted(removeAccountData) }
         offer = null
-        publishSync("The account and its data were deleted on the server. " + if (removeAccountData) "$removed activities were also removed from this device." else "Activities on this device are unchanged and now count as local-only.")
+        publishSync("The account and its data were deleted on the server. " + if (removeAccountData) "$removed activities were also removed from this device." else "Activities on this device are unchanged and are no longer connected to any account.")
     }
 
     /** Deletes what the account has synchronized (activities, workouts, plans, goal, profile) but keeps the account. The copies on this device stay as local-only. */

@@ -7,7 +7,7 @@ mapping=app/build/outputs/mapping/release/mapping.txt
 [ -f "$mapping" ] || { echo "missing $mapping: run :app:assembleRelease first" >&2; exit 1; }
 status=0
 for cls in com.recoveredfitness.app.RecoveredFitnessApplication com.recoveredfitness.app.ui.AppActivity com.recoveredfitness.app.recording.RecordingService \
-           com.recoveredfitness.app.recording.RecordingWorker com.recoveredfitness.app.sync.SyncWorker androidx.work.impl.WorkDatabase_Impl; do
+           com.recoveredfitness.app.sync.SyncWorker androidx.work.impl.WorkDatabase_Impl; do
   if grep -qE "^${cls//./\\.} -> ${cls//./\\.}:\$" "$mapping"; then echo "ok   $cls keeps its name"; else echo "FAIL $cls was renamed or removed" >&2; status=1; fi
 done
 # Application classes that are only used inside the app should be renamed (obfuscation is on).

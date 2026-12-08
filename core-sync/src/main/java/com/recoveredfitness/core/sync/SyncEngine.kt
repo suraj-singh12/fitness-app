@@ -104,7 +104,16 @@ class SyncEngine(
             is TransportResult.Unauthorized -> return Step.Unauthorized
             is TransportResult.Retry -> return Step.Stop(retryAll(entries, response, start))
             is TransportResult.Fatal -> {
-                if (response.kind.requestLevel) { // refused as a whole (permission, wrong server or route): splitting would only repeat the refusal
+                if (response.kind == FailureKind.FORBIDDEN || response.kind == FailureKind.NOT_FOUND) { // maybe a proxy or gateway: a short bounded retry before parking
+                    val kept = entries.filter { e ->
+                        val attempts = e.attempts + 1
+                        if (policy.refusalExhausted(attempts)) { outbox.fail(e.seq, "[${response.kind}] gave up after $attempts attempts: ${response.reason}"); false }
+                        else { outbox.reschedule(e.seq, attempts, clock.nowMillis() + policy.delayMillis(attempts), "[${response.kind}] ${response.reason}"); true }
+                    }
+                    return Step.Stop(if (kept.isNotEmpty()) start.copy(outcome = SyncOutcome.OFFLINE_RETRY, nextAttemptAtMillis = outbox.earliestAttempt(kept.map { it.seq }), detail = "[${response.kind}] ${response.reason}")
+                        else start.copy(rejected = start.rejected + entries.size, outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = "[${response.kind}] ${response.reason}"))
+                }
+                if (response.kind.requestLevel) { // refused as a whole (conflict): splitting would only repeat the refusal
                     entries.forEach { outbox.fail(it.seq, "[${response.kind}] ${response.reason}") }
                     return Step.Stop(start.copy(rejected = start.rejected + entries.size, outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = "[${response.kind}] ${response.reason}"))
                 }

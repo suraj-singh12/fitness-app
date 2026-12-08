@@ -56,15 +56,35 @@ class ErrorClassificationTest {
         assertEquals(1, e.runOnce().accepted); assertEquals(OutboxCounts(0, 0), o.counts())
     }
 
-    @Test fun `forbidden and not found are terminal at once for the whole batch and are not retried`() {
-        for (kind in listOf(FailureKind.FORBIDDEN, FailureKind.NOT_FOUND, FailureKind.CONFLICT)) {
+    @Test fun `a conflict is terminal at once for the whole batch and is not retried`() {
+        val o = InMemorySyncOutbox(); val t = T(); val c = Clk(); val e = engine(o, t, c)
+        e.enqueueCreate(Fixtures.dto("a")); e.enqueueCreate(Fixtures.dto("b"))
+        t.script = { TransportResult.Fatal("HTTP", FailureKind.CONFLICT) }
+        val r = e.runOnce()
+        assertEquals(SyncOutcome.FAILED_PERMANENTLY_SOME, r.outcome); assertEquals(OutboxCounts(0, 2), o.counts()); assertEquals(1, t.pushes)
+        c.now += 100_000_000; e.runOnce(); assertEquals(1, t.pushes)
+    }
+
+    @Test fun `forbidden and not found are retried a few times as a gateway may answer them, then parked for the whole batch`() {
+        for (kind in listOf(FailureKind.FORBIDDEN, FailureKind.NOT_FOUND)) {
             val o = InMemorySyncOutbox(); val t = T(); val c = Clk(); val e = engine(o, t, c)
             e.enqueueCreate(Fixtures.dto("a")); e.enqueueCreate(Fixtures.dto("b"))
             t.script = { TransportResult.Fatal("HTTP", kind) }
-            val r = e.runOnce()
-            assertEquals(SyncOutcome.FAILED_PERMANENTLY_SOME, r.outcome); assertEquals(OutboxCounts(0, 2), o.counts()); assertEquals(1, t.pushes)
-            c.now += 100_000_000; e.runOnce(); assertEquals(1, t.pushes)
+            assertEquals(SyncOutcome.OFFLINE_RETRY, e.runOnce().outcome); assertEquals(OutboxCounts(2, 0), o.counts())
+            c.now += 3_600_000; assertEquals(SyncOutcome.OFFLINE_RETRY, e.runOnce().outcome)
+            c.now += 3_600_000; assertEquals(SyncOutcome.FAILED_PERMANENTLY_SOME, e.runOnce().outcome)
+            assertEquals(OutboxCounts(0, 2), o.counts()); assertEquals(3, t.pushes)
+            c.now += 100_000_000; e.runOnce(); assertEquals(3, t.pushes)
         }
+    }
+
+    @Test fun `a gateway refusal that clears is delivered on the next run`() {
+        val o = InMemorySyncOutbox(); val t = T(); val c = Clk(); val e = engine(o, t, c)
+        e.enqueueCreate(Fixtures.dto("a"))
+        t.script = { TransportResult.Fatal("HTTP 404", FailureKind.NOT_FOUND) }
+        assertEquals(SyncOutcome.OFFLINE_RETRY, e.runOnce().outcome)
+        t.script = { TransportResult.Ok(PushResponse(results = listOf(ChangeResult("a", ChangeStatus.ACCEPTED, 1, 1)))) }
+        c.now += 3_600_000; assertEquals(1, e.runOnce().accepted); assertEquals(OutboxCounts(0, 0), o.counts())
     }
 
     @Test fun `validation failure isolates the bad change and the rest is delivered`() {

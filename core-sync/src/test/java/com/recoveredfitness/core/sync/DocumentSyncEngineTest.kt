@@ -125,6 +125,17 @@ class DocumentSyncEngineTest {
         assertEquals(1, run().pushed); assertEquals(2, server.docs.keys.count { it.first == DocKinds.WORKOUT })
     }
 
+    @Test fun `an edit at version 0 of a document the server already holds, as after sign out and the same account signing in again, becomes a copy and loses nothing`() {
+        server.createDocument(DocKinds.WORKOUT, "w1", "Hills", """{"a":1}""") // the server copy at version 1, which the device forgot (version reset to 0)
+        server.updateDocument(DocKinds.WORKOUT, "w1", "Hills v2", """{"a":2}""", 1)
+        store.put(DocKinds.WORKOUT, "w1", "Hills edited offline", """{"a":3}""", version = 0)
+        val r = run()
+        assertEquals(1, r.conflicts); assertEquals(1, r.copies)
+        assertEquals("Hills v2", store.rows[DocKinds.WORKOUT to "w1"]!!.name); assertEquals(2, store.rows[DocKinds.WORKOUT to "w1"]!!.version)
+        assertEquals("""{"a":3}""", store.rows.entries.first { it.key.second.startsWith("copy-") }.value.data)
+        assertEquals(1, run().pushed); assertEquals(2, server.docs.keys.count { it.first == DocKinds.WORKOUT }) // one server document, one copy: no duplicate and no lost edit
+    }
+
     @Test fun `identical content on both sides is not a conflict`() {
         store.put(DocKinds.GOAL, "g1", "Weekly", """{"targetValue":30000.0,"period":"weekly"}""")
         server.createDocument(DocKinds.GOAL, "g1", "Weekly", """{"period":"weekly","targetValue":30000}""")

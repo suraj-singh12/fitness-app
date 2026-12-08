@@ -4,7 +4,7 @@
 # system or WorkManager instantiate by class name from the manifest or from persisted work specs need to be kept.
 
 # WorkManager stores the worker class name in its database and re-creates it by reflection, including after an app update.
--keep class com.recoveredfitness.app.recording.RecordingWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+# (RecordingWorker is a plain persistence thread helper, not a WorkManager worker, so it needs no rule and may be renamed.)
 -keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
 
 # Readable stack traces from the mapping file kept with the release artefacts.

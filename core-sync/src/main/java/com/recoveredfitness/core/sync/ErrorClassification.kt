@@ -10,7 +10,8 @@ import kotlin.math.min
 /**
  * What went wrong with a request. The kind decides what happens next (docs/architecture/synchronization-semantics.md):
  * [NETWORK], [TIMEOUT], [RATE_LIMITED] and [SERVER] are retried with bounded backoff and a retry budget; [UNAUTHORIZED] refreshes the session once and then
- * waits for a sign in; [FORBIDDEN], [NOT_FOUND], [CONFLICT] and [VALIDATION] are terminal for the affected changes until the user retries.
+ * waits for a sign in; [FORBIDDEN] and [NOT_FOUND] are retried a few times ([RetryPolicy.refusalAttempts]) because proxies and gateways answer them transiently, then terminal;
+ * [CONFLICT] and [VALIDATION] are terminal for the affected changes until the user retries.
  */
 enum class FailureKind(val retryable: Boolean) {
     NETWORK(true), TIMEOUT(true), RATE_LIMITED(true), SERVER(true),
@@ -49,9 +50,9 @@ object FailureClassifier {
  */
 class RetryPolicy(
     val baseMillis: Long = 30_000, val capMillis: Long = 128 * 30_000L, val maxAttempts: Int = 8, val jitterFraction: Double = 0.2,
-    val maxRetryAfterMillis: Long = 6 * 3_600_000L, private val random: () -> Double = { Math.random() }
+    val maxRetryAfterMillis: Long = 6 * 3_600_000L, val refusalAttempts: Int = 3, private val random: () -> Double = { Math.random() }
 ) {
-    init { require(baseMillis > 0 && capMillis >= baseMillis && maxAttempts >= 1 && jitterFraction in 0.0..1.0) }
+    init { require(baseMillis > 0 && capMillis >= baseMillis && maxAttempts >= 1 && jitterFraction in 0.0..1.0 && refusalAttempts in 1..maxAttempts) }
 
     /** Deterministic part of the delay after [attempts] failed attempts (1 for the first failure). */
     fun baseDelayMillis(attempts: Int): Long = min(capMillis, baseMillis shl (attempts - 1).coerceIn(0, 20))
@@ -63,4 +64,7 @@ class RetryPolicy(
     }
 
     fun exhausted(attempts: Int): Boolean = attempts >= maxAttempts
+
+    /** A 403 or 404 is often a proxy or gateway during a deployment, so it is retried [refusalAttempts] times before it is parked as terminal. */
+    fun refusalExhausted(attempts: Int): Boolean = attempts >= refusalAttempts
 }
