@@ -20,14 +20,17 @@ Migrations run automatically at start. See `docs/operations/configuration.md` fo
 
 The tests start the real server on a random port and talk to it over HTTP against a real PostgreSQL. They do not fall back to another database engine; without a database they fail with an explanation.
 
-Variables read by the tests: `BACKEND_TEST_PG_URL` (a JDBC URL of a database such as `postgres` where the user may create databases), `BACKEND_TEST_PG_USER`, `BACKEND_TEST_PG_PASSWORD`, and `BACKEND_TEST_PG_BIN` (a PostgreSQL `bin` directory with `pg_dump`, `pg_restore`, `psql`, `createdb`, used by the backup and restore test). Each test creates its own empty database.
+Variables read by the tests: `BACKEND_TEST_PG_URL` (a JDBC URL of a database such as `postgres` where the user may create databases), `BACKEND_TEST_PG_USER`, `BACKEND_TEST_PG_PASSWORD`, `BACKEND_TEST_PG_BIN`, `PG_DUMP` and `BACKEND_TEST_REQUIRE_PG_TOOLS`. Each test creates its own empty database.
 
-Without Docker, `scripts/test-postgres.sh` starts a throwaway PostgreSQL from any PostgreSQL `bin` directory and prints the variables:
+`BackupRestoreTest` needs the PostgreSQL client tools `pg_dump`, `pg_restore`, `psql` and `createdb`. It looks for them in this order: the `BACKEND_TEST_PG_BIN` directory, the directory of the `PG_DUMP` executable, then every `PATH` entry. When no directory holds all four, the test is reported as skipped with the message `ENVIRONMENTALLY BLOCKED` and the places it tried. It is never counted as passed. With `BACKEND_TEST_REQUIRE_PG_TOOLS=true` the same condition fails the test, which is the setting for CI and acceptance runs.
+
+`scripts/fetch-postgres-tools.sh` provides a reproducible bundle on Linux x86_64 without root or Docker. It downloads the pinned `pgserver` 0.1.4 wheel from PyPI (PostgreSQL 16.2, server and client tools), verifies its SHA-256 before extracting, caches it under `~/.cache/fitness-backend` (override with `PG_TOOLS_DIR`) and prints the `bin` directory.
+
+Without Docker, `scripts/test-postgres.sh` starts a throwaway PostgreSQL and prints the variables. `PG_BIN` defaults to the bundle from the fetch script. PostgreSQL refuses to run as root, so under root the server runs as `PG_RUN_AS` (default `ecs-user`). `PG_DATA` sets the data directory.
 
 ```sh
-export PG_BIN=/path/to/postgresql/bin
 eval "$(scripts/test-postgres.sh start)"
-./gradlew :backend:build
+BACKEND_TEST_REQUIRE_PG_TOOLS=true ./gradlew :backend:test
 scripts/test-postgres.sh stop
 ```
 

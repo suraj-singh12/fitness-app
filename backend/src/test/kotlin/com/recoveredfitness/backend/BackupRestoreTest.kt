@@ -6,6 +6,7 @@ import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 
 /** Runs the real scripts/backup.sh and scripts/restore.sh with the PostgreSQL client tools, then serves the restored database. */
@@ -21,11 +22,19 @@ class BackupRestoreTest {
 
     @Test fun backupThenRestoreIntoNewDatabaseReproducesAllData() {
         Pg.require()
-        check(Pg.bin.isNotEmpty()) { "BACKEND_TEST_PG_BIN must point at a PostgreSQL bin directory containing pg_dump, pg_restore, psql and createdb" }
+        val (toolDir, tried) = Pg.clientToolDir()
+        if (toolDir == null) {
+            val why = "ENVIRONMENTALLY BLOCKED: no PostgreSQL client tools (pg_dump, pg_restore, psql, createdb) found. Tried: " +
+                tried.ifEmpty { listOf("nothing") }.joinToString("; ") +
+                ". Set BACKEND_TEST_PG_BIN or PG_DUMP, or run scripts/fetch-postgres-tools.sh."
+            // CI and acceptance runs set BACKEND_TEST_REQUIRE_PG_TOOLS=true so a missing tool is a failure, not a skip.
+            check(System.getenv("BACKEND_TEST_REQUIRE_PG_TOOLS") != "true") { why }
+            Assume.assumeTrue(why, false)
+        }
         val jdbc = Pg.freshDatabase()
         val dbName = jdbc.substringAfterLast('/')
         val hostPort = jdbc.removePrefix("jdbc:postgresql://").substringBefore('/')
-        val env = mapOf("PGHOST" to hostPort.substringBefore(':'), "PGPORT" to hostPort.substringAfter(':'), "PGUSER" to Pg.user, "PGPASSWORD" to Pg.password, "PG_BIN" to Pg.bin)
+        val env = mapOf("PGHOST" to hostPort.substringBefore(':'), "PGPORT" to hostPort.substringAfter(':'), "PGUSER" to Pg.user, "PGPASSWORD" to Pg.password, "PG_BIN" to toolDir!!.path)
         val act = Fixtures.activity()
         val restoredName = "r_" + UUID.randomUUID().toString().replace("-", "")
         val dump = File.createTempFile("backend-backup", ".dump").also { it.delete() }

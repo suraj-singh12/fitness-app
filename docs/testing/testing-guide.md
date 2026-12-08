@@ -18,6 +18,16 @@
 ./gradlew --no-daemon :benchmarks:run
 ```
 
+### Backend tests and PostgreSQL client tools
+
+`:backend:test` needs a real PostgreSQL (`BACKEND_TEST_PG_URL`, see `docs/operations/backend-development.md`). `BackupRestoreTest` also needs `pg_dump`, `pg_restore`, `psql` and `createdb`, found through `BACKEND_TEST_PG_BIN`, `PG_DUMP` or `PATH`. Without them it is reported as skipped with an `ENVIRONMENTALLY BLOCKED` message and must be recorded as environmentally blocked, not passed. Set `BACKEND_TEST_REQUIRE_PG_TOOLS=true` to make that condition a failure. A reproducible pinned bundle comes from `scripts/fetch-postgres-tools.sh`; `scripts/test-postgres.sh start` uses it by default.
+
+```sh
+eval "$(scripts/test-postgres.sh start)"
+BACKEND_TEST_REQUIRE_PG_TOOLS=true ./gradlew --no-daemon :backend:test
+scripts/test-postgres.sh stop
+```
+
 Connected tests require a responsive compatible device:
 
 ```sh

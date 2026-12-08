@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Starts or stops a throwaway real PostgreSQL for the backend integration tests, without Docker.
-# Usage: PG_BIN=/path/to/postgres/bin scripts/test-postgres.sh start|stop|status
+# Usage: [PG_BIN=/path/to/postgres/bin] scripts/test-postgres.sh start|stop|status
 # PostgreSQL refuses to run as root, so under root the server is started as PG_RUN_AS (default ecs-user).
 # Prints the environment variables the tests read. Auth is trust on 127.0.0.1 only, for local test use.
 set -euo pipefail
-: "${PG_BIN:?set PG_BIN to a PostgreSQL bin directory (initdb, pg_ctl, postgres)}"
+# PG_BIN defaults to the pinned, checksum-verified bundle from scripts/fetch-postgres-tools.sh (Linux x86_64 only).
+PG_BIN="${PG_BIN:-$("$(dirname "$0")/fetch-postgres-tools.sh")}"
 PG_DATA="${PG_DATA:-${TMPDIR:-/tmp}/backend-test-pg}"
 PG_PORT="${PG_PORT:-54329}"
 PG_RUN_AS="${PG_RUN_AS:-ecs-user}"

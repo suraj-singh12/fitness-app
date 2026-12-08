@@ -11,6 +11,7 @@ import com.recoveredfitness.core.sync.StreamKind
 import com.recoveredfitness.core.sync.SummaryDto
 import com.recoveredfitness.core.sync.SyncContractJson
 import com.recoveredfitness.core.sync.TimingDto
+import java.io.File
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -25,6 +26,29 @@ object Pg {
     val user: String = System.getenv("BACKEND_TEST_PG_USER").orEmpty()
     val password: String = System.getenv("BACKEND_TEST_PG_PASSWORD").orEmpty()
     val bin: String = System.getenv("BACKEND_TEST_PG_BIN").orEmpty()
+
+    private val clientTools = listOf("pg_dump", "pg_restore", "psql", "createdb")
+
+    /**
+     * Finds a directory holding the PostgreSQL client tools, in this order: BACKEND_TEST_PG_BIN, the directory of
+     * PG_DUMP (a path to a pg_dump executable), then every PATH entry. Returns null with the reasons when none qualifies.
+     * scripts/fetch-postgres-tools.sh downloads a pinned, checksum-verified bundle whose bin directory can be used for either variable.
+     */
+    fun clientToolDir(): Pair<File?, List<String>> {
+        val tried = mutableListOf<String>()
+        val candidates = buildList {
+            if (bin.isNotEmpty()) add("BACKEND_TEST_PG_BIN" to File(bin))
+            System.getenv("PG_DUMP")?.takeIf { it.isNotEmpty() }?.let { add("PG_DUMP" to File(it).absoluteFile.parentFile) }
+            System.getenv("PATH").orEmpty().split(File.pathSeparator).filter { it.isNotEmpty() }.forEach { add("PATH" to File(it)) }
+        }
+        for ((source, dir) in candidates) {
+            val missing = clientTools.filterNot { File(dir, it).canExecute() }
+            if (missing.isEmpty()) return dir to tried
+            tried += "$source $dir lacks ${missing.joinToString()}"
+        }
+        val pathCount = candidates.count { it.first == "PATH" }
+        return null to tried.filterNot { it.startsWith("PATH ") } + "PATH ($pathCount entries) has none of ${clientTools.joinToString()}"
+    }
 
     fun require() {
         check(url.isNotEmpty()) { "BACKEND_TEST_PG_URL is not set. Start PostgreSQL with scripts/test-postgres.sh or point the variables at any PostgreSQL 14+ instance; tests never fall back to another database engine." }

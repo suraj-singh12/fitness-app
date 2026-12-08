@@ -31,6 +31,12 @@ tasks.withType(Test).configureEach {
     environment 'BACKEND_TEST_PG_USER', System.getenv('BACKEND_TEST_PG_USER') ?: ''
     environment 'BACKEND_TEST_PG_PASSWORD', System.getenv('BACKEND_TEST_PG_PASSWORD') ?: ''
     environment 'BACKEND_TEST_PG_BIN', System.getenv('BACKEND_TEST_PG_BIN') ?: ''
+    // Optional client tool discovery and strictness for BackupRestoreTest (docs/testing/testing-guide.md).
+    environment 'PG_DUMP', System.getenv('PG_DUMP') ?: ''
+    environment 'BACKEND_TEST_REQUIRE_PG_TOOLS', System.getenv('BACKEND_TEST_REQUIRE_PG_TOOLS') ?: ''
+    // Environment variables are not test inputs by default; without this a result produced without the PostgreSQL tools
+    // (a skip) would be reused as UP-TO-DATE after the tools are configured, and the reverse.
+    ['BACKEND_TEST_PG_URL', 'BACKEND_TEST_PG_BIN', 'PG_DUMP', 'BACKEND_TEST_REQUIRE_PG_TOOLS'].each { inputs.property(it, System.getenv(it) ?: '') }
     testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
 }
 
