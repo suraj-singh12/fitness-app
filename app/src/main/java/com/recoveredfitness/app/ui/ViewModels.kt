@@ -115,10 +115,15 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
         val health = withContext(c.io) { HealthUi(c.health.availability(), c.health.permissionsGranted(), c.integrations.alreadyExported(id, "health_connect")) }
         mutable.update { it.copy(health = health) }
         // Analysis reads the track and sensors again and the record check reads every other track, so the summary is shown first.
-        val insight = withContext(c.io) { c.insights.input(id)?.let { Insights.activityInsight(it) } }
-        if (insight != null) mutable.update { it.copy(analysis = AnalysisUi(insight)) }
+        val input = withContext(c.io) { c.insights.input(id) }
+        val insight = withContext(c.io) { input?.let { Insights.activityInsight(it) } }
+        val base = withContext(c.io) {
+            if (input == null || insight == null) null
+            else AnalysisUi(insight, null, Insights.heartRateZones(input, c.insights.hrMax()), Insights.powerZones(input, c.insights.ftp()), Insights.normalizedPower(input))
+        }
+        if (base != null) mutable.update { it.copy(analysis = base) }
         val records = withContext(c.io) { runCatching { Insights.recordsFor(c.insights.board(), id) }.getOrNull() }
-        if (insight != null && records != null) mutable.update { it.copy(analysis = AnalysisUi(insight, records)) }
+        if (base != null && records != null) mutable.update { it.copy(analysis = base.copy(records = records)) }
     }
 
     fun setCursor(index: Int?) = mutable.update { it.copy(cursor = index) }
@@ -262,7 +267,8 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
 
 data class TrainingUi(val loaded: Boolean = false, val workouts: List<Workout> = emptyList(), val plans: List<TrainingPlan> = emptyList(), val adherence: AdherenceSummary? = null,
                       val goalMeters: Double? = null, val weekMeters: Double = 0.0, val message: String? = null,
-                      val activities: List<ActivitySummary> = emptyList(), val recoveryWeeks: Set<LocalDate> = emptySet())
+                      val activities: List<ActivitySummary> = emptyList(), val recoveryWeeks: Set<LocalDate> = emptySet(),
+                      val thresholds: com.recoveredfitness.core.domain.RecoveryThresholds = com.recoveredfitness.core.domain.RecoveryWeeks.DEFAULTS)
 
 class TrainingViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault(),
                         private val nowMillis: () -> Long = System::currentTimeMillis) : ViewModel() {
@@ -275,9 +281,22 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
             val weekStart = nowMillis() - 7L * 24 * 3_600_000
             TrainingUi(true, workouts, plans, PlanAdherence.evaluate(plans.flatMap { it.entries }, workouts.associateBy { it.id }, all, today(), zone),
                 c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis >= weekStart }.sumOf { it.metrics.distanceMeters },
-                activities = all, recoveryWeeks = plans.flatMap { it.recoveryWeekStarts }.toSet())
+                activities = all, recoveryWeeks = plans.flatMap { it.recoveryWeekStarts }.toSet(), thresholds = loadThresholds())
         }
         mutable.update { ui.copy(message = it.message) }
+    }
+
+    private val prefs get() = c.context.getSharedPreferences("training_prefs", 0)
+    private fun loadThresholds(): com.recoveredfitness.core.domain.RecoveryThresholds {
+        val d = com.recoveredfitness.core.domain.RecoveryWeeks.DEFAULTS
+        return runCatching { com.recoveredfitness.core.domain.RecoveryThresholds(prefs.getInt("rec_build_weeks", d.buildWeeks), prefs.getInt("rec_target_pct", Math.round(d.targetFraction * 100).toInt()) / 100.0,
+            prefs.getInt("rec_warning_pct", Math.round(d.warningFraction * 100).toInt()) / 100.0, prefs.getInt("rec_min_minutes", d.minBuildMinutes)) }.getOrDefault(d)
+    }
+
+    /** Stores the athlete's own recovery week rules on this device. Values outside the allowed ranges are refused with a message. */
+    fun setThresholds(t: com.recoveredfitness.core.domain.RecoveryThresholds) {
+        prefs.edit().putInt("rec_build_weeks", t.buildWeeks).putInt("rec_target_pct", Math.round(t.targetFraction * 100).toInt()).putInt("rec_warning_pct", Math.round(t.warningFraction * 100).toInt()).putInt("rec_min_minutes", t.minBuildMinutes).apply()
+        say(if (t.isDefault) "Recovery rules reset to the unreviewed defaults" else "Recovery rules saved"); refresh()
     }
 
     fun saveWorkout(w: Workout) = viewModelScope.launch { withContext(c.io) { c.training.saveWorkout(w); runCatching { c.sync.onDocumentsChanged() } }; say("Workout saved"); refresh() }

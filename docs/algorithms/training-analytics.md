@@ -1,6 +1,6 @@
 # Training analytics algorithms
 
-Module: `core-analytics` (ADR 0007). Method versions: `smoothing/1`, `stationary/1`, `best-effort/1`, `zones/1`, `load/1`, `trend/1`, `physiology/1`, `critical/1`. Gated distance, elevation gain/loss and splits are defined in `activity-calculations.md` (`activity-calc/2`); this document adds the golden verification for them.
+Module: `core-analytics` (ADR 0007). Method versions: `smoothing/1`, `stationary/1`, `best-effort/1`, `zones/1`, `load/1`, `trend/1`, `physiology/1`, `critical/1`, `power/1`. The orchestration layer is `insights/2` (zones per activity, power bests, critical power, race estimates added to `insights/1`). Gated distance, elevation gain/loss and splits are defined in `activity-calculations.md` (`activity-calc/2`); this document adds the golden verification for them.
 
 All results are `Metric<T>`: `Value(value, Quality(coverage, confidence, methodVersion, notes))` or `Insufficient(reason, missing)`. Metrics are descriptive. None of them is a medical statement, a readiness score or an injury prediction. Heart rate, power, RPE and calories are never estimated when absent.
 
@@ -87,6 +87,40 @@ Not implemented. A validated model (for example Minetti et al. 2002 energy cost 
 
 Evidence: `InsightsTest` (16 JVM tests with synthetic tracks and hand-computed EWMA) and `InsightsComposeTest` (Robolectric, real stores). No device run.
 
+## Zones per activity (`zones/1`, `insights/2`)
+
+`Insights.heartRateZones(activity, hrMax)` and `Insights.powerZones(activity, ftp)` apply the zone models above to one activity's held stream with pauses removed. Heart rate must cover at least 80% of active time and power the same, otherwise `Insufficient` with the coverage. Time not covered is not assigned to a zone. The athlete's current maximum heart rate or FTP is used, so editing the profile changes the zones of past activities. Zone limits are percentages and the screen prints the reference value.
+
+## Normalized power and power bests (`power/1`)
+
+Normalized power (Coggan and Allen 2010): 1 s bins (each fully covered by data), 30 s rolling mean, mean of the fourth powers, fourth root. A rolling window containing a missing bin is skipped, never filled with zero, and windows never span a pause because pauses are removed from the segments (this differs from tools that splice the pause out and join the data on both sides; the difference is a few windows at each pause). At least 1200 valid windows are required because normalized power is not defined for short efforts; below that the result is `Insufficient`. Variability index is NP divided by the time-weighted mean power. Unit watts.
+
+Power bests are `BestEfforts.bestMean` at 5 s, 1, 3, 5, 10 and 20 min per activity, then the maximum over activities. Windows must be fully covered (a gap breaks them). Critical power is the linear work-time fit of `CriticalModels.criticalPower` over the 3, 5, 10 and 20 min bests (work = mean power x seconds), at least three of them. Validity and rejection rules are those of critical speed. Not implemented: the 3-parameter model, W' balance, and normalized-power-based intensity factor and TSS.
+
+## Race estimates (`insights/2`)
+
+Riegel (1981): T2 = T1 x (D2 / D1)^1.06, with T1 and D1 the athlete's longest personal best of at least 1 km. Estimates are given for 5 km, 10 km, half marathon and marathon when the distance is longer than the basis and at most 10 times it. Reasons for the limit: the exponent was fitted on trained runners over moderate distances and extrapolation is optimistic for long distances and for athletes with little endurance training. The screen shows the basis effort and says so. The exponent 1.06 is the commonly cited value; the original paper was not available to check.
+
+## Recovery week thresholds (OI-141)
+
+`RecoveryThresholds` defaults (3 build weeks, 70% target, 85% warning, 60 minute minimum) are coaching conventions that no owner or coach has reviewed. The training screen says so, lets the athlete change build weeks and target (stored on the device in `training_prefs`) and resets to the defaults. The week start remains Monday.
+
+## Version labels
+
+| Label | Where | Meaning of a change |
+|---|---|---|
+| `smoothing/1`, `stationary/1`, `best-effort/1` | `Smoothing`, `StationaryDetector`, `BestEfforts` | a change of method or tolerance needs a new golden fixture |
+| `zones/1`, `load/1`, `trend/1` | `Zones`, `TrainingLoad`, `LoadTrends` | same |
+| `physiology/1`, `critical/1`, `power/1` | `Physiology`, `CriticalModels`, `PowerMetrics` | same |
+| `insights/2` | `Insights` | joins stored activities to the metrics; bump when selection rules change |
+
+Each `Metric.Value` carries its method version in `Quality.methodVersion`. Units: seconds, metres, metres per second, watts, beats per minute, arbitrary units (AU) for load, percent for drift and decoupling.
+
+## Missing data and pause semantics
+
+One rule for every metric: a missing sample is excluded, never zero-filled, and the result carries its coverage. Pauses are removed before any stream metric. A day with an activity of unknown load is unknown in the trend, not rest. Tolerances are listed under Verification above.
+
+
 ## References
 
 - Banister EW (1991). Modeling elite athletic performance. In: Physiological Testing of Elite Athletes.
@@ -95,7 +129,8 @@ Evidence: `InsightsTest` (16 JVM tests with synthetic tracks and hand-computed E
 - Monod H, Scherrer J (1965). The work capacity of a synergic muscular group. Ergonomics 8.
 - Jones AM et al. (2019). Critical power and critical speed review. Citation to be verified by the owner.
 - Friel J (2009). The Triathlete's Training Bible (aerobic decoupling).
-- Coggan A, Allen H (2010). Training and Racing with a Power Meter (power levels, load trend charts).
+- Coggan A, Allen H (2010). Training and Racing with a Power Meter (power levels, load trend charts, normalized power).
+- Riegel PS (1981). Athletic records and human endurance. American Scientist 69(3) (race time exponent 1.06).
 
 The scientific reference package was unavailable. Every formula above is from public literature as remembered by the implementer. Items marked unverified need an owner check before any claim of conformance.
 

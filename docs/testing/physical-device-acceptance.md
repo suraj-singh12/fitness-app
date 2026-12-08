@@ -65,6 +65,12 @@ Never commit raw location tracks of the tester's home or workplace. Use a track 
 | D-20 | Accessibility | TalkBack walkthrough of all tabs, font scale 200 percent, dark and light theme, Accessibility Scanner | No unlabelled controls, no clipped text, contrast acceptable | #6 |
 | D-21 | Performance | Record 3 hours with sensors on, note battery drop and temperature, check database size | Record numbers, not a pass/fail without a threshold agreed with the owner | #9 |
 | D-22 | Tablet and rotation | Run D-03 on a tablet or landscape | Layout usable | #6 |
+| D-23 | Zones per activity | Set maximum heart rate 190 in You, record 20 minutes with a strap, open the detail | "Time in heart rate zones" bars sum to the covered time, zone text matches the strap's own zone display within a minute. Without a strap the card says heart rate is missing | #4 |
+| D-24 | Power analysis | Set FTP, record 30 minutes indoors with a power meter, open the detail and Insights | Normalized power and zones appear, power bests list 5 s to 20 min, critical power shows a value or a reason. Compare normalized power with the head unit or a second tool and record the difference | #4 |
+| D-25 | Load chart | Rate three activities over several days, open Insights, drag a finger over the load chart and use the day buttons | The readout follows the finger, shows date, acute and chronic, unknown days say "no history", TalkBack announces the state | #6 |
+| D-26 | Race estimates | Record a 5 km run, open Insights | 10 km, half and marathon estimates show with the Riegel basis and the caveat. Record how far the 10 km estimate is from a real 10 km if available | #2 |
+| D-27 | Recovery rules | In Training month view, change build weeks and target, restart the app, then reset | Values persist, wording says defaults are unreviewed, reset restores them | #3 |
+| D-28 | Phone-only | Uninstall sensors, record a run, rate it, open Insights | Load comes from the rating, sensor metrics show "Not enough data" with the missing input, no zeros | #6 |
 
 ## 3. After the run
 

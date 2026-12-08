@@ -106,4 +106,17 @@ class PlanCalendarTest {
         assertNull("not a recovery week", RecoveryWeeks.warning(week(300).copy(isRecovery = false), h, emptySet()))
         assertNotNull(RecoveryWeeks.warning(week(300), h, setOf(d("2025-06-09"))))
     }
+
+    @Test fun `recovery thresholds are configurable, validated and default to the documented values`() {
+        val h = listOf(d("2025-05-19") to 200, d("2025-05-26") to 240, d("2025-06-02") to 220)
+        assertTrue(RecoveryThresholds().isDefault)
+        assertNull("four build weeks are needed when configured so", RecoveryWeeks.suggest(h, emptySet(), d("2025-06-09"), RecoveryThresholds(buildWeeks = 4)))
+        assertEquals(110, RecoveryWeeks.suggest(h, emptySet(), d("2025-06-09"), RecoveryThresholds(targetFraction = 0.5))!!.targetMinutes)
+        assertNull("a higher minimum excludes these weeks", RecoveryWeeks.suggest(h, emptySet(), d("2025-06-09"), RecoveryThresholds(minBuildMinutes = 230)))
+        val week = CalendarWeek(d("2025-06-09"), emptyList(), true, 150, 0)
+        assertNull(RecoveryWeeks.warning(week, h, setOf(d("2025-06-09"))))
+        assertNotNull(RecoveryWeeks.warning(week, h, setOf(d("2025-06-09")), RecoveryThresholds(warningFraction = 0.6)))
+        assertTrue(runCatching { RecoveryThresholds(buildWeeks = 1) }.isFailure)
+        assertTrue(runCatching { RecoveryThresholds(targetFraction = 1.2) }.isFailure)
+    }
 }

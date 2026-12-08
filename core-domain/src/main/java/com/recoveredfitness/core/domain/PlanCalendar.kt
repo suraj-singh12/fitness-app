@@ -76,7 +76,16 @@ object PlanCalendar {
  * Recovery week rules. They follow the common 3 build weeks then 1 easier week pattern. This is a convention of coaching practice, not a
  * result from a study, and it does not know the athlete's age, fitness or life stress, so it only suggests.
  */
+data class RecoveryThresholds(
+    val buildWeeks: Int = 3, val targetFraction: Double = 0.7, val warningFraction: Double = 0.85, val minBuildMinutes: Int = 60
+) {
+    init { require(buildWeeks in 2..8 && targetFraction in 0.3..0.95 && warningFraction in 0.3..1.0 && minBuildMinutes in 0..600) { "recovery thresholds out of range" } }
+    val isDefault: Boolean get() = this == RecoveryThresholds()
+}
+
 object RecoveryWeeks {
+    /** The defaults are coaching conventions, not results from a study, and have not been reviewed by the owner or a coach (OI-141). The athlete can change them. */
+    val DEFAULTS = RecoveryThresholds()
     const val BUILD_WEEKS = 3
     const val TARGET_FRACTION = 0.7
     const val WARNING_FRACTION = 0.85
@@ -87,22 +96,22 @@ object RecoveryWeeks {
      * and none was marked as recovery. [history] is the last weeks oldest first, as from [PlanCalendar.actualMinutesByWeek]. Returns null otherwise,
      * including when the week is already a recovery week.
      */
-    fun suggest(history: List<Pair<LocalDate, Int>>, recoveryWeeks: Set<LocalDate>, thisWeek: LocalDate): RecoverySuggestion? {
+    fun suggest(history: List<Pair<LocalDate, Int>>, recoveryWeeks: Set<LocalDate>, thisWeek: LocalDate, t: RecoveryThresholds = DEFAULTS): RecoverySuggestion? {
         if (thisWeek in recoveryWeeks) return null
-        val recent = history.filter { it.first < thisWeek }.takeLast(BUILD_WEEKS)
-        if (recent.size < BUILD_WEEKS || recent.any { it.second < MIN_BUILD_MINUTES || it.first in recoveryWeeks }) return null
-        val average = recent.sumOf { it.second } / BUILD_WEEKS
-        val target = Math.round(average * TARGET_FRACTION).toInt()
-        return RecoverySuggestion(thisWeek, "The last $BUILD_WEEKS weeks were all training weeks (average $average minutes) and none was a recovery week. An easier week of about $target minutes is the usual next step.", target)
+        val recent = history.filter { it.first < thisWeek }.takeLast(t.buildWeeks)
+        if (recent.size < t.buildWeeks || recent.any { it.second < t.minBuildMinutes || it.first in recoveryWeeks }) return null
+        val average = recent.sumOf { it.second } / t.buildWeeks
+        val target = Math.round(average * t.targetFraction).toInt()
+        return RecoverySuggestion(thisWeek, "The last ${t.buildWeeks} weeks were all training weeks (average $average minutes) and none was a recovery week. An easier week of about $target minutes is the usual next step.", target)
     }
 
-    /** Warns when a week marked as recovery still plans more than [WARNING_FRACTION] of the average of the build weeks before it. */
-    fun warning(week: CalendarWeek, history: List<Pair<LocalDate, Int>>, recoveryWeeks: Set<LocalDate>): RecoveryWarning? {
+    /** Warns when a week marked as recovery still plans more than the warning fraction of the average of the build weeks before it. */
+    fun warning(week: CalendarWeek, history: List<Pair<LocalDate, Int>>, recoveryWeeks: Set<LocalDate>, t: RecoveryThresholds = DEFAULTS): RecoveryWarning? {
         if (!week.isRecovery) return null
-        val build = history.filter { it.first < week.start && it.first !in recoveryWeeks && it.second >= MIN_BUILD_MINUTES }.takeLast(BUILD_WEEKS)
+        val build = history.filter { it.first < week.start && it.first !in recoveryWeeks && it.second >= t.minBuildMinutes }.takeLast(t.buildWeeks)
         if (build.isEmpty()) return null
         val average = build.sumOf { it.second } / build.size
         val ratio = week.plannedMinutes.toDouble() / average
-        return if (ratio > WARNING_FRACTION) RecoveryWarning(week.start, week.plannedMinutes, average, ratio) else null
+        return if (ratio > t.warningFraction) RecoveryWarning(week.start, week.plannedMinutes, average, ratio) else null
     }
 }

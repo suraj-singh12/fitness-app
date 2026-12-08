@@ -174,6 +174,7 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
             if (s.sessionRpe != null) TextButton(onClick = { onRpe(null) }) { Text("Clear") }
         }
         ActivityAnalysis(ui.analysis)
+        ActivityZonesAndPower(ui.analysis)
         if (hasTrack) SectionTitle("Charts")
         if (!hasTrack) {} else if (charts == null || charts.series.none { it.hasData }) EmptyState("No chart data", "This activity has no altitude, speed or heart-rate readings to plot.")
         else charts.series.filter { it.hasData }.forEach { InteractiveChart(it, charts, ui.cursor, onCursor, Modifier.padding(bottom = 8.dp)) }

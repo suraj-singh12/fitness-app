@@ -1,0 +1,251 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/design/frontend-audit.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__adr__0016-local-database-encryption.html">docs/adr/0016-local-database-encryption.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a></nav><main><h1>Frontend audit</h1>
+<p>Status: static audit plus Robolectric Compose tests. **No control was exercised on a device or emulator** (no KVM, no usable system image; see <code>docs/verification/acceptance-status.md</code>). Nothing here is runtime, TalkBack or hardware evidence.</p>
+<h2>Method</h2>
+<p>1. <code>tools/frontend_audit.py</code> lists every interactive Compose control under <code>app/src/main/java/com/recoveredfitness/app/ui</code> (buttons, chips, switches, text fields, navigation items, clickable rows, touch gestures) with file, line, label, test tag and the start of the handler. &quot;Status&quot; is lexical: UNWIRED means an empty <code>onClick</code>. The script found none.</p>
+<p>2. Several screens take callbacks with no-op defaults (<code>ActivityDetailScreen</code>, <code>TrainingScreen</code>, <code>YouScreen</code> through <code>SyncActions</code>, <code>PrivacyActions</code>). A default is only a risk when production does not pass the real handler, so each production call site was read: <code>AppShell.kt</code> lines for <code>ActivityDetailScreen</code>, <code>TrainingScreen</code> and <code>YouScreen</code> pass a view model or host method for every parameter. Parameters left at their default in production: none.</p>
+<p>3. A search for <code>TODO</code>, <code>placeholder</code>, <code>coming soon</code>, <code>not implemented</code> and <code>Lorem</code> in <code>ui/</code> found nothing. <code>UnavailableNote</code> is the only deliberate &quot;cannot work yet&quot; component and it states the reason.</p>
+<p>4. Robolectric tests (<code>ShellComposeTest</code>, <code>InsightsComposeTest</code>, <code>PlanCalendarComposeTest</code>, <code>ToolsComposeTest</code>, <code>TrainingIntelligenceComposeTest</code>) click through the real <code>AppShell</code> with real stores, so removing a handler or a section makes them fail.</p>
+<h2>Training capabilities against the master spec</h2>
+<p>Every row names the pure Kotlin implementation, the screen where the user sees it, and the test that fails if the wiring is removed.</p>
+<table>
+<tr><td>Capability</td><td>Implementation</td><td>Screen</td><td>Test</td><td>Gap</td></tr>
+<tr><td>Session RPE</td><td>`TrainingLoad.sessionRpe`, `RpeScale`</td><td>Finish dialog, activity detail chips `detail-rpe-N`, manual entry</td><td>`ShellComposeTest`, `InsightsComposeTest` rated run</td><td>none</td></tr>
+<tr><td>Heart rate load (Edwards TRIMP)</td><td>`TrainingLoad.edwardsTrimp`</td><td>Insights &quot;Recent loads&quot; with source</td><td>`InsightsTest`, `TrainingIntelligenceComposeTest` load chart test</td><td>Banister TRIMP is implemented but not used by any screen (OI-137)</td></tr>
+<tr><td>Heart rate zones</td><td>`ZoneModel`, `Insights.heartRateZones`</td><td>You (zone table), activity detail &quot;Time in heart rate zones&quot; (`hr-zones`)</td><td>`TrainingIntelligenceComposeTest` zone tests, `TrainingIntelligenceTest`</td><td>zone fractions are the Edwards scheme, not individualised</td></tr>
+<tr><td>Power zones and normalized power</td><td>`Insights.powerZones`, `PowerMetrics.normalizedPower`</td><td>Activity detail (`power-zones`, `normalized-power`)</td><td>`TrainingIntelligenceComposeTest` power ride test</td><td>needs FTP for zones</td></tr>
+<tr><td>Acute and chronic load, fitness and fatigue trend</td><td>`LoadTrends.ewma`, `Insights.trainingLoad`</td><td>Insights load cards and interactive chart (`load-chart`)</td><td>`InsightsComposeTest`, `TrainingIntelligenceComposeTest`</td><td>descriptive trend only, not a readiness score</td></tr>
+<tr><td>Monotony and strain</td><td>`LoadTrends.monotonyStrain`</td><td>Insights (`load-monotony`)</td><td>`InsightsTest`</td><td>SD convention unverified (OI-124)</td></tr>
+<tr><td>Best efforts and PRs</td><td>`BestEfforts`, `PersonalRecords`</td><td>Insights personal bests, detail &quot;Best efforts&quot; with record marks</td><td>`InsightsComposeTest`</td><td>running, walking, hiking only</td></tr>
+<tr><td>Power bests</td><td>`Insights.powerBests`</td><td>Insights &quot;Power&quot; (`power-bests`)</td><td>`TrainingIntelligenceComposeTest`</td><td>needs a power meter</td></tr>
+<tr><td>Aerobic efficiency, HR drift, decoupling</td><td>`Physiology`</td><td>Activity detail analysis</td><td>`InsightsComposeTest`</td><td>not terrain corrected, steady efforts only</td></tr>
+<tr><td>Critical speed</td><td>`CriticalModels.criticalSpeed`</td><td>Insights (`critical-speed` with caveat)</td><td>`InsightsComposeTest`</td><td>efforts may not be maximal</td></tr>
+<tr><td>Critical power</td><td>`Insights.criticalPower`</td><td>Insights (`critical-power` with caveat)</td><td>`TrainingIntelligenceComposeTest`</td><td>efforts may not be maximal</td></tr>
+<tr><td>Race predictions</td><td>`Insights.racePredictions` (Riegel 1981)</td><td>Insights &quot;Race estimates&quot; (`race-predictions`)</td><td>`TrainingIntelligenceComposeTest`, `TrainingIntelligenceTest`</td><td>estimate only, optimistic for long extrapolation</td></tr>
+<tr><td>Structured workouts</td><td>`Workout`, `WorkoutForm`</td><td>Training builder, Record workout guidance</td><td>`ShellComposeTest`, `ToolsComposeTest`</td><td>not run on a device</td></tr>
+<tr><td>Plans and adherence</td><td>`PlanAdherence`, `PlanCalendar`, `PlanEdits`</td><td>Training list and month calendar</td><td>`PlanCalendarComposeTest`, `PlanEditingViewModelTest`</td><td>week start fixed to Monday, sessions matched by sport and day (OI-141)</td></tr>
+<tr><td>Recovery week rules</td><td>`RecoveryWeeks`, `RecoveryThresholds`</td><td>Training month view &quot;Recovery week rules&quot; (`recovery-rules`)</td><td>`TrainingIntelligenceComposeTest`, `PlanCalendarTest`</td><td>defaults unreviewed, stated on screen</td></tr>
+<tr><td>Goals</td><td>`GoalStore`</td><td>Training &quot;Weekly distance goal&quot;</td><td>`ShellComposeTest`</td><td>one goal type only</td></tr>
+<tr><td>Historical comparison</td><td>`TrainingAnalytics.weekly/monthly`, `weekComparison`</td><td>Insights totals (`weekly-comparison`)</td><td>`TrainingIntelligenceComposeTest`</td><td>compares the two most recent weeks with activities, no custom ranges</td></tr>
+<tr><td>Time in zones per activity</td><td>`Insights.heartRateZones/powerZones`</td><td>Activity detail zone bars</td><td>`TrainingIntelligenceComposeTest`</td><td>uses the profile&#x27;s current maximum and FTP, not the values at the time</td></tr>
+<tr><td>Grade-adjusted pace</td><td>not implemented</td><td>none</td><td>none</td><td>see `docs/algorithms/training-analytics.md`</td></tr>
+</table>
+<h2>Phone-only users (no strap, no power meter)</h2>
+<table>
+<tr><td>Metric</td><td>Without sensors</td><td>Shown as</td></tr>
+<tr><td>Load</td><td>session RPE times active minutes</td><td>Works. Insights says so (`phone-only-note`) and lists unrated activities as missing</td></tr>
+<tr><td>Distance, pace, elevation, splits, laps</td><td>GPS</td><td>Works</td></tr>
+<tr><td>Best efforts, race estimates, critical speed</td><td>GPS track</td><td>Works for runs, walks, hikes</td></tr>
+<tr><td>Heart rate zones, drift, decoupling, efficiency</td><td>needs heart rate</td><td>&quot;Not enough data&quot; with the missing input named</td></tr>
+<tr><td>Power bests, normalized power, critical power</td><td>needs power</td><td>&quot;Not enough data&quot; or &quot;needs power meter data&quot;</td></tr>
+</table>
+<h2>Accessibility and layout checks</h2>
+<table>
+<tr><td>Check</td><td>Result</td><td>Evidence</td></tr>
+<tr><td>Charts have a content description and a state description with the value under the cursor</td><td>yes (`InteractiveChart`, `LoadTrendChart`)</td><td>`TrainingIntelligenceComposeTest` reads the readout</td></tr>
+<tr><td>Charts work without touch</td><td>yes, step buttons &quot;Earlier/Later point&quot; and &quot;Earlier/Later day&quot;</td><td>same</td></tr>
+<tr><td>Zone bars carry numbers as text, colour is never the only carrier</td><td>yes (`ZoneBars` labels)</td><td>zone tests assert the text</td></tr>
+<tr><td>Headings marked</td><td>`SectionTitle` and the recovery rules title use `heading()`</td><td>static</td></tr>
+<tr><td>Large font</td><td>Insights renders at font scale 2 with chart, step buttons and race estimates reachable</td><td>`TrainingIntelligenceComposeTest` dark and 2x test</td></tr>
+<tr><td>Dark theme</td><td>Insights renders in dark</td><td>same test. Contrast ratios are in `design-system.md`, not re-measured</td></tr>
+<tr><td>Small screen (320 x 568 dp)</td><td>Insights and recovery rules reachable by scrolling</td><td>`TrainingIntelligenceSmallScreenTest`</td></tr>
+<tr><td>Minimum touch target 48 dp</td><td>Material 3 buttons and chips enforce it; custom clickable rows (`pb-*`, `power-best-*`, calendar day cells at 52 dp) rely on row height</td><td>static, TalkBack and Accessibility Scanner not run (D-20)</td></tr>
+<tr><td>Error and recovery states</td><td>every analytic returns an insufficiency reason; recording recovery and sync failure states are covered by earlier features</td><td>`InsightsComposeTest`, `ShellComposeTest`</td></tr>
+</table>
+<h2>Open gaps found by this audit</h2>
+<ul>
+<li>Banister TRIMP is not used by any screen. It needs resting heart rate and sex from the profile and an owner decision on which load source wins when both exist.</li>
+<li>The week start is Monday everywhere (<code>PlanEdits.mondayOf</code>), and stored recovery weeks are keyed by Monday. A locale setting would need a migration of stored recovery weeks. Disclosed on screen, tracked in OI-141.</li>
+<li>Time in zones uses the current profile values, so changing the maximum heart rate changes past activities&#x27; zones.</li>
+<li>The personal best and power board read every track or power stream once per set of activities, in memory only.</li>
+<li>Everything above is unexecuted on a device. The cases to run are D-23 to D-28 in <code>docs/testing/physical-device-acceptance.md</code>.</li>
+</ul>
+<h2>Control inventory</h2>
+<p>Generated by <code>python3 tools/frontend_audit.py</code>. Regenerate it after changing screens.</p>
+<table>
+<tr><td>File:line</td><td>Control</td><td>Label</td><td>Test tag</td><td>Handler</td><td>Status</td></tr>
+<tr><td>AppShell.kt:100</td><td>NavigationBarItem</td><td>(see source)</td><td></td><td>`{ tab = t; openActivity = null; manualEntry = false; insight`</td><td>wired</td></tr>
+<tr><td>components/Charts.kt:47</td><td>detectTapGestures</td><td>(see source)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>components/Charts.kt:48</td><td>detectHorizontalDragGestures</td><td>(see source)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>components/Charts.kt:64</td><td>OutlinedButton</td><td>Earlier point</td><td></td><td>`{ onCursor(((cursor ?: 0) - 1).coerceAtLeast(0)) }`</td><td>wired</td></tr>
+<tr><td>components/Charts.kt:66</td><td>OutlinedButton</td><td>Later point</td><td></td><td>`{ onCursor(((cursor ?: -1) + 1).coerceAtMost(n - 1)) }`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:112</td><td>detectTapGestures</td><td>(see source)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:113</td><td>detectHorizontalDragGestures</td><td>(see source)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:132</td><td>OutlinedButton</td><td>Earlier day</td><td>load-earlier</td><td>`{ cursor = ((cursor ?: n) - 1).coerceIn(0, n - 1) }`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:134</td><td>OutlinedButton</td><td>Later day</td><td>load-later</td><td>`{ cursor = ((cursor ?: -1) + 1).coerceIn(0, n - 1) }`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:162</td><td>TextButton</td><td>Back to training</td><td></td><td>`onBack`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:200</td><td>TextButton</td><td>(see source)</td><td>load-item-${l.activityId}</td><td>`{ onOpenActivity(l.activityId) }`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:212</td><td>TextButton</td><td>(a.name ?: a.type.label</td><td></td><td>`{ onOpenActivity(a.id) }`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:222</td><td>clickable</td><td>(see source)</td><td>pb-${b.targetMeters.toInt()}</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/InsightsScreen.kt:255</td><td>clickable</td><td>(see source)</td><td>power-best-${b.durationSec.toInt()}</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:47</td><td>TextButton</td><td>Back to activities</td><td></td><td>`onClose`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:51</td><td>FilterChip</td><td>t.label</td><td>manual-sport-${t.name}</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:54</td><td>OutlinedTextField</td><td>Date (yyyy-mm-dd)</td><td>manual-date</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:55</td><td>OutlinedTextField</td><td>Start (hh:mm)</td><td>manual-time</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:58</td><td>OutlinedTextField</td><td>Hours</td><td>manual-hours</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:59</td><td>OutlinedTextField</td><td>Minutes</td><td>manual-minutes</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:62</td><td>OutlinedTextField</td><td>Distance (km), optional</td><td>manual-distance</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:63</td><td>OutlinedTextField</td><td>Climb (m), optional</td><td>manual-climb</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:65</td><td>OutlinedTextField</td><td>Name, optional</td><td>manual-name</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:66</td><td>OutlinedTextField</td><td>Notes, optional</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:69</td><td>FilterChip</td><td>$n</td><td>manual-rpe-$n</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ManualEntryScreen.kt:72</td><td>Button</td><td>Save activity</td><td>manual-save</td><td>`{ onSave(ManualEntryForm(type, date, time, hours, minutes, k`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:78</td><td>TextButton</td><td>Previous</td><td>calendar-prev</td><td>`{ offset--; selected = null }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:80</td><td>TextButton</td><td>Next</td><td>calendar-next</td><td>`{ offset++; selected = null }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:82</td><td>TextButton</td><td>Back to this month</td><td></td><td>`{ offset = 0; selected = null }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:101</td><td>OutlinedButton</td><td>Mark this week as a recovery week</td><td>recovery-accept</td><td>`{ onRecoveryWeek(s.weekStart, true) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:115</td><td>TextButton</td><td>(a.name ?: a.type.label</td><td>day-activity-${a.id}</td><td>`{ onOpenActivity(a.id) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:122</td><td>OutlinedButton</td><td>Move</td><td>move-${e.entry.id}</td><td>`{ moving = plan.id to e.entry.id }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:124</td><td>OutlinedButton</td><td>Skip</td><td>skip-${e.entry.id}</td><td>`{ onSkip(plan.id, e.entry.id, true) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:125</td><td>OutlinedButton</td><td>Restore</td><td>unskip-${e.entry.id}</td><td>`{ onSkip(plan.id, e.entry.id, false) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:128</td><td>OutlinedButton</td><td>Schedule a workout here</td><td>schedule-here</td><td>`{ picking = day.date }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:129</td><td>OutlinedButton</td><td>if (recovery</td><td>toggle-recovery</td><td>`{ onRecoveryWeek(weekStart, !recovery) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:134</td><td>Button</td><td>Move to</td><td>move-dialog</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:135</td><td>Button</td><td>Cancel</td><td></td><td>`{ moving = null }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:136</td><td>TextButton</td><td>if (d == 0</td><td>move-to-$date</td><td>`{ moving = null; onReschedule(planId, entryId, date) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:139</td><td>Button</td><td>Schedule on $date</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:140</td><td>Button</td><td>Cancel</td><td></td><td>`{ picking = null }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:141</td><td>TextButton</td><td>w.name</td><td>pick-${w.id}</td><td>`{ picking = null; onSchedule(w.id, date) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:153</td><td>clickable</td><td>(see source)</td><td>day-${day.date}</td><td>`onClick`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:173</td><td>OutlinedButton</td><td>Fewer build weeks</td><td>rules-weeks-minus</td><td>`{ tryChange { t.copy(buildWeeks = t.buildWeeks - 1) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:174</td><td>OutlinedButton</td><td>More build weeks</td><td>rules-weeks-plus</td><td>`{ tryChange { t.copy(buildWeeks = t.buildWeeks + 1) }`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:177</td><td>OutlinedButton</td><td>Easier target</td><td>rules-target-minus</td><td>`{ tryChange { t.copy(targetFraction = Math.round((t.targetFr`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:178</td><td>OutlinedButton</td><td>Harder target</td><td>rules-target-plus</td><td>`{ tryChange { t.copy(targetFraction = Math.round((t.targetFr`</td><td>wired</td></tr>
+<tr><td>screens/PlanCalendarScreen.kt:180</td><td>TextButton</td><td>Reset to defaults</td><td>rules-reset</td><td>`{ onChange(RecoveryWeeks.DEFAULTS) }`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:116</td><td>FilterChip</td><td>Fmt.sportLabel(t.name</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:122</td><td>FilterChip</td><td>Free recording</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:123</td><td>FilterChip</td><td>w.name</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:171</td><td>Button</td><td>Start</td><td></td><td>`{ actions.start(type, workoutId) }`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:172</td><td>OutlinedButton</td><td>Pause</td><td></td><td>`actions::pause`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:173</td><td>Button</td><td>Resume</td><td></td><td>`actions::resume`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:174</td><td>Button</td><td>Stop and save</td><td></td><td>`actions::stop`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:176</td><td>OutlinedButton</td><td>Lap</td><td>lap-button</td><td>`{ vm.markLap(snapshot.sessionId, activeMs, live.metrics.dist`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:181</td><td>OutlinedButton</td><td>Discard recording</td><td></td><td>`{ vm.discardPrompt.value = true }`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:188</td><td>Button</td><td>Discard</td><td></td><td>`{ vm.discardPrompt.value = false; actions.discardConfirmed()`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:189</td><td>Button</td><td>Keep recording</td><td></td><td>`{ vm.discardPrompt.value = false }`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:195</td><td>Switch</td><td>label</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:225</td><td>FilterChip</td><td>$n</td><td>rpe-$n</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:230</td><td>Button</td><td>Save effort</td><td>rpe-save</td><td>`{ chosen?.let(onPick) }`</td><td>wired</td></tr>
+<tr><td>screens/RecordScreen.kt:231</td><td>Button</td><td>Skip</td><td>rpe-skip</td><td>`onSkip`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:66</td><td>Button</td><td>Open recording</td><td></td><td>`onRecord`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:76</td><td>Button</td><td>Go to Record</td><td></td><td>`onRecord`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:85</td><td>Button</td><td>Move to today</td><td>missed-move-${m.entryId}</td><td>`{ onMoveMissed(m.planId, m.entryId, java.time.LocalDate.now(`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:86</td><td>OutlinedButton</td><td>Skip it</td><td>missed-skip-${m.entryId}</td><td>`{ onSkipMissed(m.planId, m.entryId) }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:103</td><td>TextButton</td><td>%.0f%% of due sessions completed</td><td></td><td>`onOpenTraining`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:116</td><td>clickable</td><td>(see source)</td><td>activity-${a.id}</td><td>`onClick`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:131</td><td>OutlinedButton</td><td>Add manually</td><td>add-manual</td><td>`onAddManual`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:133</td><td>OutlinedTextField</td><td>Search name or notes</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:135</td><td>FilterChip</td><td>All</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:136</td><td>FilterChip</td><td>Fmt.sportLabel(t.name</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:139</td><td>FilterChip</td><td>when (s</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:154</td><td>TextButton</td><td>Back to activities</td><td></td><td>`onBack`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:173</td><td>FilterChip</td><td>$n</td><td>detail-rpe-$n</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:174</td><td>TextButton</td><td>Clear</td><td></td><td>`{ onRpe(null) }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:196</td><td>OutlinedTextField</td><td>Name</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:197</td><td>OutlinedTextField</td><td>Notes</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:198</td><td>Button</td><td>Save details</td><td></td><td>`{ onSave(name, notes) }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:200</td><td>OutlinedButton</td><td>Save track as route</td><td>save-route</td><td>`onSaveRoute`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:205</td><td>Checkbox</td><td>(see source)</td><td>hide-ends</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:210</td><td>OutlinedButton</td><td>Export GPX, TCX and FIT</td><td>export-all</td><td>`{ onExport(hideEnds) }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:212</td><td>OutlinedButton</td><td>Share GPX</td><td>share-gpx</td><td>`{ onShare(ExportFormat.GPX, hideEnds) }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:213</td><td>OutlinedButton</td><td>Share FIT</td><td>share-fit</td><td>`{ onShare(ExportFormat.FIT, hideEnds) }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:222</td><td>OutlinedButton</td><td>Grant permissions</td><td>health-permissions</td><td>`onHealthPermissions`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:223</td><td>Button</td><td>Export</td><td>health-export</td><td>`onHealthExport`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:227</td><td>OutlinedButton</td><td>Delete activity</td><td></td><td>`{ confirmDelete = true }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:231</td><td>Button</td><td>Delete</td><td></td><td>`{ confirmDelete = false; onDelete() }`</td><td>wired</td></tr>
+<tr><td>screens/TodayAndActivities.kt:232</td><td>Button</td><td>Cancel</td><td></td><td>`{ confirmDelete = false }`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:43</td><td>TextButton</td><td>Back to You</td><td></td><td>`onBack`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:69</td><td>Button</td><td>Scan for sensors</td><td>sensor-scan</td><td>`access::scan`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:70</td><td>OutlinedButton</td><td>Disconnect</td><td>sensor-disconnect</td><td>`access::disconnect`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:74</td><td>clickable</td><td>${c.address}  ${c.rssi} dBm</td><td>sensor-${c.address}</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:87</td><td>TextButton</td><td>Back to routes</td><td></td><td>`onClose`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:93</td><td>OutlinedButton</td><td>Delete route</td><td>route-delete</td><td>`{ confirming = true }`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:95</td><td>TextButton</td><td>Back to You</td><td></td><td>`onBack`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:99</td><td>clickable</td><td>name</td><td>route-$id</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:105</td><td>Button</td><td>Delete</td><td>route-delete-confirm</td><td>`{ confirming = false; onDelete(selected.id) }`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:106</td><td>Button</td><td>Cancel</td><td></td><td>`{ confirming = false }`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:112</td><td>TextButton</td><td>Back to You</td><td></td><td>`onBack`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:115</td><td>Button</td><td>Choose a file</td><td>import-pick</td><td>`onPick`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:116</td><td>OutlinedButton</td><td>Cancel import</td><td>import-cancel</td><td>`onCancel`</td><td>wired</td></tr>
+<tr><td>screens/ToolsScreens.kt:118</td><td>Button</td><td>Open the activity</td><td>import-open</td><td>`{ onOpenImported(id) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:83</td><td>OutlinedButton</td><td>Insights: load, personal bests, critical</td><td>open-insights</td><td>`onInsights`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:91</td><td>OutlinedTextField</td><td>Goal in kilometres</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:92</td><td>Button</td><td>Save goal</td><td></td><td>`{ onGoal(km.toDoubleOrNull()) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:97</td><td>FilterChip</td><td>List</td><td>plan-list-toggle</td><td>`{ monthView = false }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:98</td><td>FilterChip</td><td>Month</td><td>plan-month-toggle</td><td>`{ monthView = true }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:111</td><td>OutlinedButton</td><td>Move to today</td><td>list-move-${e.entry.id}</td><td>`{ onReschedule(plan.id, e.entry.id, today) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:112</td><td>OutlinedButton</td><td>Skip</td><td>list-skip-${e.entry.id}</td><td>`{ onSkip(plan.id, e.entry.id, true) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:114</td><td>OutlinedButton</td><td>Restore</td><td></td><td>`{ onSkip(plan.id, e.entry.id, false) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:115</td><td>TextButton</td><td>Remove from plan</td><td></td><td>`{ onUnschedule(plan.id, e.entry.id) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:128</td><td>Button</td><td>Record this</td><td></td><td>`{ onStartWorkout(w) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:129</td><td>OutlinedButton</td><td>Schedule</td><td></td><td>`{ scheduling = w }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:130</td><td>TextButton</td><td>Delete</td><td></td><td>`{ deleting = w }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:134</td><td>Button</td><td>New workout</td><td></td><td>`{ building = true }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:137</td><td>Button</td><td>Schedule ${w.name}</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:138</td><td>Button</td><td>Cancel</td><td></td><td>`{ scheduling = null }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:139</td><td>TextButton</td><td>if (d == 0</td><td></td><td>`{ scheduling = null; onSchedule(w.id, date) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:143</td><td>Button</td><td>Delete</td><td></td><td>`{ deleting = null; onDeleteWorkout(w.id) }`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:157</td><td>OutlinedTextField</td><td>Name</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:158</td><td>FilterChip</td><td>Fmt.sportLabel(t.name</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:159</td><td>OutlinedTextField</td><td>Warm-up minutes</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:160</td><td>OutlinedTextField</td><td>Repeats</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:161</td><td>OutlinedTextField</td><td>Work minutes</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:162</td><td>OutlinedTextField</td><td>Recovery minutes</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:163</td><td>OutlinedTextField</td><td>Cool-down minutes</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:166</td><td>FilterChip</td><td>when (k</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:169</td><td>OutlinedTextField</td><td>Target low</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:170</td><td>OutlinedTextField</td><td>Target high</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:174</td><td>Button</td><td>Save workout</td><td></td><td>`{ val (w, e) = WorkoutForm.build(name, sport, warm, reps, wo`</td><td>wired</td></tr>
+<tr><td>screens/TrainingScreen.kt:175</td><td>OutlinedButton</td><td>Cancel</td><td></td><td>`onCancel`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:66</td><td>OutlinedButton</td><td>Sensors</td><td>tool-sensors</td><td>`{ onOpenTool(Tool.SENSORS) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:67</td><td>OutlinedButton</td><td>Saved routes</td><td>tool-routes</td><td>`{ onOpenTool(Tool.ROUTES) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:68</td><td>OutlinedButton</td><td>Import a GPX, TCX or FIT file</td><td>tool-import</td><td>`{ onOpenTool(Tool.IMPORT) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:75</td><td>Switch</td><td>(see source)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:97</td><td>OutlinedTextField</td><td>Maximum heart rate (bpm)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:98</td><td>OutlinedTextField</td><td>Resting heart rate (bpm)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:99</td><td>OutlinedTextField</td><td>Cycling FTP (W)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:100</td><td>OutlinedTextField</td><td>Running threshold pace (seconds per km)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:101</td><td>OutlinedTextField</td><td>Birth year</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:104</td><td>FilterChip</td><td>label</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:107</td><td>Button</td><td>Save profile</td><td></td><td>`{ onSave(AthleteProfile(maxHr.toIntOrNull(), restHr.toIntOrN`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:131</td><td>Switch</td><td>Switch account or server. Your current s</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:132</td><td>OutlinedTextField</td><td>Server address (https)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:133</td><td>OutlinedTextField</td><td>Email</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:134</td><td>OutlinedTextField</td><td>Password</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:136</td><td>Button</td><td>Sign in</td><td></td><td>`{ actions.signIn(url, email, password, false); password = &quot;&quot;`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:137</td><td>OutlinedButton</td><td>Create account</td><td></td><td>`{ actions.signIn(url, email, password, true); password = &quot;&quot;;`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:138</td><td>TextButton</td><td>Cancel</td><td></td><td>`{ switching = false; password = &quot;&quot; }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:143</td><td>Button</td><td>Sync now</td><td></td><td>`actions`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:144</td><td>OutlinedButton</td><td>Switch account or server</td><td></td><td>`{ switching = true }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:146</td><td>OutlinedButton</td><td>Sign out and turn sync off</td><td></td><td>`{ confirmSignOut = true }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:147</td><td>OutlinedButton</td><td>Upload ${s.localOnly} local activities t</td><td>sync-offer</td><td>`actions`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:148</td><td>OutlinedButton</td><td>Delete my synchronized data on the serve</td><td></td><td>`{ confirmDelete = &quot;data&quot; }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:149</td><td>OutlinedButton</td><td>Delete my account</td><td></td><td>`{ confirmDelete = &quot;account&quot; }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:156</td><td>Button</td><td>Retry failed</td><td>sync-retry</td><td>`actions`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:157</td><td>OutlinedButton</td><td>Discard failed</td><td></td><td>`actions`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:170</td><td>Checkbox</td><td>Also upload ${o.workouts} workouts, ${o.</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:174</td><td>Button</td><td>Upload</td><td>migrate-confirm</td><td>`{ actions.confirmMigration(withDocs) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:175</td><td>Button</td><td>Not now</td><td>migrate-decline</td><td>`actions`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:178</td><td>Checkbox</td><td>Sync turns off. By default your activiti</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:179</td><td>Button</td><td>Sign out</td><td></td><td>`{ confirmSignOut = false; actions.signOut(removeData); remov`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:180</td><td>Button</td><td>Cancel</td><td></td><td>`{ confirmSignOut = false }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:186</td><td>OutlinedTextField</td><td>Password to confirm</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:187</td><td>Checkbox</td><td>Also remove this account&#x27;s activities fr</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:190</td><td>Button</td><td>Delete</td><td></td><td>`{ if (kind == &quot;account&quot;) actions.deleteAccount(deletePasswor`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:191</td><td>Button</td><td>Cancel</td><td></td><td>`{ confirmDelete = null; deletePassword = &quot;&quot; }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:202</td><td>OutlinedButton</td><td>Export all data as JSON</td><td></td><td>`host::exportJson`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:204</td><td>OutlinedTextField</td><td>Backup passphrase (8 or more characters)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:206</td><td>Button</td><td>Create encrypted backup</td><td></td><td>`{ host.backup(passphrase.toCharArray()) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:207</td><td>OutlinedButton</td><td>Restore backup</td><td></td><td>`{ host.restore(passphrase.toCharArray()) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:211</td><td>OutlinedButton</td><td>Delete all activities on this device</td><td>delete-all</td><td>`{ confirmDeleteAll = true }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:215</td><td>Button</td><td>Delete all</td><td>delete-all-confirm</td><td>`{ confirmDeleteAll = false; onDeleteAll() }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:216</td><td>Button</td><td>Cancel</td><td></td><td>`{ confirmDeleteAll = false }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:230</td><td>OutlinedButton</td><td>Remove</td><td>zone-remove-$i</td><td>`{ actions.removeZone(i) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:238</td><td>OutlinedTextField</td><td>Zone name (for you only)</td><td></td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:239</td><td>OutlinedTextField</td><td>Latitude</td><td>zone-lat</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:240</td><td>OutlinedTextField</td><td>Longitude</td><td>zone-lon</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:241</td><td>OutlinedTextField</td><td>Radius in metres (50 to 5000)</td><td>zone-radius</td><td>`see source`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:242</td><td>OutlinedButton</td><td>Add zone</td><td>zone-add</td><td>`{ actions.addZone(label, lat, lon, radius) }`</td><td>wired</td></tr>
+<tr><td>screens/YouScreen.kt:244</td><td>OutlinedTextField</td><td>Distance hidden at start and end when yo</td><td>trim-meters</td><td>`see source`</td><td>wired</td></tr>
+</table>
+<p>Total controls listed: 183</p></main></body></html>

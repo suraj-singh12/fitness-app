@@ -19,6 +19,7 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | GPS accuracy per sport | awaiting device | none | D-07, D-08 | #2 |
 | Persistence, migrations v1 to v13, transactional save | automated only | Robolectric with real SQLite fixtures (reconstructed, not from shipped builds) | D-18 | #3 |
 | Compose UI, five tabs, navigation | automated only | Robolectric Compose tests, compiled androidTest | D-01, D-09, D-20, D-22 | #3, #6 |
+| Training intelligence screens (zones, power, race estimates, load chart, recovery rules) | automated only | Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md` | D-23 to D-28, D-20 | #4, #6 |
 | Accessibility (TalkBack, scanner, font scale, rotation) | awaiting device | contrast calculated, semantics tested | D-20 | #6 |
 | MapLibre rendering, attribution, offline style | awaiting device | style and GeoJSON unit tests | D-09, D-10 | #1 |
 | Tile provider, offline packs | awaiting owner | none chosen | decision | #1 |

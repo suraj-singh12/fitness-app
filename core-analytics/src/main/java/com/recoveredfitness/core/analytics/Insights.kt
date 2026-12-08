@@ -8,6 +8,7 @@ import com.recoveredfitness.core.recording.GeoMath
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.pow
 
 /** A timestamped heart-rate or power reading from a sensor. */
 data class TimedReading(val timestampMillis: Long, val value: Double)
@@ -78,12 +79,27 @@ data class PersonalBestBoard(val bests: List<PersonalBest>, val activitiesScanne
 
 data class CriticalSpeedInsight(val fit: Metric<TwoParameterFit>, val efforts: List<MaxEffort>)
 
+/** Best mean power for one duration over all activities. */
+data class PowerBest(val durationSec: Double, val watts: Double, val activityId: String, val activityName: String?, val startedAtMillis: Long)
+
+data class PowerBestBoard(val bests: List<PowerBest>, val activitiesScanned: Int, val activitiesWithoutPower: Int)
+
+data class CriticalPowerInsight(val fit: Metric<TwoParameterFit>, val efforts: List<MaxEffort>)
+
+/** Per-activity time in zones. [unit] says what the zones are fractions of, so the screen can name the reference value used. */
+data class ZoneBreakdown(val zones: TimeInZones, val boundsLabels: List<String>, val unit: String)
+
+/** A race time estimated from the athlete's own best effort. [basis] says which effort it was extrapolated from. */
+data class RacePrediction(val targetMeters: Double, val predictedSec: Double, val basisMeters: Double, val basisSec: Double, val extrapolationFactor: Double)
+
+data class RacePredictions(val predictions: List<RacePrediction>, val note: String?)
+
 /**
  * Orchestrates the documented metrics over stored activities. Every result is a [Metric]: when the data cannot support a number the
  * reason is returned for the screen to show. Nothing is estimated from absent inputs (docs/algorithms/training-analytics.md).
  */
 object Insights {
-    const val VERSION = "insights/1"
+    const val VERSION = "insights/2"
     const val STREAM_MAX_GAP_SEC = 5.0
     /** Distance efforts are searched for sports that move on foot. A ride's best distance times are not offered here. */
     val EFFORT_FAMILIES = setOf(ActivityType.RUN, ActivityType.WALK, ActivityType.HIKE)
@@ -267,5 +283,81 @@ object Insights {
         val efforts = board.bests.filter { it.targetMeters in CRITICAL_SPEED_DISTANCES && it.durationSec in 120.0..1200.0 }.map { MaxEffort(it.durationSec, it.targetMeters) }
         if (efforts.size < 3) return CriticalSpeedInsight(Metric.Insufficient("needs best efforts at three distances between 2 and 20 minutes long (1 km, 1 mile, 3 km, 5 km), found ${efforts.size}", listOf("maximal efforts")), efforts)
         return CriticalSpeedInsight(CriticalModels.criticalSpeed(efforts), efforts)
+    }
+
+    // ---------------------------------------------------------------- zones, power, race estimates
+
+    private val HR_ZONE_NAMES = listOf("Below 50%", "50 to 60%", "60 to 70%", "70 to 80%", "80 to 90%", "90% and above")
+    private val POWER_ZONE_NAMES = listOf("Active recovery (under 55%)", "Endurance (55 to 75%)", "Tempo (75 to 90%)", "Threshold (90 to 105%)", "VO2max (105 to 120%)", "Anaerobic (120 to 150%)", "Neuromuscular (over 150%)")
+
+    /** Time in heart rate zones (percent of maximum heart rate) for one activity. Needs a maximum heart rate and heart rate over 80% of active time. */
+    fun heartRateZones(a: InsightInput, hrMax: Double?): Metric<ZoneBreakdown> {
+        if (hrMax == null) return Metric.Insufficient("no maximum heart rate set in your profile", listOf("hrMax"))
+        val hr = hrSegments(a)
+        if (hr.isEmpty()) return Metric.Insufficient("no heart rate recorded", listOf("heart rate samples"))
+        val cov = Streams.covered(hr) / a.activeSec.coerceAtLeast(1.0)
+        if (cov < 0.8) return Metric.Insufficient("heart rate covers ${"%.0f".format(cov * 100)}% of the active time, below 80%", listOf("heart rate samples"))
+        val tz = Zones.timeInZones(hr, ZoneModel.heartRateFromMax(hrMax))
+        return Metric.Value(ZoneBreakdown(tz, HR_ZONE_NAMES, "of maximum heart rate ${"%.0f".format(hrMax)} bpm"), Quality(cov.coerceAtMost(1.0), confidenceFromCoverage(cov), Zones.VERSION, listOf("zone limits are percentages of the maximum heart rate you entered")))
+    }
+
+    /** Time in Coggan power levels (percent of FTP). Needs an FTP and power over 80% of active time. */
+    fun powerZones(a: InsightInput, ftp: Double?): Metric<ZoneBreakdown> {
+        if (ftp == null) return Metric.Insufficient("no FTP set in your profile", listOf("ftp"))
+        val p = powerSegments(a)
+        if (p.isEmpty()) return Metric.Insufficient("no power recorded", listOf("power samples"))
+        val cov = Streams.covered(p) / a.activeSec.coerceAtLeast(1.0)
+        if (cov < 0.8) return Metric.Insufficient("power covers ${"%.0f".format(cov * 100)}% of the active time, below 80%", listOf("power samples"))
+        val tz = Zones.timeInZones(p, ZoneModel.powerFromFtp(ftp))
+        return Metric.Value(ZoneBreakdown(tz, POWER_ZONE_NAMES, "of FTP ${"%.0f".format(ftp)} W"), Quality(cov.coerceAtMost(1.0), confidenceFromCoverage(cov), Zones.VERSION, listOf("zone limits are percentages of the FTP you entered")))
+    }
+
+    /** Normalized power, average power and variability index for one activity (pauses excluded). */
+    fun normalizedPower(a: InsightInput): Metric<NormalizedPowerResult> = PowerMetrics.normalizedPower(powerSegments(a))
+
+    val POWER_BEST_DURATIONS = listOf(5.0, 60.0, 180.0, 300.0, 600.0, 1200.0)
+    val CRITICAL_POWER_DURATIONS = listOf(180.0, 300.0, 600.0, 1200.0)
+
+    /** Best mean power for 5 s to 20 min over all activities with power. Reads each activity's power once, so call off the main thread. */
+    fun powerBests(activities: List<InsightInput>): PowerBestBoard {
+        val best = HashMap<Double, PowerBest>(); var scanned = 0; var without = 0
+        activities.forEach { a ->
+            if (a.manual) return@forEach
+            val segs = powerSegments(a)
+            if (segs.isEmpty()) { without++; return@forEach }
+            scanned++
+            POWER_BEST_DURATIONS.forEach { d ->
+                val m = (BestEfforts.bestMean(segs, d) as? Metric.Value)?.value ?: return@forEach
+                val cur = best[d]
+                if (cur == null || m.mean > cur.watts) best[d] = PowerBest(d, m.mean, a.id, a.name, a.startedAtMillis)
+            }
+        }
+        return PowerBestBoard(best.values.sortedBy { it.durationSec }, scanned, without)
+    }
+
+    /** Critical power from the best mean powers at 3, 5, 10 and 20 minutes (work = watts x seconds). Insufficient with fewer than three of them. */
+    fun criticalPower(board: PowerBestBoard): CriticalPowerInsight {
+        val efforts = board.bests.filter { it.durationSec in CRITICAL_POWER_DURATIONS }.map { MaxEffort(it.durationSec, it.watts * it.durationSec) }
+        if (efforts.size < 3) return CriticalPowerInsight(Metric.Insufficient("needs best mean power at three of 3, 5, 10 and 20 minutes, found ${efforts.size}", listOf("power efforts")), efforts)
+        return CriticalPowerInsight(CriticalModels.criticalPower(efforts), efforts)
+    }
+
+    val RACE_DISTANCES = listOf(5000.0, 10000.0, 21097.5, 42195.0)
+    const val RIEGEL_EXPONENT = 1.06
+    const val MAX_EXTRAPOLATION = 10.0
+
+    /**
+     * Riegel (1981) estimate T2 = T1 x (D2 / D1)^1.06 from the longest personal best of at least 1 km. Only distances longer than the basis and at
+     * most [MAX_EXTRAPOLATION] times it are estimated. The numbers describe the athlete's recorded best, not a trained or rested race, and long
+     * distances from short efforts are usually optimistic.
+     */
+    fun racePredictions(board: PersonalBestBoard): RacePredictions {
+        val basis = board.bests.filter { it.targetMeters >= 1000.0 }.maxByOrNull { it.targetMeters }
+            ?: return RacePredictions(emptyList(), "needs a recorded best effort of at least 1 km")
+        val out = RACE_DISTANCES.filter { it > basis.targetMeters && it / basis.targetMeters <= MAX_EXTRAPOLATION }.map { d ->
+            RacePrediction(d, basis.durationSec * (d / basis.targetMeters).pow(RIEGEL_EXPONENT), basis.targetMeters, basis.durationSec, d / basis.targetMeters)
+        }
+        val note = if (out.isEmpty()) "no standard race distance is between ${"%.1f".format(basis.targetMeters / 1000)} km and ${"%.0f".format(basis.targetMeters * MAX_EXTRAPOLATION / 1000)} km beyond your longest best effort" else null
+        return RacePredictions(out, note)
     }
 }

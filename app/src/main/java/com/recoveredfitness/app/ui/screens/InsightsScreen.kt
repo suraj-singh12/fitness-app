@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,9 +14,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import com.recoveredfitness.app.ui.components.indexAt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -33,6 +44,7 @@ import com.recoveredfitness.core.analytics.LoadSource
 import com.recoveredfitness.core.analytics.Metric
 import com.recoveredfitness.core.analytics.Quality
 import com.recoveredfitness.core.analytics.TrendSeries
+import com.recoveredfitness.core.analytics.ZoneBreakdown
 import java.util.Locale
 
 fun effortLabel(meters: Double): String = when {
@@ -46,6 +58,12 @@ fun effortLabel(meters: Double): String = when {
 fun effortTime(seconds: Double): String {
     val total = Math.round(seconds)
     return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, (total / 60) % 60, total % 60) else "%d:%02d".format(total / 60, total % 60)
+}
+
+/** Compares the two most recent weeks that have activities. Weeks without activities are not in the list, so the label names both weeks instead of saying "last week". */
+fun weekComparison(cur: com.recoveredfitness.core.recording.PeriodProgress, prev: com.recoveredfitness.core.recording.PeriodProgress): String {
+    val dKm = (cur.distanceMeters - prev.distanceMeters) / 1000.0; val dMin = (cur.movingMillis - prev.movingMillis) / 60_000
+    return "${cur.periodKey} compared with ${prev.periodKey}: ${"%+.1f".format(Locale.ROOT, dKm)} km, ${"%+d".format(Locale.ROOT, dMin)} min moving, ${cur.activityCount - prev.activityCount} activities"
 }
 
 fun qualityLine(q: Quality): String = "Confidence ${q.confidence.name.lowercase()}, ${"%.0f".format(Locale.ROOT, q.coverage * 100)}% of the window had data"
@@ -69,27 +87,74 @@ fun <T> MetricBlock(title: String, metric: Metric<T>, tag: String, value: @Compo
     }
 }
 
+/** The values under the cursor, in words. Unknown days say so instead of showing a number. Exposed for tests. */
+fun loadReading(acute: TrendSeries, chronic: TrendSeries, index: Int): String {
+    val a = acute.points.getOrNull(index) ?: return "no reading"
+    val c = chronic.points.getOrNull(index)
+    fun v(p: com.recoveredfitness.core.analytics.TrendPoint?) = if (p == null || p.status == DayStatus.UNKNOWN || p.value == null) "no history" else "%.0f AU".format(Locale.ROOT, p.value)
+    val kind = when (a.status) { DayStatus.LOAD -> "training day"; DayStatus.REST -> "rest day"; DayStatus.UNKNOWN -> "no known history" }
+    return "${a.date}: acute ${v(a)}, chronic ${v(c)} ($kind)"
+}
+
+/**
+ * Acute and chronic load over time. Touch or drag moves a cursor that reads out the date and both values. The step buttons give the same
+ * control without touch. Days without known history break the line.
+ */
 @Composable
 fun LoadTrendChart(acute: TrendSeries, chronic: TrendSeries, modifier: Modifier = Modifier) {
-    val description = "Training load trend over ${acute.points.size} days. Acute load is the 7 day average, chronic load the 42 day average. Days with no known history are left blank."
-    val primary = MaterialTheme.colorScheme.primary; val secondary = MaterialTheme.colorScheme.tertiary
-    Canvas(modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = description }.testTag("load-chart")) {
-        val values = (acute.points + chronic.points).mapNotNull { if (it.status == DayStatus.UNKNOWN) null else it.value }
-        val max = (values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
-        fun draw(series: TrendSeries, color: androidx.compose.ui.graphics.Color) {
-            val n = (series.points.size - 1).coerceAtLeast(1)
-            var path = Path(); var open = false
-            series.points.forEachIndexed { i, p ->
-                val v = p.value
-                if (p.status == DayStatus.UNKNOWN || v == null) { if (open) { drawPath(path, color, style = Stroke(3f)); path = Path(); open = false }; return@forEachIndexed }
-                val x = size.width * i / n; val y = (size.height * (1 - v / max)).toFloat()
-                if (!open) { path.moveTo(x, y); open = true } else path.lineTo(x, y)
+    val n = acute.points.size
+    var cursor by rememberSaveable { mutableStateOf<Int?>(null) }
+    val reading = cursor?.let { loadReading(acute, chronic, it) }
+    val description = "Training load trend over $n days. Acute load is the 7 day average, chronic load the 42 day average. Days with no known history are left blank."
+    val primary = MaterialTheme.colorScheme.primary; val secondary = MaterialTheme.colorScheme.tertiary; val marker = MaterialTheme.colorScheme.error
+    Column(modifier) {
+        Canvas(Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = description; stateDescription = reading ?: "no day selected" }.testTag("load-chart")
+            .pointerInput(n) { detectTapGestures { cursor = indexAt(it.x, size.width.toFloat(), n) } }
+            .pointerInput(n) { detectHorizontalDragGestures { change, _ -> cursor = indexAt(change.position.x, size.width.toFloat(), n) } }) {
+            val values = (acute.points + chronic.points).mapNotNull { if (it.status == DayStatus.UNKNOWN) null else it.value }
+            val max = (values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
+            fun draw(series: TrendSeries, color: androidx.compose.ui.graphics.Color) {
+                val last = (series.points.size - 1).coerceAtLeast(1)
+                var path = Path(); var open = false
+                series.points.forEachIndexed { i, p ->
+                    val v = p.value
+                    if (p.status == DayStatus.UNKNOWN || v == null) { if (open) { drawPath(path, color, style = Stroke(3f)); path = Path(); open = false }; return@forEachIndexed }
+                    val x = size.width * i / last; val y = (size.height * (1 - v / max)).toFloat()
+                    if (!open) { path.moveTo(x, y); open = true } else path.lineTo(x, y)
+                }
+                if (open) drawPath(path, color, style = Stroke(3f))
             }
-            if (open) drawPath(path, color, style = Stroke(3f))
+            draw(chronic, secondary); draw(acute, primary)
+            cursor?.let { val x = size.width * it / (n - 1).coerceAtLeast(1); drawLine(marker, Offset(x, 0f), Offset(x, size.height), 3f) }
         }
-        draw(chronic, secondary); draw(acute, primary)
+        Text("Two lines: acute (7 day average) and chronic (42 day average). Touch the chart or use the day buttons to read exact values.", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            OutlinedButton(onClick = { cursor = ((cursor ?: n) - 1).coerceIn(0, n - 1) }, modifier = Modifier.testTag("load-earlier")) { Text("Earlier day") }
+            Text(reading ?: "Touch the chart to read a day", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("load-readout"))
+            OutlinedButton(onClick = { cursor = ((cursor ?: -1) + 1).coerceIn(0, n - 1) }, modifier = Modifier.testTag("load-later")) { Text("Later day") }
+        }
     }
 }
+
+/** One bar per zone with its time and share. The text carries the numbers, so the bars add shape without being the only carrier. */
+@Composable
+fun ZoneBars(breakdown: ZoneBreakdown, tag: String) {
+    val total = breakdown.zones.coveredSec.coerceAtLeast(1.0)
+    val bar = MaterialTheme.colorScheme.primary; val track = MaterialTheme.colorScheme.surfaceVariant
+    Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        breakdown.zones.secondsPerZone.forEachIndexed { z, sec ->
+            val share = sec / total
+            val label = "${breakdown.boundsLabels.getOrElse(z) { "Zone $z" }}: ${effortTime(sec)}, ${"%.0f".format(Locale.ROOT, share * 100)}%"
+            Column(Modifier.semantics(mergeDescendants = true) { contentDescription = label }.testTag("$tag-$z")) {
+                Text(label, style = MaterialTheme.typography.bodySmall)
+                Canvas(Modifier.fillMaxWidth().height(8.dp)) { drawRect(track); drawRect(bar, size = androidx.compose.ui.geometry.Size((size.width * share).toFloat(), size.height)) }
+            }
+        }
+        Text("Zones are percentages ${breakdown.unit}.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+fun powerDurationLabel(sec: Double): String = if (sec < 60) "${sec.toInt()} s" else "${(sec / 60).toInt()} min"
 
 @Composable
 fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) -> Unit) {
@@ -106,6 +171,10 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
                 else {
                     Text("${t.activityCount} activities, ${Fmt.kilometres(t.totalDistanceMeters)} km, ${Fmt.duration(t.totalMovingMillis)} moving, ${Fmt.metres(t.totalElevationGainMeters)} m climbed")
                     Text("Longest: ${Fmt.kilometres(t.longestActivityMeters)} km. Fastest average moving speed: ${Fmt.speedKmh(t.fastestAverageMovingSpeedMetersPerSecond)} km/h", style = MaterialTheme.typography.bodySmall)
+                    if (ui.weekly.size >= 2) {
+                        val cur = ui.weekly.last(); val prev = ui.weekly[ui.weekly.size - 2]
+                        Text(weekComparison(cur, prev), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("weekly-comparison"))
+                    }
                     (ui.weekly + ui.monthly).forEach { p -> Text("${p.periodKey}: ${p.activityCount} activities, ${Fmt.kilometres(p.distanceMeters)} km, ${Fmt.duration(p.movingMillis)}", style = MaterialTheme.typography.bodySmall) }
                     ui.recordsBySport.forEach { (type, n, longest) -> Text("${type.label}: $n activities, longest ${Fmt.kilometres(longest)} km", style = MaterialTheme.typography.bodySmall) }
                 }
@@ -125,9 +194,18 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
         MetricBlock("Monotony and strain (last 7 days)", load.monotonyStrain, "load-monotony") { m ->
             Text("Monotony ${"%.2f".format(Locale.ROOT, m.monotony)}, strain ${"%.0f".format(Locale.ROOT, m.strain)}, weekly load ${"%.0f".format(Locale.ROOT, m.weeklyLoad)} AU")
         }
+        if (load.loads.isNotEmpty()) AppCard(Modifier.testTag("load-history")) {
+            Text("Recent loads", style = MaterialTheme.typography.labelMedium)
+            load.loads.sortedByDescending { it.date }.take(10).forEach { l ->
+                TextButton(onClick = { onOpenActivity(l.activityId) }, modifier = Modifier.testTag("load-item-${l.activityId}")) {
+                    Text("${l.date}: ${"%.0f".format(Locale.ROOT, l.value)} AU from " + if (l.source == LoadSource.SESSION_RPE) "session RPE" else "heart rate (Edwards TRIMP)")
+                }
+            }
+        }
         val sources = load.loads.groupingBy { it.source }.eachCount()
         Text("Load comes from your session RPE (${sources[LoadSource.SESSION_RPE] ?: 0} activities) or heart rate with Edwards zone weighting (${sources[LoadSource.EDWARDS_TRIMP] ?: 0}). " +
-            "Days after your first activity with no activity count as rest, so an unrecorded workout lowers the numbers.", style = MaterialTheme.typography.bodySmall)
+            "Days after your first activity with no activity count as rest, so an unrecorded workout lowers the numbers. " +
+            "With no heart rate monitor or power meter you can still get load by rating each activity with a session RPE.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("phone-only-note"))
         if (load.activitiesWithoutLoad.isNotEmpty()) AppCard(Modifier.testTag("load-missing")) {
             Text("${load.activitiesWithoutLoad.size} activities have no load", style = MaterialTheme.typography.labelMedium)
             Text("Rate them with a session RPE" + (if (!ui.hrMaxKnown) " or set your maximum heart rate in You" else "") + " to include them. They are left out, not counted as zero.", style = MaterialTheme.typography.bodySmall)
@@ -157,8 +235,43 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
         }
         Text(CRITICAL_SPEED_CAVEAT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("critical-speed-caveat"))
         if (critical.efforts.isNotEmpty()) Text("Efforts used: " + critical.efforts.joinToString { effortLabel(it.amount) + " in " + effortTime(it.durationSec) }, style = MaterialTheme.typography.bodySmall)
+
+        SectionTitle("Race estimates")
+        val races = ui.races
+        if (races == null || races.predictions.isEmpty()) AppCard(Modifier.testTag("race-empty")) { Text("Not enough data: " + (races?.note ?: "no best efforts yet")) }
+        else AppCard(Modifier.testTag("race-predictions")) {
+            races.predictions.forEach { p -> Row(Modifier.fillMaxWidth().testTag("race-${p.targetMeters.toInt()}"), horizontalArrangement = Arrangement.SpaceBetween) { Text(effortLabel(p.targetMeters)); Text(effortTime(p.predictedSec)) } }
+            val b = races.predictions.first()
+            Text("Estimated from your best ${effortLabel(b.basisMeters)} of ${effortTime(b.basisSec)} with the Riegel formula (exponent 1.06). $RACE_CAVEAT", style = MaterialTheme.typography.bodySmall)
+        }
+
+        SectionTitle("Power")
+        val pb = ui.powerBoard
+        if (pb == null || pb.bests.isEmpty()) AppCard(Modifier.testTag("power-empty")) {
+            Text("Not enough data: no activity has power meter data. Power bests and critical power need a Bluetooth power meter.")
+        } else AppCard(Modifier.testTag("power-bests")) {
+            Text("Best mean power", style = MaterialTheme.typography.labelMedium)
+            pb.bests.forEach { b ->
+                Row(Modifier.fillMaxWidth().clickable { onOpenActivity(b.activityId) }.testTag("power-best-${b.durationSec.toInt()}"), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(powerDurationLabel(b.durationSec), style = MaterialTheme.typography.titleMedium)
+                    Text("%.0f W".format(Locale.ROOT, b.watts) + "  " + Fmt.dateTime(b.startedAtMillis).substringBefore(' '))
+                }
+            }
+            Text("From ${pb.activitiesScanned} activities with power; ${pb.activitiesWithoutPower} without power were skipped.", style = MaterialTheme.typography.bodySmall)
+        }
+        ui.criticalPower?.let { cp ->
+            MetricBlock("Critical power from your best efforts", cp.fit, "critical-power") { fit ->
+                Text("%.0f W".format(Locale.ROOT, fit.rate), style = MaterialTheme.typography.titleLarge)
+                Text("W' ${"%.1f".format(Locale.ROOT, fit.reserve / 1000)} kJ, fit R squared ${"%.3f".format(Locale.ROOT, fit.r2)} from ${fit.effortCount} efforts")
+            }
+            Text(CRITICAL_POWER_CAVEAT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("critical-power-caveat"))
+        }
     }
 }
+
+const val RACE_CAVEAT = "It describes what your recorded best implies, not a trained, tapered or rested race, and estimates for much longer distances are usually optimistic."
+
+const val CRITICAL_POWER_CAVEAT = "Only as good as the efforts behind it. It uses your best mean power at 3, 5, 10 and 20 minutes, and if those were not maximal efforts it describes your recorded rides, not your limit."
 
 /** The fit uses the fastest recorded time per distance. Those are the athlete's best, which is not always a maximal effort, and the label says so. */
 const val CRITICAL_SPEED_CAVEAT = "Only as good as the efforts behind it. It uses your fastest recorded time for each distance, and if you have not raced or tested yourself at those distances it describes your recorded runs, not your limit."
@@ -191,5 +304,22 @@ fun ActivityAnalysis(analysis: AnalysisUi?) {
     }
     MetricBlock("Aerobic efficiency", i.efficiency, "efficiency") { e ->
         Text("%.4f".format(Locale.ROOT, e.efficiency) + " " + (i.outputUnit ?: ""), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** Time in zones and power metrics for one activity, below the analysis block. */
+@Composable
+fun ActivityZonesAndPower(analysis: AnalysisUi?) {
+    if (analysis == null) return
+    analysis.hrZones?.let { z -> MetricBlock("Time in heart rate zones", z, "hr-zones") { ZoneBars(it, "hr-zone-bars") } }
+    val np = analysis.normalizedPower; val pz = analysis.powerZones
+    val noPower = np is Metric.Insufficient && np.reason == "no power recorded"
+    if (noPower) Text("Power analysis needs power meter data, and none was recorded for this activity.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("no-power-note"))
+    else {
+        if (np != null) MetricBlock("Normalized power", np, "normalized-power") { r ->
+            Text("%.0f W".format(Locale.ROOT, r.normalizedPower), style = MaterialTheme.typography.titleLarge)
+            Text("Average ${"%.0f".format(Locale.ROOT, r.averagePower)} W, variability index ${"%.2f".format(Locale.ROOT, r.variabilityIndex)}")
+        }
+        if (pz != null) MetricBlock("Time in power zones", pz, "power-zones") { ZoneBars(it, "power-zone-bars") }
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import com.recoveredfitness.core.domain.CalendarDay
 import com.recoveredfitness.core.domain.EntryAdherence
 import com.recoveredfitness.core.domain.PlanCalendar
 import com.recoveredfitness.core.domain.PlanEdits
+import com.recoveredfitness.core.domain.RecoveryThresholds
 import com.recoveredfitness.core.domain.RecoveryWeeks
 import com.recoveredfitness.core.domain.Workout
 import java.time.LocalDate
@@ -54,12 +56,13 @@ private fun marker(e: EntryAdherence) = when (e.status) {
     AdherenceStatus.TODAY -> "\u25cf"; AdherenceStatus.UPCOMING -> "\u25cb"; AdherenceStatus.SKIPPED -> "\u2013"
 }
 
-/** Month view of the plan and the activities, with missed-session handling and recovery weeks. Weeks run Monday to Sunday. */
+/** Month view of the plan and the activities, with missed-session handling and recovery weeks. Weeks run Monday to Sunday (the week start is not configurable yet, OI-141). */
 @Composable
 fun PlanCalendarSection(
     ui: TrainingUi, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(),
     onSchedule: (String, LocalDate) -> Unit, onReschedule: (String, String, LocalDate) -> Unit, onSkip: (String, String, Boolean) -> Unit,
-    onRecoveryWeek: (LocalDate, Boolean) -> Unit, onOpenActivity: (String) -> Unit
+    onRecoveryWeek: (LocalDate, Boolean) -> Unit, onOpenActivity: (String) -> Unit,
+    onThresholds: (RecoveryThresholds) -> Unit = {}
 ) {
     var offset by rememberSaveable { mutableStateOf(0) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,7 +86,7 @@ fun PlanCalendarSection(
         calendar.weeks.forEach { week ->
             Row(Modifier.fillMaxWidth().testTag("week-${week.start}")) { week.days.forEach { day -> DayCell(day, selected == day.date.toString(), Modifier.weight(1f)) { selected = day.date.toString() } } }
             if (week.isRecovery) Text("Recovery week, ${week.plannedMinutes} min planned", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.testTag("recovery-${week.start}"))
-            RecoveryWeeks.warning(week, history, ui.recoveryWeeks)?.let { w ->
+            RecoveryWeeks.warning(week, history, ui.recoveryWeeks, ui.thresholds)?.let { w ->
                 Text("This recovery week plans ${w.plannedMinutes} min, ${"%.0f".format(Locale.ROOT, w.ratio * 100)}% of your recent ${w.buildAverageMinutes} min weeks. Remove a session to make it easier.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("recovery-warning-${week.start}"))
             }
@@ -91,13 +94,15 @@ fun PlanCalendarSection(
         Text("\u2713 done  \u00bd partly  \u2717 missed  \u25cb upcoming  \u2013 skipped  \u2022 recorded", style = MaterialTheme.typography.labelSmall)
 
         val thisWeek = PlanEdits.mondayOf(today)
-        RecoveryWeeks.suggest(history, ui.recoveryWeeks, thisWeek)?.let { s ->
+        RecoveryWeeks.suggest(history, ui.recoveryWeeks, thisWeek, ui.thresholds)?.let { s ->
             AppCard(Modifier.testTag("recovery-suggestion")) {
                 Text("Consider an easier week", style = MaterialTheme.typography.labelMedium)
                 Text(s.reason, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { onRecoveryWeek(s.weekStart, true) }, modifier = Modifier.testTag("recovery-accept")) { Text("Mark this week as a recovery week") }
             }
         }
+
+        RecoveryRulesCard(ui.thresholds, onThresholds)
 
         val day = calendar.weeks.flatMap { it.days }.firstOrNull { it.date.toString() == selected }
         if (day != null) {
@@ -151,5 +156,27 @@ private fun DayCell(day: CalendarDay, selected: Boolean, modifier: Modifier, onC
         Text(day.date.dayOfMonth.toString(), style = if (day.isToday) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
             color = when { selected -> MaterialTheme.colorScheme.primary; !day.inMonth -> MaterialTheme.colorScheme.outline; else -> MaterialTheme.colorScheme.onSurface })
         Text((if (day.activities.isNotEmpty()) "\u2022" else "") + day.planned.joinToString("") { marker(it) }, style = MaterialTheme.typography.labelSmall, modifier = Modifier.clearAndSetSemantics { })
+    }
+}
+
+/** The rules behind recovery week suggestions, with a plain statement that the defaults are unreviewed, and controls to change them. */
+@Composable
+fun RecoveryRulesCard(t: RecoveryThresholds, onChange: (RecoveryThresholds) -> Unit) {
+    fun tryChange(block: () -> RecoveryThresholds) { runCatching(block).onSuccess(onChange) }
+    AppCard(Modifier.testTag("recovery-rules")) {
+        Text("Recovery week rules", style = MaterialTheme.typography.labelMedium, modifier = Modifier.semantics { heading() })
+        Text(if (t.isDefault) "Using the default rules. They are common coaching conventions that nobody has reviewed for you, so treat the suggestions as prompts, not advice."
+            else "Using rules you changed. The defaults are common coaching conventions that nobody has reviewed.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("recovery-rules-status"))
+        Text("Weeks run Monday to Sunday. Suggest an easier week after ${t.buildWeeks} training weeks of at least ${t.minBuildMinutes} minutes, aimed at ${"%.0f".format(Locale.ROOT, t.targetFraction * 100)}% of their average. Warn above ${"%.0f".format(Locale.ROOT, t.warningFraction * 100)}%.",
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("recovery-rules-summary"))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { tryChange { t.copy(buildWeeks = t.buildWeeks - 1) } }, modifier = Modifier.testTag("rules-weeks-minus")) { Text("Fewer build weeks") }
+            OutlinedButton(onClick = { tryChange { t.copy(buildWeeks = t.buildWeeks + 1) } }, modifier = Modifier.testTag("rules-weeks-plus")) { Text("More build weeks") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { tryChange { t.copy(targetFraction = Math.round((t.targetFraction - 0.05) * 100) / 100.0) } }, modifier = Modifier.testTag("rules-target-minus")) { Text("Easier target") }
+            OutlinedButton(onClick = { tryChange { t.copy(targetFraction = Math.round((t.targetFraction + 0.05) * 100) / 100.0) } }, modifier = Modifier.testTag("rules-target-plus")) { Text("Harder target") }
+        }
+        if (!t.isDefault) TextButton(onClick = { onChange(RecoveryWeeks.DEFAULTS) }, modifier = Modifier.testTag("rules-reset")) { Text("Reset to defaults") }
     }
 }
