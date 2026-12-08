@@ -20,7 +20,7 @@ class SyncEngineTest {
     }
 
     private fun dto(id: String, name: String? = "run") = Fixtures.dto(id, name)
-    private fun engine(o: SyncOutbox, t: SyncTransport, c: Clock, applier: RemoteChangeApplier = RemoteChangeApplier { }) = SyncEngine(o, t, c, "phone-1", applier)
+    private fun engine(o: SyncOutbox, t: SyncTransport, c: Clock, applier: RemoteChangeApplier = RemoteChangeApplier { }) = SyncEngine(o, t, c, "phone-1", applier, policy = RetryPolicy(random = { 0.5 }))
 
     @Test fun `queued activities are pushed once and removed`() {
         val o = InMemorySyncOutbox(); val t = FakeTransport(); val e = engine(o, t, Clk())

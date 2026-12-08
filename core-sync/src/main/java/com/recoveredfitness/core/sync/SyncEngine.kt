@@ -8,8 +8,8 @@ import com.recoveredfitness.core.export.SensorTypes
 sealed interface TransportResult<out T> {
     data class Ok<T>(val value: T) : TransportResult<T>
     object Unauthorized : TransportResult<Nothing>
-    data class Retry(val reason: String, val retryAfterMillis: Long? = null) : TransportResult<Nothing>
-    data class Fatal(val reason: String) : TransportResult<Nothing>
+    data class Retry(val reason: String, val retryAfterMillis: Long? = null, val kind: FailureKind = FailureKind.NETWORK) : TransportResult<Nothing>
+    data class Fatal(val reason: String, val kind: FailureKind = FailureKind.VALIDATION) : TransportResult<Nothing>
 }
 
 interface SyncTransport {
@@ -30,6 +30,10 @@ interface SyncOutbox {
     fun complete(seq: Long)
     fun reschedule(seq: Long, attempts: Int, nextAttemptAtMillis: Long, error: String)
     fun fail(seq: Long, error: String)
+    /** Moves every failed entry back to pending with a fresh retry budget (the user pressed Retry). Returns how many. */
+    fun retryFailed(): Int
+    /** Earliest next-attempt time among the given entries, or null when none is pending. */
+    fun earliestAttempt(seqs: List<Long>): Long?
     fun counts(): OutboxCounts
     /** Last version known for an activity, either acknowledged by the server or already queued locally. */
     fun latestVersion(activityId: String): Int?
@@ -53,9 +57,11 @@ data class SyncReport(
  */
 class SyncEngine(
     private val outbox: SyncOutbox, private val transport: SyncTransport, private val clock: Clock, private val deviceId: String,
-    private val applier: RemoteChangeApplier = RemoteChangeApplier { }, private val batchSize: Int = 20, private val pullPageSize: Int = 100
+    private val applier: RemoteChangeApplier = RemoteChangeApplier { }, private val batchSize: Int = 20, private val pullPageSize: Int = 100,
+    private val policy: RetryPolicy = RetryPolicy()
 ) {
-    fun backoffMillis(attempts: Int): Long = (1L shl (attempts - 1).coerceIn(0, 7)) * 30_000L
+    /** Backoff without jitter, capped at 64 minutes. */
+    fun backoffMillis(attempts: Int): Long = policy.baseDelayMillis(attempts)
 
     fun enqueueCreate(activity: ActivityDto) { append(activity.id, deleted = false, activity = activity, deletedAt = null) }
     /** Queues a metadata edit. The activity's streams are dropped from the change because edits never carry streams. */
@@ -98,12 +104,16 @@ class SyncEngine(
             is TransportResult.Unauthorized -> return Step.Unauthorized
             is TransportResult.Retry -> return Step.Stop(retryAll(entries, response, start))
             is TransportResult.Fatal -> {
+                if (response.kind.requestLevel) { // refused as a whole (permission, wrong server or route): splitting would only repeat the refusal
+                    entries.forEach { outbox.fail(it.seq, "[${response.kind}] ${response.reason}") }
+                    return Step.Stop(start.copy(rejected = start.rejected + entries.size, outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = "[${response.kind}] ${response.reason}"))
+                }
                 if (entries.size > 1) { // one bad change must not block the others: send them one by one
                     var report = start
                     for (e in entries) when (val r = pushBatch(listOf(e), report)) { is Step.Continue -> report = r.report; else -> return r }
                     return Step.Continue(report)
                 }
-                outbox.fail(entries[0].seq, response.reason)
+                outbox.fail(entries[0].seq, "[${response.kind}] ${response.reason}")
                 return Step.Continue(start.copy(rejected = start.rejected + 1, outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = response.reason))
             }
             is TransportResult.Ok -> {
@@ -111,7 +121,7 @@ class SyncEngine(
                 val byId = response.value.results.associateBy { it.id }
                 for (e in entries) {
                     val res = byId[e.change.id]
-                    if (res == null) { outbox.reschedule(e.seq, e.attempts + 1, clock.nowMillis() + backoffMillis(e.attempts + 1), "no result returned"); continue }
+                    if (res == null) { retryOrFail(e, "no result returned", null, FailureKind.SERVER); continue }
                     when (res.status) {
                         ChangeStatus.ACCEPTED -> { outbox.complete(e.seq); res.serverVersion?.let { outbox.setLatestVersion(e.activityId, it) }; report = report.copy(accepted = report.accepted + 1) }
                         ChangeStatus.DUPLICATE -> { outbox.complete(e.seq); res.serverVersion?.let { outbox.setLatestVersion(e.activityId, it) }; report = report.copy(duplicates = report.duplicates + 1) }
@@ -124,16 +134,19 @@ class SyncEngine(
         }
     }
 
+    /** Reschedules one entry, or moves it to the terminal failed state when its retry budget is spent. Returns true when it was rescheduled. */
+    private fun retryOrFail(e: OutboxEntry, reason: String, retryAfterMillis: Long?, kind: FailureKind): Boolean {
+        val attempts = e.attempts + 1
+        if (policy.exhausted(attempts)) { outbox.fail(e.seq, "[$kind] gave up after $attempts attempts: $reason"); return false }
+        outbox.reschedule(e.seq, attempts, clock.nowMillis() + policy.delayMillis(attempts, retryAfterMillis), "[$kind] $reason")
+        return true
+    }
+
     private fun retryAll(entries: List<OutboxEntry>, r: TransportResult.Retry, report: SyncReport): SyncReport {
-        val now = clock.nowMillis()
-        var earliest = Long.MAX_VALUE
-        for (e in entries) {
-            val attempts = e.attempts + 1
-            val next = now + maxOf(backoffMillis(attempts), r.retryAfterMillis ?: 0)
-            earliest = minOf(earliest, next)
-            outbox.reschedule(e.seq, attempts, next, r.reason)
-        }
-        return report.copy(outcome = SyncOutcome.OFFLINE_RETRY, nextAttemptAtMillis = earliest, detail = r.reason)
+        val kept = entries.filter { retryOrFail(it, r.reason, r.retryAfterMillis, r.kind) }
+        val next = outbox.earliestAttempt(kept.map { it.seq })
+        return if (kept.isNotEmpty()) report.copy(outcome = SyncOutcome.OFFLINE_RETRY, nextAttemptAtMillis = next, detail = r.reason)
+        else report.copy(outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, rejected = report.rejected + entries.size, detail = "retry budget spent: ${r.reason}")
     }
 
     private fun pull(start: SyncReport, refreshedAlready: Boolean): SyncReport {
@@ -142,8 +155,8 @@ class SyncEngine(
         while (true) {
             when (val r = transport.changes(outbox.pullCursor, pullPageSize)) {
                 is TransportResult.Unauthorized -> { if (refreshed || !transport.refreshSession()) return report.copy(outcome = SyncOutcome.AUTH_REQUIRED, detail = "sign in required"); refreshed = true }
-                is TransportResult.Retry -> return report.copy(outcome = SyncOutcome.OFFLINE_RETRY, nextAttemptAtMillis = clock.nowMillis() + maxOf(backoffMillis(1), r.retryAfterMillis ?: 0), detail = r.reason)
-                is TransportResult.Fatal -> return report.copy(outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = r.reason)
+                is TransportResult.Retry -> return report.copy(outcome = SyncOutcome.OFFLINE_RETRY, nextAttemptAtMillis = clock.nowMillis() + policy.delayMillis(1, r.retryAfterMillis), detail = r.reason)
+                is TransportResult.Fatal -> return report.copy(outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = "[${r.kind}] ${r.reason}")
                 is TransportResult.Ok -> {
                     val page = r.value
                     page.changes.forEach { applier.apply(it); outbox.setLatestVersion(it.id, maxOf(it.version, outbox.latestVersion(it.id) ?: 0)) }

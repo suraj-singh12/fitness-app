@@ -12,6 +12,9 @@ interface TokenStore {
     var refreshToken: String?
 }
 
+/** Tokens held only in memory. A sign in is first done against one of these, so a failed or interrupted attempt never touches the stored session. */
+class InMemoryTokenStore(override var accessToken: String? = null, override var refreshToken: String? = null) : TokenStore
+
 /** HTTP implementation of [SyncTransport] for the backend described in docs/api/openapi.yaml. No endpoint or credential is built in. */
 class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private val connectTimeoutMillis: Int = 10_000, private val readTimeoutMillis: Int = 30_000) : SyncTransport, DocumentTransport {
     private val base = baseUrl.trimEnd('/')
@@ -78,6 +81,26 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
         }
     }
 
+    /**
+     * Deletes the account on the server with all its data and sessions. Returns null on success or a message. The caller clears local tokens
+     * and bookkeeping only when this returns null.
+     */
+    fun deleteAccount(password: String): String? = confirmed("/api/v1/account", password)
+
+    /** Deletes everything this account has synchronized but keeps the account. Returns null on success or a message. */
+    fun deleteSyncedData(password: String): String? = confirmed("/api/v1/sync/data", password)
+
+    private fun confirmed(path: String, password: String): String? {
+        var r = call("DELETE", path, JSONObject().put("password", password).toString(), true) { JSONObject(it) }
+        if (r is TransportResult.Unauthorized && refreshSession()) r = call("DELETE", path, JSONObject().put("password", password).toString(), true) { JSONObject(it) }
+        return when (r) {
+            is TransportResult.Ok -> null
+            is TransportResult.Unauthorized -> "sign in again before deleting"
+            is TransportResult.Retry -> r.reason
+            is TransportResult.Fatal -> if (r.kind == FailureKind.FORBIDDEN) "password rejected" else r.reason
+        }
+    }
+
     // ---- documents and profile ----
 
     private fun path(kind: String) = when (kind) { DocKinds.WORKOUT -> "workouts"; DocKinds.PLAN -> "plans"; DocKinds.GOAL -> "goals"; else -> throw IllegalArgumentException("unknown document kind $kind") }
@@ -125,8 +148,8 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
                 code == 401 -> DocResult.Unauthorized
                 code == 404 -> DocResult.NotFound
                 code == 409 -> DocResult.Conflict(try { JSONObject(text).optJSONObject("error")?.optString("code") ?: JSONObject(text).optString("code", "conflict") } catch (e: JSONException) { "conflict" })
-                code == 429 -> DocResult.Retry("rate limited", connection.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000))
-                code >= 500 -> DocResult.Retry("server error HTTP $code")
+                code == 429 -> DocResult.Retry("rate limited", FailureClassifier.retryAfterMillis(connection.getHeaderField("Retry-After"), System.currentTimeMillis()))
+                code == 408 || code >= 500 -> DocResult.Retry("server error HTTP $code")
                 else -> DocResult.Fatal("server rejected request with HTTP $code")
             }
         } catch (e: IOException) { DocResult.Retry("network unavailable: ${e.javaClass.simpleName}") } finally { connection.disconnect() }
@@ -140,14 +163,14 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
             if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
             val code = connection.responseCode
             when {
-                code in 200..299 -> try { TransportResult.Ok(parse(connection.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))) } catch (e: JSONException) { TransportResult.Fatal("unreadable server response") }
+                code in 200..299 -> try { TransportResult.Ok(parse(connection.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))) } catch (e: JSONException) { TransportResult.Fatal("unreadable server response", FailureKind.SERVER) }
                 code == 401 -> TransportResult.Unauthorized
-                code == 429 -> TransportResult.Retry("rate limited", connection.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000))
-                code >= 500 -> TransportResult.Retry("server error HTTP $code")
-                // The API itself answers none of these for a well formed sync request, so they come from a proxy or gateway and clear up by themselves.
-                code == 403 || code == 404 || code == 408 -> TransportResult.Retry("gateway answered HTTP $code")
-                else -> TransportResult.Fatal("server rejected request with HTTP $code")
+                else -> {
+                    val kind = FailureClassifier.fromHttp(code)
+                    if (kind.retryable) TransportResult.Retry(if (kind == FailureKind.RATE_LIMITED) "rate limited" else "server answered HTTP $code", FailureClassifier.retryAfterMillis(connection.getHeaderField("Retry-After"), System.currentTimeMillis()), kind)
+                    else TransportResult.Fatal("server rejected request with HTTP $code", kind)
+                }
             }
-        } catch (e: IOException) { TransportResult.Retry("network unavailable: ${e.javaClass.simpleName}") } finally { connection.disconnect() }
+        } catch (e: IOException) { TransportResult.Retry("network unavailable: ${e.javaClass.simpleName}", null, FailureClassifier.fromException(e)) } finally { connection.disconnect() }
     }
 }

@@ -82,12 +82,15 @@ class HttpSessionTransportTest {
         assertEquals(0, leaked.get())
     }
 
-    @Test fun `gateway style 403, 404 and 408 answers are retried, not parked as permanent failures`() {
-        for (code in listOf(403, 404, 408)) {
+    @Test fun `403 and 404 are terminal, 408 is a bounded timeout retry`() {
+        for (code in listOf(403, 404)) {
             val base = serve { _, _, _ -> Triple(code, "{}", emptyMap()) }
-            assertTrue("HTTP $code", HttpSyncTransport(base, Tokens("a", "r")).changes(0, 10) is TransportResult.Retry)
+            assertTrue("HTTP $code", HttpSyncTransport(base, Tokens("a", "r")).changes(0, 10) is TransportResult.Fatal)
             server?.stop(0)
         }
+        val timeout = serve { _, _, _ -> Triple(408, "{}", emptyMap()) }
+        assertTrue(HttpSyncTransport(timeout, Tokens("a", "r")).changes(0, 10) is TransportResult.Retry)
+        server?.stop(0)
         val base = serve { _, _, _ -> Triple(400, "{}", emptyMap()) }
         assertTrue(HttpSyncTransport(base, Tokens("a", "r")).changes(0, 10) is TransportResult.Fatal)
     }
