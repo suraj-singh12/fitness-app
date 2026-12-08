@@ -1,0 +1,50 @@
+# Reference capability catalogue — product-relevant static investigation
+
+Reference artifact: `com.strava` 492.11 / 12400828, XAPK SHA-256 `ed9211266b9969bd407ab3ed6345057c4ea2213633515ef68b425cb9978226c3`. This catalogue is lawful architectural understanding only. It does not copy implementation or establish exact runtime behavior.
+
+## Evidence baseline
+
+Directly verified preservation:
+
+- Original XAPK present and checksum verified.
+- 30 XAPK central-directory members; 29 extractable; `config.armeabi_v7a.apk` corrupt in supplied artifact.
+- Base APK has 8 DEX files in the extracted artifact; JADX output covers 40,019 classes with decompilation limitations.
+- Manifest evidence: 411 activities, 24 services, 30 receivers, 16 providers, 16 activity aliases.
+- Key evidence locations: `analysis/apktool-base`, `analysis/jadx-base`, `analysis/rea/base-package-evidence.json`, `docs/reference/` in the private archive.
+
+## Relevant capability inventory
+
+| Capability | Reference evidence | Evidence confidence | Input/data implication | Client/server assessment | Product relevance |
+|---|---|---|---|---|---|
+| Broad sport taxonomy | `res/values/strings.xml` contains dozens of sport names: run, trail run, walk, hike, ride, gravel/MTB/e-bike, wheelchair, swim, virtual run/ride, ski, rowing, strength, yoga and many others | directly verified static | sport category affects metrics, presentation and training analysis | taxonomy client-visible; deeper behavior unknown | high; choose narrower first-class outdoor/endurance set initially |
+| Recording states | `recording/data/RecordingState.java`: `RECORDING`, `AUTOPAUSED`, `PAUSED`, `NOT_RECORDING`, `SAVED`, `DISCARDED` | directly verified static | explicit manual pause and automatic pause are distinct states | local recording state strongly supported | very high |
+| Foreground recording service | `recording/StravaActivityService.java` calls `startForeground`, binds service, handles pause/resume/lap/save/discard broadcasts | strongly supported static | durable foreground service, notification actions, service binder | local client responsibility strongly supported | very high |
+| Crash/interrupted recording recovery | `RecoverActivityReceiver`, `RestartRecordingJobService`, `CrashRecoveryState`, unsynced activity classes; strings mention recording recovery after crash/error | strongly supported static | recovery state, durable active activity, restart job | local client responsibility; exact semantics unknown | very high |
+| Live recording metrics | `RecordingData` contains `ActiveActivityStats`, active split state, locations, elevations, workout, live segment state, ski stats | directly verified static | location/elevation/split/workout streams and aggregate stats | mostly local recording pipeline, enriched by backend for segments/routes | very high |
+| Auto-pause configuration | `AutoPauseSettingsActivity/Fragment`; distinct `AUTOPAUSED` state | strongly supported static | motion detection policy, user setting | local behavior strongly supported; exact thresholds unknown | high |
+| Audio cues/laps/navigation/route alerts/screen display | dedicated recording settings activities | directly verified static | user preferences, periodic split data, route state | mixed client/server; exact behavior unverified | medium-high; audio cues/laps are relevant, navigation deprioritized |
+| Sensor integration | Bluetooth permissions; `SensorData`, `HeartRateEvent`, `StepRateEvent`, recording sensors repository; sensor settings | strongly supported static | BLE/device connection lifecycle and time-aligned sensor samples | local sensor ingestion strongly supported | very high |
+| Manual/indoor/virtual activities | sport strings include virtual run/ride/row, workout, weight training, HIIT, yoga; workout packages exist | strongly supported static | non-GPS/manual duration/calorie/HR inputs | server sync likely; exact entry workflow unverified | high for complete fitness product, but lower priority than GPS |
+| Activity save metadata | activity-save packages and strings for title/workout type/tags (long run, workout, race) | strongly supported static | editable title, sport subtype, perceived exertion, privacy/gear fields | client UI plus server persistence in reference; independent app can be local | high |
+| Activity history/search/filter/edit/delete | activity list, search, past activity editor, detail components | strongly supported static | local/remote activity library, metadata and streams | reference server-backed; independent local implementation feasible | very high |
+| Activity detail modular analytics | `activitydetail/universal` has server response models, `Statistic`, `SelectableMetric`, polyline highlight cards and repository | strongly supported static | metric series, map polyline privacy, highlights, achievements | substantial server-driven composition in reference; exact visual behavior unverified | very high as design reference, not copy target |
+| Map/chart metric series | `SelectableMetric` contains numeric data series; graphing package exists; stream correction types exist | strongly supported static | time/distance-aligned altitude/pace/HR/cadence/power streams | server supplies/ingests detailed streams; local calculation feasible for owned data | very high |
+| Splits/laps/workout analysis | `ActivitySplits`, lap models, workout analysis data-peek strings, lap display strings | strongly supported static | active/completed laps, split distance/time, lap metadata | local calculation feasible; reference may enrich server-side | very high |
+| Best efforts | dedicated `bestefforts` package with history, top-ten, trend line, GraphQL/Retrofit repositories | strongly supported static | rolling best performances by distance/time and sport | server-backed in reference; independent rolling-window calculation feasible locally | very high |
+| Personal records/achievements | best-effort/personal-record strings and achievement models | strongly supported static | historical comparisons and activity-level achievements | server-backed in reference; local feasible for personal data | very high |
+| Training log/progress analytics | `fitness/progress` models include distance/time/elevation/relative effort and comparison responses | strongly supported static | historical aggregation by period, sport, metric, comparison range | API/server response models indicate server dependency | very high, but local personal analytics feasible |
+| Training zones | `trainingzones` remote data source and zone types heart_rate/pace/power | strongly supported static | athlete-specific zone boundaries and time-in-zone history | settings remote in reference; local zone calculation feasible | very high |
+| Weekly training load | `WeeklyTrainingLoad` sums per-activity `relativeEffort` and classifies against lower/upper bounds | directly verified static model | activity effort scores plus weekly target range | client aggregation directly visible; effort formula/server origin unknown | very high conceptually; proprietary formula not available |
+| Relative effort/perceived exertion | training-load model and RPE sheet result; progress metric token `rel_effort`; strings describe adding perceived exertion | strongly supported static | HR or subjective effort input, duration/intensity | exact proprietary calculation unknown; server involvement likely | very high; independently implement session-RPE/TRIMP variants |
+| Fitness/freshness trends | fitness strings refer to fitness trend up to 2 years and missing-HR guidance | strongly supported static strings | longitudinal training load and HR/RPE data | exact model/server behavior unknown | high; use public impulse-response models cautiously |
+| Performance/race predictions | `performancepredictions` package and race prediction marketing strings | strongly supported static | historical performance, sport, distance, athlete data | server-dependent/proprietary; exact formula unknown | medium-high; use transparent estimates and uncertainty |
+| Power analysis | power profile, power curve activity, zone type POWER | strongly supported static | power meter time series, cyclist profile | server-enhanced; local curve feasible once power data exists | medium; dependent on sensor expansion |
+| Health Connect depth | manifest permissions include exercise/distance/calories write and weight/HRV/resting HR/respiratory rate/skin temperature/VO2/sleep/steps/calories read | directly verified static manifest | broad physiological context and export/import integration | official platform integration; runtime behavior unknown | very high for intelligence feasibility |
+| Gear | gear activities/database schema evidence | strongly supported static | equipment association and usage accumulation | server-backed in reference; local feasible | medium |
+| Privacy zones/map privacy | privacy-zone settings and polyline privacy use cases | strongly supported static | hiding start/end or regions from shared/public views | mixed client/server; crucial trust feature | high for mature product, but less urgent for offline personal app |
+| Social/clubs/challenges/feed | extensive packages | directly verified static | server/social graph | server-dependent | deliberately deprioritized |
+| AI training chat | AI chat strings reference Health Connect personalization and fitness/workout suggestions | strongly supported static strings | activity/health context plus cloud AI | server-dependent, privacy-sensitive | outside first implementation; optional future owner decision |
+
+## Limits of reference evidence
+
+Static decompilation establishes packages, models, resources and some client logic. It does not establish exact runtime visual hierarchy, backend algorithm formulas, subscription gating behavior, map interactions or server-side aggregation. Those remain unverified or unknown unless explicitly marked otherwise.

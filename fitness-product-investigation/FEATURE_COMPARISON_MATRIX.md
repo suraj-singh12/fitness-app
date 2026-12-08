@@ -1,0 +1,44 @@
+# Feature-by-feature comparison matrix
+
+Reference implementation is architectural evidence only; exact behavior remains unverified where stated. Independent implementation categories: Implemented+tested, Implemented untested, Partial, Planned, Not feasible locally, Out of scope.
+
+| Reference capability | Reference evidence/confidence | Reference implementation assessment | Independent status | Current implementation | Key gaps | Priority | Dependencies | Verification required | Product decision |
+|---|---|---|---|---|---|---|---|---|---|
+| GPS recording | service/state/data models; strong | local foreground recording | partial | foreground service/state machine/persistence | lifecycle/pause/recovery defects D-005..D-009 | P0 | fixed time model/service lifecycle | hardware lifecycle/field tests | implement |
+| pause/auto-pause | states/settings; strong | local policy | partial | manual pause only; monotonic partial | auto-pause absent; boundary defects | P0 | stationary detection validation | synthetic + field | implement manual first, then transparent auto |
+| recording recovery | recovery classes; strong | durable active recording + restart | partial | incremental checkpoint rows | restart incomplete; silent corruption | P0 | migration/lifecycle fixes | process death tests | implement |
+| sport selection | broad taxonomy; direct | rich sport list | partial | 6 core sports | taxonomy/metric policies incomplete | P1 | sport schema | unit/UI tests | implement small high-quality set first |
+| live metrics | recording data models; strong | live stats/splits/map | partial | live distance/time/map | performance and correctness defects | P0 | incremental calculator | runtime/battery benchmark | implement |
+| audio cues/laps | settings/classes; strong | configurable announcements | absent | none | no audio/lap event system | P2 | recording correctness | device tests | later |
+| activity save metadata | save/edit components; strong | title/sport/workout metadata | implemented untested | name/notes/type editing | RPE/tags/gear absent; UI weak | P1 | schema expansion | migration/UI tests | implement |
+| activity history | activity library evidence; strong | server-backed library | implemented untested | local list/detail | search/filter/sort limited | P0 | local persistence | instrumented UI | implement local-first |
+| activity detail metrics | modular server responses; strong | rich server-composed analytics | partial | summary/points/map | splits not persisted; charts absent | P0/P1 | split/metric persistence | unit+UI | implement local analytics |
+| interactive charts | selectable metric models; strong | server streams + graphing | absent | none | no time-series model/charts | P1 | metric pipeline | UI correctness/performance | implement custom lightweight charts |
+| splits/laps detail | split classes/strings; strong | detailed split tables | partial | calculator only | persistence and pause math broken | P0 | D-003/D-011 | golden tests | implement |
+| elevation correction | basemap strings; strong | server/basemap correction | absent | raw GPS altitude threshold | no DEM/licensing strategy | P2 | DEM/licensing decision | terrain comparison | defer pending owner decision |
+| map display | proprietary map stack unknown | rich map rendering | implemented untested | osmdroid opt-in online/offline geometry | renderer not runtime validated | P0/P1 | issue #1 evaluation | runtime visual/offline tests | implement osmdroid baseline/evaluate MapLibre |
+| offline maps | reference support unclear/deprioritized | unknown | absent | no tile management | storage/licensing/update strategy absent | P2 | owner decision | device storage tests | limited regional offline only, not expedition focus |
+| GPX import/export | reference interoperability unknown | cloud ecosystem likely | implemented+tested | GPX codec/import/export | large-file UI/thread, edge interoperability | P1 | streaming parser | interoperability fixtures | implement |
+| TCX import/export | reference support unclear | unknown | implemented+tested | TCX export/import | richer sensor/lap mapping needed | P1 | schema | round-trip fixtures | implement |
+| FIT | reference upload types visible | proprietary/ecosystem | absent | none | licensing/spec decision absent | P2 | owner/licensing review | conformance fixtures | defer until authorized |
+| BLE HR sensors | permissions/models/settings; strong | local device connectivity | partial | HRM service parser/client | pairing/timeout/reconnect/session defects | P1 | fake BLE + hardware | hardware matrix | implement |
+| cycling speed/cadence | sensor models suggest support | local connectivity | absent | none | BLE CSC profiles absent | P2 | BLE foundation | hardware tests | implement after HR |
+| power meter | power UI exists | sensor+server analysis | absent | none | power profile/streams absent | P2/P3 | BLE power profile | hardware tests | later |
+| Health Connect export | manifest/components; direct | official integration | partial | exercise export helpers/screen | fresh DB defect; runtime absent | P1 | DB fix + consent UX | device/provider tests | implement |
+| Health Connect import/read | broad read permissions in reference | deep intelligence possible | absent | none | no read architecture/consent | P2/P3 | privacy decision | provider tests | limited opt-in reads later |
+| best efforts | dedicated package; strong | server-backed history/trends | absent | none | rolling algorithm/schema absent | P1 | correct activity metrics | golden tests | implement independently |
+| personal records/achievements | strings/models; strong | server-backed comparisons | absent | none | PR detection absent | P1 | best-effort engine | golden tests | implement locally |
+| training log/progress | progress API/models; strong | server-driven aggregation | partial | basic totals/weekly stats in core analytics | period comparisons/metric filters absent | P1 | analytics schema | unit/UI tests | implement local-first |
+| training zones | remote settings/types; strong | HR/pace/power zones | absent | none | athlete profile/zones absent | P1 | user physiology settings | boundary tests | implement transparent zones |
+| weekly training load | weekly sum/status model direct | proprietary/server effort inputs | absent | none | no load metrics/target ranges | P1 | TRIMP/session RPE + target config | model/unit tests | implement independently; no proprietary copying |
+| fitness/fatigue trend | strings/features; strong | proprietary/server model | absent | none | no longitudinal model | P2 | daily load history + enough data | validation/uncertainty tests | implement transparent EWMA first |
+| race predictions | package/strings; strong | server/proprietary | absent | none | no prediction engine | P2/P3 | critical speed/best efforts | validation cohort impossible initially | transparent benchmark only |
+| readiness/recovery score | Health/AI evidence indirect | proprietary/server/unknown | absent | none | HRV/sleep integration absent | P3 | owner decision and validation | longitudinal validation | do not fabricate; defer single score |
+| routes/navigation | extensive route builder/navigation | server/maps dependent | partial | saved route storage/display only | no route creation/turn guidance | low/deprioritized | mapping strategy | device tests | deprioritize beyond simple route display |
+| social feed/clubs/challenges | extensive packages | server/social | out of scope | none | server dependency enormous | none | none | none | exclude |
+| subscriptions/ads | extensive subscription packages | commercial backend | out of scope | none | monetization complexity | none | owner business decision | none | exclude initially |
+| account/cloud sync | account/backend packages | proprietary production backend | partial test infra | loopback reference sync contract | no real product backend/auth/deployment | P3/optional | owner infrastructure decision | security/privacy review | optional end-to-end encrypted/self-hosted only |
+| privacy zones | settings/use cases; strong | mixed client/server | absent | none | no privacy redaction model | P2 | sharing/export design | redaction tests | implement before public sharing |
+| gear | packages/schema; strong | equipment tracking | absent | none | schema absent | P3 | activity schema | migration tests | later |
+| manual/indoor activities | sport/workout evidence | broad activity support | absent | none | manual entry/workout schema absent | P2 | product decision | UI/database tests | implement simple manual activity after core GPS |
+| strength workouts | strength packages | rich tracking | absent | none | entirely separate domain | low | product decision | usability tests | defer |
