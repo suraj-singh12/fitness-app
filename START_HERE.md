@@ -2,6 +2,8 @@
 
 ## Current truth
 
+The continuation candidate in PR #17 passed 562 tests with one optional fixture skipped in both the workspace and a fresh checkout. The backend passed 114 end-to-end checks. See `docs/verification/final-verification.md` for the current evidence.
+
 This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application with its own backend. It is not a clone of any reference package, does not use a reference identity, and does not claim proprietary functional equivalence.
 
 Implemented and verified by automated tests (552 tests, 0 failures, also from a fresh clone; see `docs/verification/final-verification.md` and, per requirement, `docs/verification/traceability-matrix.md`):

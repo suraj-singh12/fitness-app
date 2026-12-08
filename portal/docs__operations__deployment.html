@@ -9,6 +9,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Query plans and indexes</td><td>Reviewed with `EXPLAIN (ANALYZE, BUFFERS)`, `evidence/backend-db/explain.md`. One index added (migration V3)</td></tr>
 <tr><td>Container image run (host network, PostgreSQL 16.2)</td><td>Passed earlier, `docs/verification/container-probe.md`</td></tr>
 <tr><td>`docker-compose.yml` services started with podman and a host network override</td><td>Postgres 16 and backend containers started, `/health/ready` returned 200 and registration returned 201. The unmodified file was not run to completion here, see `docs/verification/container-probe.md`</td></tr>
+<tr><td>Unmodified Compose in Codex Cloud at integration base `14ccc2a`</td><td>Rootless Docker 29.9.2, Compose 2.40.3. Both health checks passed, readiness returned `UP`, and Flyway recorded three migrations</td></tr>
 <tr><td>TLS reverse proxy examples below, systemd unit, cron entries</td><td>Not executed. They are written against the documented behaviour, review them before use</td></tr>
 <tr><td>Public internet exposure, TLS certificates, real devices, long soak runs, failover, point-in-time recovery</td><td>Not tested</td></tr>
 </table>
@@ -56,6 +57,7 @@ WantedBy=multi-user.target
 <pre><code>
 cp .env.example .env            # set POSTGRES_PASSWORD, for example: openssl rand -hex 24
 ./gradlew :backend:installDist
+chmod -R a+rX backend/build/install/backend   # generated files must be readable by the container service user
 docker compose up --build -d
 </code></pre>
 <p>The compose file publishes the backend on <code>${BACKEND_PORT:-8080}</code> and keeps PostgreSQL unpublished. Change the mapping to <code>127.0.0.1:8080:8080</code> when a proxy runs on the same host. Compose reads <code>POSTGRES_DB</code>, <code>POSTGRES_USER</code> and <code>POSTGRES_PASSWORD</code> from <code>.env</code> and passes <code>TRUST_PROXY_HEADER</code>; other backend keys must be added to the <code>environment:</code> block.</p>

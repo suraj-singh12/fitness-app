@@ -1,5 +1,23 @@
 # Final verification (PR #14 completion, FEAT-008 of task-pr14-completion)
 
+## Codex Cloud product continuation
+
+Candidate source revision: `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c`. Review: PR #17 into `product/integration`. Status below was recorded on 8 December 2026 for this candidate. The original PR #14 evidence remains below.
+
+| Check | Outcome |
+|---|---|
+| Workspace consolidated build | Passed. Debug, minified unsigned release and Android instrumentation APKs. Backend and reference-server distributions, benchmarks, debug and release lint, and R8 checks. |
+| Fresh checkout | Passed. A fresh clone with an empty `GRADLE_USER_HOME` rebuilt the same targets and reran all 187 Gradle tasks with dependency verification enabled. |
+| JVM, Robolectric, PostgreSQL | 562 passed, zero failed, 1 optional third-party interchange fixture skipped. Each run discovered 563 tests. App 242, backend 48 on PostgreSQL 16.2 with `pg_dump` and `pg_restore` required, core-analytics 48, core-domain 20, core-export 60 including the skip, core-maps 10, core-recording 51, core-sensors 23, core-sync 61. |
+| Backend HTTP end-to-end | 114 passed. Includes backup and restore, outage recovery, account isolation and deletion. The staged backend ZIP was unpacked and started successfully against a fresh PostgreSQL cluster. Readiness returned `UP`, and Flyway recorded three migrations. |
+| API contract | Passed OpenAPI 3.0.3 validation and all four request/response fixtures. The earlier schema error was corrected. |
+| Security | Gitleaks scanned the continuation code commits and found zero leaks. Dependency declarations and Gradle verification metadata were unchanged from the base. |
+| Artifact integrity | All four staged files passed ZIP and SHA-256 checks. Debug and instrumentation signatures verified. The R8 APK is unsigned. See `artifact-checksums.md`. |
+| Android runtime | Environmentally blocked. Instrumentation execution, device screenshots, BLE, Health Connect, map rendering and GPS field acceptance await a compatible Android runner. |
+| Reference and distribution | Cloud denied the reference Drive download. Local MCP evidence describes the independent APK. GitHub created a private draft release and denied the asset uploads under the current Cloud egress policy. |
+
+Reproduce in the enrolled Cloud environment with `/workspace/.fitness-app-tools/verify.sh`. The workspace copy of this run is `continuation-final.log`; the fresh-checkout copy is `continuation-cold.log`. The backend HTTP result is recorded at `evidence/backend-e2e/summary.md`.
+
 Date: 2026-12-08, 02:10Z to 02:45Z (UTC).
 Branch: `product/integration`. Pull request: [#14](https://github.com/suraj-singh12/fitness-app/pull/14).
 Code revision verified: `17f9f08` (`fix: resolve both Robolectric android-all jars on a fresh checkout ...`). The commit after it contains only documentation, diagrams, the portal and these verification records. Its id is recorded in `MASTER_PROJECT_HANDOFF.md`.

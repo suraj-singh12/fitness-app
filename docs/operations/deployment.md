@@ -11,6 +11,7 @@ This page is for the owner who runs the backend on a machine they control. Nothi
 | Query plans and indexes | Reviewed with `EXPLAIN (ANALYZE, BUFFERS)`, `evidence/backend-db/explain.md`. One index added (migration V3) |
 | Container image run (host network, PostgreSQL 16.2) | Passed earlier, `docs/verification/container-probe.md` |
 | `docker-compose.yml` services started with podman and a host network override | Postgres 16 and backend containers started, `/health/ready` returned 200 and registration returned 201. The unmodified file was not run to completion here, see `docs/verification/container-probe.md` |
+| Unmodified Compose in Codex Cloud at integration base `14ccc2a` | Rootless Docker 29.9.2, Compose 2.40.3. Both health checks passed, readiness returned `UP`, and Flyway recorded three migrations |
 | TLS reverse proxy examples below, systemd unit, cron entries | Not executed. They are written against the documented behaviour, review them before use |
 | Public internet exposure, TLS certificates, real devices, long soak runs, failover, point-in-time recovery | Not tested |
 
@@ -66,6 +67,7 @@ The start script honours `JAVA_OPTS`. `SIGTERM` (what `systemctl stop` and `dock
 ```sh
 cp .env.example .env            # set POSTGRES_PASSWORD, for example: openssl rand -hex 24
 ./gradlew :backend:installDist
+chmod -R a+rX backend/build/install/backend   # generated files must be readable by the container service user
 docker compose up --build -d
 ```
 
