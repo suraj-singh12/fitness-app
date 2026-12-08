@@ -97,7 +97,7 @@ class GoldenAnalyticsTest {
         val tz = Zones.timeInZones(hr, ZoneModel.heartRateFromMax(max))
         assertEquals(e.getJSONArray("zoneSeconds").doubles(), tz.secondsPerZone)
         val missing = TrainingLoad.banisterTrimp(hr, win, null, max, null) as Metric.Insufficient
-        assertEquals(listOf("hrRest", "sex"), missing.missing)
+        assertEquals(listOf("resting heart rate", "profile coefficient selection"), missing.missing)
         assertEquals(listOf("hrMax"), (TrainingLoad.edwardsTrimp(hr, win, null) as Metric.Insufficient).missing)
     }
 

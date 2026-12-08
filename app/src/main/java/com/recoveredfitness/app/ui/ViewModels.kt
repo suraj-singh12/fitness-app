@@ -119,7 +119,9 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
         val insight = withContext(c.io) { input?.let { Insights.activityInsight(it) } }
         val base = withContext(c.io) {
             if (input == null || insight == null) null
-            else AnalysisUi(insight, null, Insights.heartRateZones(input, c.insights.hrMax()), Insights.powerZones(input, c.insights.ftp()), Insights.normalizedPower(input))
+            else AnalysisUi(insight, null, Insights.heartRateZones(input, c.insights.hrMax()), Insights.powerZones(input, c.insights.ftp()),
+                Insights.normalizedPower(input), input.takeIf { !it.manual && !it.type.indoor && it.type.family == ActivityType.RUN }
+                    ?.let(com.recoveredfitness.core.analytics.GradeAdjustedPace::estimate))
         }
         if (base != null) mutable.update { it.copy(analysis = base) }
         val records = withContext(c.io) { runCatching { Insights.recordsFor(c.insights.board(), id) }.getOrNull() }
@@ -363,9 +365,10 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
     private val mutable = MutableStateFlow(YouUi())
     val state: StateFlow<YouUi> = mutable
 
-    private fun signedIn() = runCatching { c.tokens.refreshToken != null }.getOrDefault(false)
+    private fun signedIn() = c.syncSettings.enabled && runCatching { c.tokens.refreshToken != null }.getOrDefault(false)
 
     private var offer: com.recoveredfitness.app.sync.MigrationPreview? = null
+    private var offerAccount: String? = null
 
     /** Reads the outbox, membership and token state on the IO dispatcher and publishes the result; the main thread never touches the database for it. */
     private suspend fun publishSync(message: String? = null, busy: Boolean = false) {
@@ -378,7 +381,8 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
         val counts = runCatching { c.sync.outbox.counts() }.getOrNull()
         val failures = if (counts != null && counts.failed > 0) runCatching { c.sync.outbox.failures().map { "${it.first}: ${it.second}" } }.getOrDefault(emptyList()) else emptyList()
         val localOnly = if (s.enabled) runCatching { c.sync.membership.localOnlyCount() }.getOrDefault(0) else 0
-        return SyncUi(s.enabled, s.baseUrl ?: "", signedIn(), s.lastReport, busy, message, counts?.pending ?: 0, counts?.failed ?: 0, failures, localOnly, offer)
+        return SyncUi(s.enabled, s.baseUrl ?: "", signedIn(), s.lastReport, busy, message, counts?.pending ?: 0, counts?.failed ?: 0, failures, localOnly,
+            offer.takeIf { s.enabled && offerAccount != null && offerAccount == s.accountKey })
     }
 
     fun refresh() = viewModelScope.launch {
@@ -448,8 +452,10 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
             publishSync("Sign in failed: $problem.$keep")
             return@launch
         }
-        withContext(c.io) { commitSession(base, key, candidate) }
+        val commit = withContext(c.io) { runCatching { commitSession(base, key, candidate) } }
+        if (commit.isFailure) { publishSync("Could not save the session. Sign in again to resume sync."); return@launch }
         val preview = withContext(c.io) { c.sync.previewLocalMigration() }
+        offerAccount = key
         offer = preview.takeIf { !it.isEmpty }
         val note = if (offer != null) " This device holds ${preview.activities} activities that are not in any account. Nothing has been uploaded; choose whether to upload them." else ""
         publishSync((if (switched) "Signed in to a different account or server. The previous account's data on this device was not uploaded." else "Signed in. Sync is on.") + note)
@@ -457,24 +463,26 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
 
     /** Replaces the stored session by the authenticated candidate, switches the bookkeeping scope, then ends the old server session on a best effort basis. */
     private fun commitSession(base: String, key: String, candidate: com.recoveredfitness.core.sync.InMemoryTokenStore) {
-        val oldUrl = c.syncSettings.baseUrl
-        val old = runCatching { com.recoveredfitness.core.sync.InMemoryTokenStore(c.tokens.accessToken, c.tokens.refreshToken) }.getOrNull()
-        c.tokens.accessToken = candidate.accessToken; c.tokens.refreshToken = candidate.refreshToken
-        c.sync.enable(base, key)
-        if (old?.refreshToken != null && oldUrl != null) runCatching { syncServer(oldUrl, old).logout() }
+        val (oldUrl, old) = c.sync.replaceSession(base, key, candidate)
+        if (old.refreshToken != null && oldUrl != null) runCatching { syncServer(oldUrl, old).logout() }
     }
 
     /** The user accepted the consent dialog: queues the local-only activities, and optionally workouts, plans, the goal and the profile, for the signed in account. */
     fun confirmMigration(includeDocuments: Boolean) = viewModelScope.launch {
+        val account = offerAccount.takeIf { offer != null } ?: return@launch
         publishSync(busy = true)
-        val queued = withContext(c.io) { runCatching { c.sync.migrateLocalData(null, includeDocuments) } }
+        val queued = withContext(c.io) { runCatching { c.sync.migrateLocalData(null, includeDocuments, account) } }
         offer = null
         publishSync(queued.fold({ "Queued $it activities for upload to this account." }, { e -> "Could not queue: ${e.message}" }))
     }
 
     /** Shows the consent dialog again (for example after choosing Not now). */
     fun showMigrationOffer() = viewModelScope.launch {
-        offer = withContext(c.io) { c.sync.previewLocalMigration() }.takeIf { !it.isEmpty }
+        val (account, preview) = withContext(c.io) {
+            c.sync.withSession { c.syncSettings.accountKey to c.sync.previewLocalMigration() }
+        }
+        offerAccount = account
+        offer = preview.takeIf { !it.isEmpty }
         publishSync()
     }
 
@@ -512,7 +520,7 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
      * With [removeAccountData] the activities that the server has acknowledged are removed from this device; anything still queued or failed is kept as local.
      */
     fun signOut(removeAccountData: Boolean = false) = viewModelScope.launch {
-        val (ended, removed) = withContext(c.io) { val e = endCurrentSession(); e to c.sync.signedOut(removeAccountData) }
+        val (ended, removed) = withContext(c.io) { c.sync.withSession { endCurrentSession() to c.sync.signedOut(removeAccountData) } }
         offer = null
         val data = if (removeAccountData) "$removed activities that the server holds were removed from this device; anything not yet uploaded was kept." else "Activities on this device are unchanged. Those that belong to this account stay tied to it and are not offered to another account."
         val message = if (ended) "Signed out and the server session was ended. Sync is off. $data"
@@ -522,24 +530,35 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
 
     /** Deletes the account and everything it holds on the server. Needs the password. Local data is kept unless [removeAccountData]. A refusal changes nothing. */
     fun deleteAccount(password: String, removeAccountData: Boolean) = viewModelScope.launch {
-        val (url, hasSession) = withContext(c.io) { c.syncSettings.baseUrl to signedIn() }
-        if (url == null || !hasSession) { publishSync("Sign in first."); return@launch }
         publishSync(busy = true)
-        val problem = withContext(c.io) { syncServer(url, c.tokens).deleteAccount(password) }
+        val (problem, removed) = withContext(c.io) {
+            c.sync.withSession {
+                val url = c.syncSettings.baseUrl
+                val error = if (url == null || !signedIn()) "Sign in first." else syncServer(url, c.tokens).deleteAccount(password)
+                if (error != null) error to 0 else {
+                    c.sync.disable()
+                    runCatching { c.tokens.accessToken = null; c.tokens.refreshToken = null }
+                    null to c.sync.accountDeleted(removeAccountData)
+                }
+            }
+        }
         if (problem != null) { publishSync("Account was not deleted: $problem"); return@launch }
-        val removed = withContext(c.io) { runCatching { c.tokens.accessToken = null; c.tokens.refreshToken = null }; c.sync.accountDeleted(removeAccountData) }
         offer = null
         publishSync("The account and its data were deleted on the server. " + if (removeAccountData) "$removed activities were also removed from this device." else "Activities on this device are unchanged and are no longer connected to any account.")
     }
 
     /** Deletes what the account has synchronized (activities, workouts, plans, goal, profile) but keeps the account. The copies on this device stay as local-only. */
     fun deleteSyncedData(password: String) = viewModelScope.launch {
-        val (url, hasSession) = withContext(c.io) { c.syncSettings.baseUrl to signedIn() }
-        if (url == null || !hasSession) { publishSync("Sign in first."); return@launch }
         publishSync(busy = true)
-        val problem = withContext(c.io) { syncServer(url, c.tokens).deleteSyncedData(password) }
+        val problem = withContext(c.io) {
+            c.sync.withSession {
+                val url = c.syncSettings.baseUrl
+                val error = if (url == null || !signedIn()) "Sign in first." else syncServer(url, c.tokens).deleteSyncedData(password)
+                if (error == null) c.sync.syncedDataDeleted()
+                error
+            }
+        }
         if (problem != null) { publishSync("Synchronized data was not deleted: $problem"); return@launch }
-        withContext(c.io) { c.sync.syncedDataDeleted() }
         publishSync("Synchronized data was deleted on the server. Activities on this device are unchanged and are now local-only.")
     }
 

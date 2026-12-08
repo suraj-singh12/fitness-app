@@ -18,6 +18,7 @@ import com.recoveredfitness.core.sync.FeedEntry
 import com.recoveredfitness.core.sync.DocumentSyncEngine
 import com.recoveredfitness.core.sync.DocumentTransport
 import com.recoveredfitness.core.sync.HttpSyncTransport
+import com.recoveredfitness.core.sync.InMemoryTokenStore
 import com.recoveredfitness.core.sync.RemoteChangeApplier
 import com.recoveredfitness.core.sync.SyncEngine
 import com.recoveredfitness.core.sync.SyncOutcome
@@ -36,6 +37,19 @@ class SyncSettings(context: Context) {
     /** Hash of the server address and email the current sync bookkeeping belongs to; null when signed out. Every queue, version and cursor is stored under this scope. */
     var accountKey: String? get() = prefs.getString("account_key", null); set(v) { prefs.edit().putString("account_key", v).apply() }
     var lastReport: String? get() = prefs.getString("last_report", null); set(v) { prefs.edit().putString("last_report", v).apply() }
+
+    internal fun suspendSession() {
+        check(prefs.edit().putBoolean("enabled", false).commit()) { "Could not suspend synchronization" }
+    }
+
+    internal fun activateSession(url: String, key: String?) {
+        val edit = prefs.edit().putString("base_url", url).putString("account_key", key).putBoolean("enabled", true)
+        if (accountKey != key) edit.remove("last_report")
+        if (!edit.commit()) {
+            prefs.edit().putBoolean("enabled", false).apply()
+            error("Could not activate synchronization")
+        }
+    }
 }
 
 fun interface SyncScheduler { fun schedule() }
@@ -91,18 +105,20 @@ class SyncCoordinator(
     private fun dtoOf(id: String) = store.loadActivity(id)?.let { ActivityDtoMapper.toDto(it, sensors.samplesFor(id), settings.deviceId) }
 
     /** A recording finished while signed in with sync on is sent to the account the user is signed in to. Without sync it stays local-only. */
-    fun onActivitySaved(id: String) {
-        if (!settings.enabled) return
+    fun onActivitySaved(id: String): Unit = synchronized(scopeLock) {
+        if (!settings.enabled) return@synchronized
         dtoOf(id)?.let { membership.add(id, "NEW_WHILE_SYNCING"); offlineEngine().enqueueCreate(it); scheduler.schedule() }
+        Unit
     }
 
-    fun onMetadataEdited(id: String) {
-        if (!settings.enabled || !membership.isMember(id) || outbox.latestVersion(id) == null) return
+    fun onMetadataEdited(id: String): Unit = synchronized(scopeLock) {
+        if (!settings.enabled || !membership.isMember(id) || outbox.latestVersion(id) == null) return@synchronized
         dtoOf(id)?.let { offlineEngine().enqueueEdit(it); scheduler.schedule() }
+        Unit
     }
 
     /** Local deletion is propagated as a tombstone only for activities that belong to the signed in account and that the server knows about or has been sent. */
-    fun onDeleted(ids: List<String>) {
+    fun onDeleted(ids: List<String>) = synchronized(scopeLock) {
         if (!settings.enabled) return
         val known = ids.filter { membership.isMember(it) && outbox.latestVersion(it) != null }
         known.forEach { offlineEngine().enqueueDelete(it, nowMillis()) }
@@ -147,10 +163,33 @@ class SyncCoordinator(
      * the user returns to an account) and turns sync on. It never queues existing local activities: those are offered by [previewLocalMigration] and uploaded only
      * by [migrateLocalData]. The queue of another account stays on the device and is not touched.
      */
-    fun enable(baseUrl: String, accountKey: String? = null) {
-        if (settings.accountKey != accountKey) { isolateDocuments(); settings.accountKey = accountKey; settings.lastReport = null }
-        settings.baseUrl = baseUrl; settings.enabled = true
+    fun enable(baseUrl: String, accountKey: String? = null) = withSession {
+        synchronized(scopeLock) { activate(baseUrl, accountKey) }
         scheduler.schedule()
+    }
+
+    private fun activate(baseUrl: String, accountKey: String?) {
+        if (settings.accountKey != accountKey) isolateDocuments()
+        settings.activateSession(baseUrl, accountKey)
+    }
+
+    /** Workers and account operations share this lock across coordinator instances in the app process. */
+    internal fun <T> withSession(block: () -> T): T = synchronized(sessionLock, block)
+
+    internal fun replaceSession(baseUrl: String, accountKey: String, candidate: TokenStore): Pair<String?, TokenStore> = withSession {
+        val access = checkNotNull(candidate.accessToken)
+        val refresh = checkNotNull(candidate.refreshToken)
+        val previous = if (settings.enabled) settings.baseUrl to InMemoryTokenStore(tokens.accessToken, tokens.refreshToken)
+            else null to InMemoryTokenStore()
+        synchronized(scopeLock) {
+            // A crash between the two preference files must leave sync disabled on disk.
+            settings.suspendSession()
+            if (tokens is TokenVault) tokens.replaceSession(access, refresh)
+            else { tokens.accessToken = access; tokens.refreshToken = refresh }
+            activate(baseUrl, accountKey)
+        }
+        scheduler.schedule()
+        previous
     }
 
     fun previewLocalMigration(): MigrationPreview = membership.preview()
@@ -159,8 +198,9 @@ class SyncCoordinator(
      * The user's informed consent to upload what is local-only to the signed in account. Queues the chosen activities ([ids] null means all local-only ones) and,
      * when [includeDocuments], marks workouts, plans, the goal and the profile for upload. The consent is recorded. Returns the number of activities queued.
      */
-    fun migrateLocalData(ids: List<String>? = null, includeDocuments: Boolean = false): Int {
+    fun migrateLocalData(ids: List<String>? = null, includeDocuments: Boolean = false, expectedAccountKey: String? = null): Int = synchronized(scopeLock) {
         check(settings.enabled) { "sign in first" }
+        check(expectedAccountKey == null || settings.accountKey == expectedAccountKey) { "account changed; review the upload again" }
         val preview = membership.preview()
         val candidates = membership.localOnlyIds().let { all -> if (ids == null) all else all.filter { it in ids.toSet() } }
         var queued = 0
@@ -173,24 +213,24 @@ class SyncCoordinator(
             if (preview.withPowerOrCadence > 0) "power/cadence" else null, if (includeDocuments) "workouts, plans, goal, profile" else null).joinToString(",")
         membership.logConsent(queued, if (includeDocuments) preview.documents else 0, categories)
         scheduler.schedule()
-        return queued
+        queued
     }
 
     /** Sync stops. Tokens are the caller's concern. Bookkeeping is kept under the account scope, which is released so nothing is attributed to the next account. */
-    fun disable() { settings.enabled = false }
+    fun disable() = synchronized(scopeLock) { settings.suspendSession() }
 
     /**
      * Sign out. [removeAccountData] also removes this account's activities from the device, but only those the server has acknowledged (nothing queued or failed);
      * the rest stay on the device as local-only. The account's queue, versions and cursors are dropped in that case. Returns how many activities were removed.
      */
-    fun signedOut(removeAccountData: Boolean): Int {
+    fun signedOut(removeAccountData: Boolean): Int = withSession { synchronized(scopeLock) {
         val key = settings.accountKey
         settings.enabled = false
         var removed = 0
         if (removeAccountData && key != null) removed = purgeScope(key)
         settings.accountKey = null; settings.lastReport = null
-        return removed
-    }
+        removed
+    } }
 
     private fun purgeScope(key: String): Int {
         val db = database.readableDatabase
@@ -215,16 +255,18 @@ class SyncCoordinator(
     }
 
     /** After the server confirmed deletion of the synchronized data: this device keeps its copies as local-only and starts the account from empty bookkeeping. */
-    fun syncedDataDeleted() {
+    fun syncedDataDeleted() = synchronized(scopeLock) {
         val key = settings.accountKey ?: ""
         clearScope(key); isolateDocuments(); settings.lastReport = null
     }
 
     /** The user pressed Retry on failed changes: they get a fresh retry budget and a sync run is requested. */
-    fun retryFailed(): Int { val n = outbox.retryFailed(); if (n > 0 && settings.enabled) scheduler.schedule(); return n }
+    fun retryFailed(): Int = synchronized(scopeLock) {
+        outbox.retryFailed().also { if (it > 0 && settings.enabled) scheduler.schedule() }
+    }
 
     /** Discards failed changes. The activities stay on the device and remain members of the account; they are not sent again unless edited. */
-    fun discardFailed() { outbox.clearFailed() }
+    fun discardFailed() = synchronized(scopeLock) { outbox.clearFailed() }
 
     fun hasPendingWork(): Boolean = outbox.counts().let { it.pending + it.failed > 0 }
 
@@ -233,9 +275,9 @@ class SyncCoordinator(
 
     val documents by lazy { AppDocumentStore(database, scope = scope) }
 
-    fun runOnce(transport: SyncTransport? = null): SyncReport {
+    fun runOnce(transport: SyncTransport? = null): SyncReport = withSession {
         val url = settings.baseUrl
-        if (!settings.enabled || (transport == null && url == null)) return SyncReport(SyncOutcome.OK, detail = "sync is off")
+        if (!settings.enabled || (transport == null && url == null)) return@withSession SyncReport(SyncOutcome.OK, detail = "sync is off")
         val t = transport ?: transportFactory(url!!, tokens)
         val activities = engine(t).runOnce()
         // Documents follow activities. A run that already needs a sign in does not try again with the same token.
@@ -245,10 +287,13 @@ class SyncCoordinator(
         settings.lastReport = "${report.outcome}: accepted=${report.accepted} duplicates=${report.duplicates} conflicts=${report.conflictsResolved} rejected=${report.rejected} pulled=${report.pulled}" +
             (report.detail?.let { " ($it)" } ?: "") +
             (docs?.let { "; documents: sent=${it.pushed + it.deleted} received=${it.pulled} conflicts=${it.conflicts}" + it.notes.joinToString("") { n -> "\n$n" } } ?: "")
-        return report
+        report
     }
 
     companion object {
+        private val sessionLock = Any()
+        private val scopeLock = Any()
+
         fun from(context: Context, database: RecoveredFitnessDatabase) = SyncCoordinator(database, SyncSettings(context.applicationContext), TokenVault(context.applicationContext), WorkManagerSyncScheduler(context.applicationContext))
     }
 }

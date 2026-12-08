@@ -143,7 +143,7 @@ paths:
                 type: object
                 required: [schemaVersion, changes, nextRevision, hasMore]
                 properties:
-                  schemaVersion: { type: integer, const: 1 }
+                  schemaVersion: { type: integer, enum: [1] }
                   nextRevision: { type: integer, format: int64 }
                   hasMore: { type: boolean }
                   changes:

@@ -17,3 +17,14 @@ Record of the tools and archives the reference study asked for, what was tried a
 
 - No execution of the reference app, no network contact with any reference service, no bypass of any protection.
 - No code, strings, colours, assets, endpoints with credentials or keys were copied into the repository.
+
+## Codex Cloud product continuation
+
+The isolated investigation directory contains all 17 published documents at research revision `4f62dbb79c41ee628e07db5c445d5e520e1524ff`. The Cloud egress proxy denied the owner-provided Google Drive endpoint with HTTP 403 and transferred zero bytes. The Kiro copy and its extracted outputs are outside this machine. The digest above describes the earlier Kiro observation.
+
+| Engineering question | Tool and evidence | Conclusion and decision |
+|---|---|---|
+| Do the compiled recording component and its visible lifecycle hooks match the ownership described in the recording ADR? | REA 7.0.0 `inspect_android_class` on the independent integration APK. APK SHA-256 `eef750e8c6a94b9ef834e5b83f864cd7e9d40f25bcfe79060fd6342f3420811a`. Evidence ID `ev_1e3340c4fbcb499590bbd237e2cb80d8553d1c8db5c759e5a3f1a58993e9825a`. Craft Anything 0.6.1 inspected the same APK with `android_components_list`. | Static evidence confirms the recording service class and its non-exported component. The source and existing worker/recovery tests support retaining the recording architecture. Kill, reboot and foreground deadlines remain device gates. |
+| Can a runner compare load and hills without guessing a proprietary formula? | Published investigation `DATA_AVAILABILITY_MATRIX.md` and `REFERENCE_CAPABILITY_CATALOGUE.md`, plus public training-load and running-cost methods. | Reference evidence supports the need for visible analysis with clear data limits. Independent implementation provides separate load models and optional grade-adjusted pace. Numerical behavior follows the documented algorithms and synthetic tests. |
+
+Both tools initialized and ran via local stdio MCP. Native managed registration still requires a client configuration change.

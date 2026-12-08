@@ -10,7 +10,7 @@ Implemented and verified by automated tests (552 tests, 0 failures, also from a 
 - Authoritative foreground recording service with a single ordered persistence worker (no database work on the main thread), pure state machine, quality gate, pause, auto-pause, laps, interruption recovery, twelve sports, manual entry and session RPE.
 - Incremental SQLite persistence, transactional storage and explicit migrations through schema v14.
 - Compose five-tab UI (Today, Activities, Record, Training, You) with sensors, routes, import, Health Connect and settings screens. The old View `MainActivity` is gone; the launcher is `ui/AppActivity`.
-- Activity detail with charts and a map cursor, Insights (training load with an interactive chart, personal bests, critical speed and power, zones, race estimates, drift, decoupling) with insufficiency states.
+- Activity detail with charts and a map cursor, Insights (separate RPE, Edwards and Banister load trends, grade-adjusted running pace, personal bests, critical speed and power, zones, race estimates, drift, decoupling) with insufficiency states.
 - Workouts, plans, month calendar, adherence and recovery weeks, with step guidance and cues.
 - MapLibre track rendering with offline geometry fallback and opt-in online tiles.
 - GPX, TCX and FIT (independent subset) import and export from the activity detail, privacy zones and start/end hiding on export, full JSON export, encrypted backup.
@@ -21,7 +21,7 @@ Implemented and verified by automated tests (552 tests, 0 failures, also from a 
 
 Not accepted: everything that needs a device or a deployment. No physical device or accelerated emulator was available. Unverified: real recording, permissions, process death and reboot recovery, GPS accuracy, BLE sensors, Health Connect provider, map rendering, accessibility, battery and thermal behaviour, Keystore and WorkManager, release signing, Docker image and production backend deployment. See `docs/verification/acceptance-status.md`.
 
-Not built: social features, route planning, offline map packs, grade-adjusted pace, spoken cues, lap export, per-account training documents (issue #15). Database encryption was evaluated and not implemented (ADR 0016). The privacy policy is a draft with items for the owner.
+Not built: social features, route planning, offline map packs, spoken cues, lap export, per-account training documents (issue #15). Database encryption was evaluated and not implemented (ADR 0016). The privacy policy is a draft with items for the owner.
 
 ## Build and test
 
@@ -65,4 +65,4 @@ APKs: install `app/build/outputs/apk/debug/app-universal-debug.apk`; the unsigne
 
 ## Mandatory boundary rules
 
-Do not copy proprietary implementation, assets, credentials or access-control mechanisms. Do not contact proprietary backends or use real user data. Do not claim equivalence. Keep original observations immutable unless the user explicitly deletes an activity. The reference study is recorded in `docs/reference/reference-derived-understanding.md` and `docs/reference/reference-reconciliation.md` (apktool and jadx output kept outside the repository, structure only); REA and ArtCraft-REA were not available and nothing is attributed to them.
+Do not copy proprietary implementation, assets, credentials or access-control mechanisms. Do not contact proprietary backends or use real user data. Do not claim equivalence. Keep original observations immutable unless the user explicitly deletes an activity. The reference study is recorded in `docs/reference/reference-derived-understanding.md` and `docs/reference/reference-reconciliation.md` (apktool and jadx output kept outside the repository, structure only); REA and Craft Anything are available through local Codex Cloud stdio adapters. See `docs/reference/reference-tool-availability.md` for which APK each probe used.

@@ -19,7 +19,7 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | GPS accuracy per sport | awaiting device | none | D-07, D-08 | #2 |
 | Persistence, migrations v1 to v14, transactional save | automated only | Robolectric with real SQLite fixtures (reconstructed, not from shipped builds) | D-18 | #3 |
 | Compose UI, five tabs, navigation | automated only | Robolectric Compose tests, compiled androidTest | D-01, D-09, D-20, D-22 | #3, #6 |
-| Training intelligence screens (zones, power, race estimates, load chart, recovery rules) | automated only | Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md` | D-23 to D-28, D-20 | #4, #6 |
+| Training intelligence screens (zones, power, race estimates, separate load models, grade-adjusted pace, recovery rules) | automated only | Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md` | D-23 to D-28, D-20 | #4, #6 |
 | Accessibility (TalkBack, scanner, font scale, rotation) | awaiting device | contrast calculated, semantics tested | D-20 | #6 |
 | MapLibre rendering, attribution, offline style | awaiting device | style and GeoJSON unit tests | D-09, D-10 | #1 |
 | Tile provider, offline packs | awaiting owner | none chosen | decision | #1 |
@@ -45,8 +45,8 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | Item | Status |
 |---|---|
 | Original investigation archive (`fitness-product-investigation.zip`) | unavailable to the engineering team. Nothing was fabricated from it |
-| Reference XAPK | the owner's local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). A second copy shared by Drive link was not fetched. No code, asset or credential from it is in the repository |
-| REA and ArtCraft-REA | not installed in the build environment and not obtainable from a documented source, so not used. No result is attributed to them |
+| Reference XAPK | the owner's local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). The Drive copy returned proxy HTTP 403 in Codex Cloud. No code, asset or credential from it is in the repository |
+| REA and Craft Anything | verified local MCP in Codex Cloud. APK inspection in this continuation targeted the independent build. |
 | Decompilation | performed in FEAT-001 of task-pr14-completion with apktool and jadx, output outside the repository, structure only (`docs/reference/reference-reconciliation.md`) |
 | Dynamic analysis, execution, network contact with the reference service | not performed |
 

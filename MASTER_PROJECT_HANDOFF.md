@@ -2,6 +2,21 @@
 
 This is the current-state entry point. Read it after `README.md` and `START_HERE.md`.
 
+## Product continuation tracker
+
+Base: integration and PR #14 head `14ccc2a579c5b9097cb9947300d6f6ef50f45a9e`. Working branch: `codex/product-continuation`, targeting `product/integration`.
+
+| Work | Reconciliation and current state |
+|---|---|
+| Recording and persistence | Existing service, FIFO persistence and atomic finalization retained. Reviewed source, previous regression evidence and the compiled service in REA. Foreground timing, physical reboot and sensor acceptance require Android runtime. |
+| Account session and activity sync | Fixed a mixed credential/account-scope window during concurrent or interrupted replacement. Activity queues stay scoped. OI-154 document ownership, OI-155 RPE/laps in sync and OI-159 explicit legacy reconciliation remain open. |
+| Training user journeys | Replaced mixed-scale trends with selectable Session RPE, Edwards and Banister trends. Added grade-adjusted pace to outdoor running activity analysis. Synthetic and Compose checks cover the modified journeys. |
+| Backend and API | Preserved existing Ktor, PostgreSQL and deployment shape. Corrected the OpenAPI 3.0 schema and ran its validator. OI-126 tombstone-safe pruning and OI-160 durable document retry remain open. |
+| Workouts, backup, coaching and visual quality | Existing implementation retained. OI-130 training documents in backups, OI-136 spoken cues/lap export and OI-141 per-plan and reviewed recovery rules remain open. Visual acceptance needs a compatible Android runtime. |
+| Reference | Seventeen documents read from the isolated research export. Drive egress denied. REA/Craft evidence in this milestone is from the independent APK. See `docs/reference/reference-tool-availability.md`. |
+
+Immediate continuation: scope workouts, plans, goal and athlete profile to the account and server while preserving local-only documents. Add migration fixtures and safe handling for ambiguous pre-migration copies before enabling durable per-document retries or server pruning.
+
 ## Repository and branches
 
 - Canonical repository: `https://github.com/suraj-singh12/fitness-app`. Default branch `main` (published sanitized baseline, tag `engineering-baseline-1`).

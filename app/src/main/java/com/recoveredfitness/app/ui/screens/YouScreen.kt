@@ -99,6 +99,7 @@ private fun ProfileSection(ui: YouUi, onSave: (AthleteProfile) -> Unit) {
         OutlinedTextField(ftp, { ftp = it }, label = { Text("Cycling FTP (W)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(pace, { pace = it }, label = { Text("Running threshold pace (seconds per km)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(birth, { birth = it }, label = { Text("Birth year") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        Text("Banister TRIMP coefficient", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(null to "Not set", "MALE" to "Male", "FEMALE" to "Female").forEach { (v, label) ->
                 androidx.compose.material3.FilterChip(sex == v, { sex = v }, label = { Text(label) })

@@ -8,11 +8,19 @@ import com.recoveredfitness.core.sync.ChangeStatus
 import com.recoveredfitness.core.sync.ChangesResponse
 import com.recoveredfitness.core.sync.FeedEntry
 import com.recoveredfitness.core.sync.HttpSyncTransport
+import com.recoveredfitness.core.sync.InMemoryTokenStore
 import com.recoveredfitness.core.sync.PushRequest
 import com.recoveredfitness.core.sync.PushResponse
 import com.recoveredfitness.core.sync.SyncOutcome
 import com.recoveredfitness.core.sync.SyncTransport
 import com.recoveredfitness.core.sync.TransportResult
+import com.recoveredfitness.core.sync.TokenStore
+import com.recoveredfitness.app.sync.SyncCoordinator
+import com.recoveredfitness.app.sync.SyncSettings
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -136,6 +144,80 @@ class AccountIsolationTest {
         signIn("a@example.org")
         assertEquals(1, container.sync.outbox.counts().pending)
         assertEquals(1, container.sync.runOnce(t).accepted)
+    }
+
+    @Test fun `interrupted credential replacement leaves sync disabled and preserves the old account queue`() {
+        signIn("a@example.org")
+        save("pending"); container.sync.onActivitySaved("pending")
+        val oldKey = container.syncSettings.accountKey
+        val failing = object : TokenStore {
+            override var accessToken: String?
+                get() = tokens.accessToken
+                set(value) { tokens.accessToken = value }
+            override var refreshToken: String?
+                get() = tokens.refreshToken
+                set(_) { error("storage interrupted") }
+        }
+        val switching = SyncCoordinator(container.database, SyncSettings(container.context), failing, {})
+        val newKey = switching.accountKeyFor(url, "b@example.org")
+        assertTrue(runCatching {
+            switching.replaceSession(url, newKey, InMemoryTokenStore("acc-b", "ref-b"))
+        }.isFailure)
+        assertFalse(SyncSettings(container.context).enabled)
+        assertEquals(oldKey, container.syncSettings.accountKey)
+        val transport = Fake()
+        assertEquals("sync is off", container.sync.runOnce(transport).detail)
+        assertTrue(transport.sent.isEmpty())
+        assertEquals(1, container.sync.outbox.counts().pending)
+    }
+
+    @Test fun `consent shown for a previous account cannot queue data into the replacement account`() {
+        save("local")
+        signIn("a@example.org")
+        val account = container.syncSettings.accountKey!!
+        container.sync.replaceSession(url, container.sync.accountKeyFor(url, "b@example.org"),
+            InMemoryTokenStore("acc-b", "ref-b"))
+        assertTrue(runCatching { container.sync.migrateLocalData(expectedAccountKey = account) }.isFailure)
+        assertEquals(0, container.sync.outbox.counts().pending)
+        assertEquals(1, container.sync.previewLocalMigration().activities)
+    }
+
+    @Test fun `account switch waits for a running sync from another coordinator before changing its credentials`() {
+        signIn("a@example.org")
+        save("pending"); container.sync.onActivitySaved("pending")
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val switching = CountDownLatch(1)
+        val worker = SyncCoordinator(container.database, SyncSettings(container.context), tokens, {})
+        val fake = Fake()
+        val delayed = object : SyncTransport by fake {
+            override fun push(request: PushRequest): TransportResult<PushResponse> {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                assertEquals("acc-a@example.org", tokens.accessToken)
+                return fake.push(request)
+            }
+        }
+        val threads = Executors.newFixedThreadPool(2)
+        try {
+            val run = threads.submit<Int> { worker.runOnce(delayed).accepted }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val next = threads.submit {
+                switching.countDown()
+                container.sync.replaceSession(url, container.sync.accountKeyFor(url, "b@example.org"),
+                    InMemoryTokenStore("acc-b", "ref-b"))
+            }
+            assertTrue(switching.await(5, TimeUnit.SECONDS))
+            assertTrue(runCatching { next.get(200, TimeUnit.MILLISECONDS) }.exceptionOrNull() is TimeoutException)
+            release.countDown()
+            assertEquals(1, run.get(5, TimeUnit.SECONDS))
+            next.get(5, TimeUnit.SECONDS)
+            assertEquals("acc-b", tokens.accessToken)
+            assertEquals(0, container.sync.outbox.counts().pending)
+        } finally {
+            release.countDown()
+            threads.shutdownNow()
+        }
     }
 
     @Test fun `an upgraded version 13 install signing in as a different account does not hand the old queue, versions or memberships to it`() {

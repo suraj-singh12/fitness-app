@@ -199,15 +199,15 @@ def cases():
     edwards = sum(z * s for z, s in enumerate(zsec)) / 60.0
     covered = sum(1 for x in g if x is not None)
 
-    def banister(b):
+    def banister(a, b):
         tot = 0.0
         for x in g:
             if x is None: continue
             r = min(1.0, max(0.0, (x - rest) / (hrmax - rest)))
-            tot += (1 / 60.0) * r * 0.64 * math.exp(b * r)
+            tot += (1 / 60.0) * r * a * math.exp(b * r)
         return tot
     c["hrLoad"] = {"samples": hr, "maxGapSec": 5, "endSec": 3600, "hrMax": hrmax, "hrRest": rest,
-                   "expected": {"edwards": edwards, "banisterMale": banister(1.92), "banisterFemale": banister(1.67),
+                   "expected": {"edwards": edwards, "banisterMale": banister(0.64, 1.92), "banisterFemale": banister(0.86, 1.67),
                                 "coverage": covered / 3600.0, "zoneSeconds": zsec}, "tolerance": 1e-9}
     # coverage-gated: only 50% of the window has HR data
     c["hrLoadSparse"] = {"samples": [(t, 150.0) for t in range(0, 1800)], "maxGapSec": 5, "endSec": 3600, "hrMax": hrmax}

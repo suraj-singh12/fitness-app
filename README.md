@@ -9,7 +9,7 @@ This repository is an engineering baseline, not a production release. It does no
 - Foreground GPS activity recording with start, pause, resume, lap, stop, discard, quality filtering, optional auto-pause and interruption recovery. Twelve sports, manual activity entry and session RPE.
 - Sport-aware distance, speed, pace, moving time, elevation and split calculations.
 - Incremental SQLite persistence (schema v14), explicit migrations, transactional saves, activity history, editing, deletion, goals and saved routes.
-- Compose five-tab UI (Today, Activities, Record, Training, You) with light and dark themes, activity charts with a map cursor, and Insights (training load with an interactive chart, personal bests, critical speed and power, zones, normalized power, race estimates, drift, decoupling).
+- Compose five-tab UI (Today, Activities, Record, Training, You) with light and dark themes, activity charts with a map cursor, and Insights (separate RPE, Edwards and Banister load trends, grade-adjusted running pace, personal bests, critical speed and power, zones, normalized power, race estimates, drift, decoupling).
 - Structured workouts, plans, a month calendar, adherence and recovery weeks, with step guidance and cues while recording.
 - MapLibre map rendering with privacy-preserving offline geometry and user-controlled online-tile opt-in.
 - GPX, TCX and FIT (independent subset) import and export, with sport and sub sport, laps, privacy zones and start/end hiding on export; full JSON export and passphrase-encrypted backup.

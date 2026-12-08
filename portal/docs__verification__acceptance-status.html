@@ -17,7 +17,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>GPS accuracy per sport</td><td>awaiting device</td><td>none</td><td>D-07, D-08</td><td>#2</td></tr>
 <tr><td>Persistence, migrations v1 to v14, transactional save</td><td>automated only</td><td>Robolectric with real SQLite fixtures (reconstructed, not from shipped builds)</td><td>D-18</td><td>#3</td></tr>
 <tr><td>Compose UI, five tabs, navigation</td><td>automated only</td><td>Robolectric Compose tests, compiled androidTest</td><td>D-01, D-09, D-20, D-22</td><td>#3, #6</td></tr>
-<tr><td>Training intelligence screens (zones, power, race estimates, load chart, recovery rules)</td><td>automated only</td><td>Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md`</td><td>D-23 to D-28, D-20</td><td>#4, #6</td></tr>
+<tr><td>Training intelligence screens (zones, power, race estimates, separate load models, grade-adjusted pace, recovery rules)</td><td>automated only</td><td>Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md`</td><td>D-23 to D-28, D-20</td><td>#4, #6</td></tr>
 <tr><td>Accessibility (TalkBack, scanner, font scale, rotation)</td><td>awaiting device</td><td>contrast calculated, semantics tested</td><td>D-20</td><td>#6</td></tr>
 <tr><td>MapLibre rendering, attribution, offline style</td><td>awaiting device</td><td>style and GeoJSON unit tests</td><td>D-09, D-10</td><td>#1</td></tr>
 <tr><td>Tile provider, offline packs</td><td>awaiting owner</td><td>none chosen</td><td>decision</td><td>#1</td></tr>
@@ -42,8 +42,8 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <table>
 <tr><td>Item</td><td>Status</td></tr>
 <tr><td>Original investigation archive (`fitness-product-investigation.zip`)</td><td>unavailable to the engineering team. Nothing was fabricated from it</td></tr>
-<tr><td>Reference XAPK</td><td>the owner&#x27;s local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). A second copy shared by Drive link was not fetched. No code, asset or credential from it is in the repository</td></tr>
-<tr><td>REA and ArtCraft-REA</td><td>not installed in the build environment and not obtainable from a documented source, so not used. No result is attributed to them</td></tr>
+<tr><td>Reference XAPK</td><td>the owner&#x27;s local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). The Drive copy returned proxy HTTP 403 in Codex Cloud. No code, asset or credential from it is in the repository</td></tr>
+<tr><td>REA and Craft Anything</td><td>verified local MCP in Codex Cloud. APK inspection in this continuation targeted the independent build.</td></tr>
 <tr><td>Decompilation</td><td>performed in FEAT-001 of task-pr14-completion with apktool and jadx, output outside the repository, structure only (`docs/reference/reference-reconciliation.md`)</td></tr>
 <tr><td>Dynamic analysis, execution, network contact with the reference service</td><td>not performed</td></tr>
 </table>
