@@ -117,8 +117,13 @@ object Insights {
     fun activityLoad(a: InsightInput, source: LoadSource, hrMax: Double?, hrRest: Double? = null, sex: Sex? = null): Metric<Double> =
         when (source) {
             LoadSource.SESSION_RPE -> TrainingLoad.sessionRpe(a.sessionRpe?.toDouble(), a.activeSec)
-            LoadSource.EDWARDS_TRIMP -> TrainingLoad.edwardsTrimp(hrSegments(a), a.activeSec, hrMax)
-            LoadSource.BANISTER_TRIMP -> TrainingLoad.banisterTrimp(hrSegments(a), a.activeSec, hrRest, hrMax, sex)
+            LoadSource.EDWARDS_TRIMP -> TrainingLoad.edwardsTrimp(
+                if (hrMax == null) emptyList() else hrSegments(a), a.activeSec, hrMax
+            )
+            LoadSource.BANISTER_TRIMP -> TrainingLoad.banisterTrimp(
+                if (hrMax == null || hrRest == null || sex == null) emptyList() else hrSegments(a),
+                a.activeSec, hrRest, hrMax, sex
+            )
         }
 
     /**

@@ -35,11 +35,10 @@ class InsightsRepository(private val c: AppContainer) {
     private var cachedBoard: PersonalBestBoard? = null
 
     fun inputs(): List<InsightInput> = c.activities.listActivities().map { s ->
-        val heartRates by lazy { c.sensors.heartRatesForSession(s.id).map { TimedReading(it.timestampMillis, it.beatsPerMinute.toDouble()) } }
         InsightInput(s.id, s.name, s.type, s.startedAtMillis, s.endedAtMillis, s.metrics.activeMillis, s.sessionRpe, s.manual,
             c.activities.loadTiming(s.id).pauses,
             { c.activities.loadActivity(s.id)?.points.orEmpty() },
-            { heartRates },
+            { c.sensors.heartRatesForSession(s.id).map { TimedReading(it.timestampMillis, it.beatsPerMinute.toDouble()) } },
             { c.sensors.samplesFor(s.id).filter { it.sensorType == "power" }.map { TimedReading(it.timestampMillis, it.value) } })
     }
 

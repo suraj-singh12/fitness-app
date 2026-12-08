@@ -91,6 +91,16 @@ class InsightsTest {
         assertTrue(r.loads.isEmpty()); assertEquals(1, r.activitiesWithoutLoad.size)
     }
 
+    @Test fun `models without the required profile avoid reading sensor history`() {
+        val start = millisOf(today)
+        val a = InsightInput("local", null, ActivityType.RUN, start, start + 60_000, 60_000, 6, false,
+            emptyList(), { emptyList() }, { error("heart-rate samples are unnecessary") }, { emptyList() })
+        val result = Insights.activityLoad(a, LoadSource.SESSION_RPE, null) as Metric.Value
+        assertEquals(6.0, result.value, 1e-9)
+        assertTrue(Insights.activityLoad(a, LoadSource.EDWARDS_TRIMP, null) is Metric.Insufficient)
+        assertTrue(Insights.activityLoad(a, LoadSource.BANISTER_TRIMP, 190.0) is Metric.Insufficient)
+    }
+
     @Test fun `monotony and strain appear once seven days are known`() {
         val list = (0..6).map { input("d$it", today.minusDays(it.toLong()), 1800, rpe = 3 + it % 3) }
         val r = Insights.trainingLoad(list, today, utc, null)
