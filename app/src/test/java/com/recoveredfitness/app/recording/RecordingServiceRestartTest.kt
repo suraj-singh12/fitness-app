@@ -47,10 +47,13 @@ class RecordingServiceRestartTest {
         db.close()
     }
 
+    private fun android.app.Service.settle() = (this as RecordingService).awaitIdleForTest { shadowOf(Looper.getMainLooper()).idle() }
+
     @Test
     fun `null intent with nothing to recover stops the service`() {
         val controller = Robolectric.buildService(RecordingService::class.java).create()
         controller.get().onStartCommand(null, 0, 1)
+        controller.get().settle()
         assertTrue(shadowOf(controller.get()).isStoppedBySelf)
     }
 
@@ -60,7 +63,7 @@ class RecordingServiceRestartTest {
         val controller = Robolectric.buildService(RecordingService::class.java).create()
         val service = controller.get()
         val result = service.onStartCommand(null, 0, 1)
-        shadowOf(Looper.getMainLooper()).idle()
+        service.settle()
         assertEquals(android.app.Service.START_STICKY, result)
         assertFalse(shadowOf(service).isStoppedBySelf)
         assertNotNull("foreground notification shown", shadowOf(service).lastForegroundNotification)
@@ -75,9 +78,12 @@ class RecordingServiceRestartTest {
         val controller = Robolectric.buildService(RecordingService::class.java).create()
         val service = controller.get()
         service.onStartCommand(null, 0, 1)
+        service.settle()
         service.onStartCommand(android.content.Intent(RecordingService.ACTION_PAUSE), 0, 2)
+        service.settle()
         val before = RecordingStateCenter.snapshot.value.points.size
         service.onLocationChanged(android.location.Location("gps").apply { latitude = 51.6; longitude = 0.0; time = System.currentTimeMillis(); accuracy = 5f })
+        service.settle()
         assertEquals(before, RecordingStateCenter.snapshot.value.points.size)
         val db = RecoveredFitnessDatabase(context)
         db.readableDatabase.rawQuery("SELECT COUNT(*) FROM recording_samples", null).use { it.moveToFirst(); assertEquals(before, it.getInt(0)) }
@@ -89,7 +95,9 @@ class RecordingServiceRestartTest {
         persistInterruptedRecording()
         val service = Robolectric.buildService(RecordingService::class.java).create().get()
         service.onStartCommand(null, 0, 1)
+        service.settle()
         service.onStartCommand(android.content.Intent(RecordingService.ACTION_DISCARD), 0, 2)
+        service.settle()
         assertTrue(RecordingStateCenter.snapshot.value.state == com.recoveredfitness.core.recording.RecordingState.RECORDING)
         assertFalse(RecordingStateCenter.consumeNotices().isEmpty())
     }

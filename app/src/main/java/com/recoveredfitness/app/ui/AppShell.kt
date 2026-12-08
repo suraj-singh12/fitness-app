@@ -51,7 +51,8 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 /** What the activity provides to the shell: recording commands, pickers, and a way to export one activity. */
 interface ShellHost : RecordActions, YouHost {
-    fun exportActivity(id: String): String?
+    /** Writes GPX and TCX files off the main thread and reports the message to show (null on failure) on the main thread. */
+    fun exportActivity(id: String, onDone: (String?) -> Unit)
     /** Writes the GPX of one activity and opens the system share sheet. */
     fun shareGpx(id: String)
     /** Opens the system screen for the files to import. The chosen file comes back through [ImportViewModel]. */
@@ -109,7 +110,7 @@ fun AppShell(
                     val ui by detail.state.collectAsState()
                     LaunchedEffect(ui.deleted) { if (ui.deleted) openActivity = null }
                     ActivityDetailScreen(ui, onBack = { openActivity = null }, onCursor = detail::setCursor, onSave = { n, no -> detail.saveMetadata(n, no) }, onDelete = detail::delete,
-                        onExport = { detail.setMessage(host.exportActivity(id) ?: "Export failed") }, onRpe = detail::setRpe,
+                        onExport = { host.exportActivity(id) { detail.setMessage(it ?: "Export failed") } }, onRpe = detail::setRpe,
                         onSaveRoute = detail::saveRoute, onShare = { host.shareGpx(id) }, onHealthPermissions = host::requestHealthPermissions, onHealthExport = detail::exportToHealth)
                 } else if (tool != null && tab == Tab.YOU) {
                     when (tool) {

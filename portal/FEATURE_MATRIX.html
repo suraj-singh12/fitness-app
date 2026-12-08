@@ -20,6 +20,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Domain validation</td><td>finite/range checks through module tests</td><td>implemented+automatically verified</td></tr>
 <tr><td>Recording state machine</td><td>JVM transition and interruption tests</td><td>implemented+automatically verified</td></tr>
 <tr><td>Authoritative service-to-UI state</td><td>`RecordingStateCenter`; compile and UI source evidence</td><td>implemented awaiting runtime</td></tr>
+<tr><td>Recording writes off the main thread (OI-148): one ordered persistence worker for checkpoints, finalization, discard and recovery; bounded sample backlog; service stays foreground until finalization completes</td><td>Robolectric tests `RecordingOffMainThreadTest`, `RecordingPersistenceFaultTest`, JVM `RecordingWorkerTest`. No device latency measurement</td><td>implemented+automatically verified, device latency awaiting hardware</td></tr>
 <tr><td>Foreground recording service</td><td>service/notification implementation</td><td>implemented awaiting runtime</td></tr>
 <tr><td>GPS/network provider fallback</td><td>service implementation</td><td>implemented awaiting runtime</td></tr>
 <tr><td>Location stale/future/accuracy ingestion gate</td><td>JVM tests</td><td>implemented+automatically verified</td></tr>

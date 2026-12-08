@@ -9,7 +9,9 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.recoveredfitness.app.ui.AppActivity
 import com.recoveredfitness.app.R
@@ -29,22 +31,33 @@ import com.recoveredfitness.core.recording.AutoPauseDetector
 import com.recoveredfitness.core.recording.LocationQualityGate
 import com.recoveredfitness.core.recording.RecordingState
 
-/** Android adapter for [RecordingController]. It owns location updates and the notification, nothing else. */
+/**
+ * Android adapter for [RecordingController]. It owns location updates and the notification, nothing else.
+ *
+ * Threading (OI-148): the main thread only receives Android callbacks, touches the LocationManager and the notification. Every call into
+ * [RecordingController], and so every database write, the finalization transaction and the track calculation, runs on [worker]. Results come
+ * back to the main thread through [main]. The service stays in the foreground until finalization has finished.
+ */
 class RecordingService : Service(), LocationListener {
     private val database by lazy { RecoveredFitnessDatabase(this) }
     private val controller by lazy {
         RecordingController(RecordingCheckpointStore(database), ActivityStore(database), RecoveryDiagnosticsStore(database), SystemRecordingClock(this),
             onActivitySaved = { id -> com.recoveredfitness.app.sync.SyncCoordinator.from(this, database).onActivitySaved(id) })
     }
+    private val worker = RecordingWorker(onTaskFailure = { RecordingStateCenter.postNotice("Recording storage error: ${it.message}") })
+    private val main = Handler(Looper.getMainLooper())
     private var locationManager: LocationManager? = null
-    private var recoveryResult: RecoveryResult = RecoveryResult.None
+    @Volatile private var recoveryResult: RecoveryResult = RecoveryResult.None
     private var tracking = false
-    private var autoPause: AutoPauseDetector? = null
+    private var finished = false // main thread only: no notification refresh once the service is finishing
+    private var droppedNotified = false // main thread only
+    private var autoPause: AutoPauseDetector? = null // worker thread only
+    @Volatile private var autoPausedNow = false
     private val prefs by lazy { RecordingPrefs(this) }
 
     override fun onCreate() {
         super.onCreate()
-        recoveryResult = controller.recover()
+        worker.command { recoveryResult = controller.recover() }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -52,8 +65,8 @@ class RecordingService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> startRecording(intent)
-            ACTION_PAUSE -> if (controller.pause()) { autoPause?.onManualStateChange(); updateNotification() }
-            ACTION_RESUME -> if (controller.resume()) { autoPause?.onManualStateChange(); updateNotification() }
+            ACTION_PAUSE -> worker.command { if (controller.pause()) { autoPause?.onManualStateChange(); autoPausedNow = false; updateNotification() } }
+            ACTION_RESUME -> worker.command { if (controller.resume()) { autoPause?.onManualStateChange(); autoPausedNow = false; updateNotification() } }
             ACTION_STOP -> stopRecording()
             ACTION_DISCARD -> discardRecording(intent.getBooleanExtra(EXTRA_CONFIRMED, false))
             null -> resumeAfterRestart()
@@ -63,10 +76,16 @@ class RecordingService : Service(), LocationListener {
 
     /** Sticky restart delivers a null intent: re-enter the foreground and resume location updates for the restored recording. */
     private fun resumeAfterRestart() {
-        if (!controller.isActive) { stopSelf(); return }
-        startForeground(1, notification(statusText()))
-        if (controller.snapshot.state == RecordingState.RECORDING && !beginLocationUpdates()) {
-            RecordingStateCenter.postNotice("Location updates could not be resumed after the restart. Open the app to stop or resume the recording.")
+        worker.command {
+            // Recovery was queued first in onCreate, so the controller already holds the restored recording here.
+            if (!controller.isActive) main.post { stopSelf() }
+            else main.post {
+                finished = false
+                startForeground(1, notification(statusText()))
+                if (RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING && !beginLocationUpdates()) {
+                    RecordingStateCenter.postNotice("Location updates could not be resumed after the restart. Open the app to stop or resume the recording.")
+                }
+            }
         }
     }
 
@@ -75,16 +94,18 @@ class RecordingService : Service(), LocationListener {
             RecordingStateCenter.postNotice("Recording not started: location permission is missing")
             stopSelf(); return
         }
-        if (!controller.isActive) {
-            val type = ActivityType.parse(intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "RUN").takeIf { it.recordable } ?: ActivityType.RUN
-            if (!controller.start(type)) { stopSelf(); return }
-        }
-        startForeground(1, notification(statusText()))
-        if (controller.snapshot.state == RecordingState.RECORDING && !beginLocationUpdates()) {
-            RecordingStateCenter.postNotice("Recording not started: no location provider is enabled")
-            controller.discard(confirmed = true)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+        val type = ActivityType.parse(intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "RUN").takeIf { it.recordable } ?: ActivityType.RUN
+        worker.command {
+            val ok = controller.isActive || controller.start(type)
+            main.post {
+                if (!ok) { stopSelf(); return@post }
+                finished = false
+                startForeground(1, notification(statusText()))
+                if (RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING && !beginLocationUpdates()) {
+                    RecordingStateCenter.postNotice("Recording not started: no location provider is enabled")
+                    worker.command { controller.discard(confirmed = true); main.post { finish() } }
+                }
+            }
         }
     }
 
@@ -109,50 +130,72 @@ class RecordingService : Service(), LocationListener {
         tracking = false
     }
 
-    private fun stopRecording() {
-        when (val outcome = controller.stop()) {
-            is StopOutcome.Saved, is StopOutcome.NotSaved -> {
-                endLocationUpdates()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
-            // The recording is intact; keep the service alive so the user can retry.
-            is StopOutcome.Failed -> updateNotification()
-        }
-    }
-
-    private fun discardRecording(confirmed: Boolean) {
-        if (!controller.discard(confirmed)) return
+    /** Main thread. Ends location updates, removes the notification and stops the service. */
+    private fun finish() {
+        finished = true
         endLocationUpdates()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
+    /** Finalization runs on the worker; the service remains a foreground service until it reports back. */
+    private fun stopRecording() {
+        worker.command {
+            val outcome = controller.stop()
+            main.post {
+                when (outcome) {
+                    is StopOutcome.Saved, is StopOutcome.NotSaved -> finish()
+                    // The recording is intact; keep the service alive so the user can retry.
+                    is StopOutcome.Failed -> updateNotification()
+                }
+            }
+        }
+    }
+
+    private fun discardRecording(confirmed: Boolean) {
+        worker.command { if (controller.discard(confirmed)) main.post { finish() } }
+    }
+
     override fun onLocationChanged(location: Location) {
-        handleAutoPause(location)
-        // Paused, idle and stopped recordings never persist samples; the controller enforces it as well.
-        if (controller.snapshot.state != RecordingState.RECORDING) return
-        val assessment = LocationQualityGate.assess(location.time, System.currentTimeMillis(), if (location.hasAccuracy()) location.accuracy else null)
-        if (assessment.quality == LocationQuality.REJECTED) return
-        controller.onSample(GeoPoint(
-            timestampMillis = location.time,
+        // Main thread: copy what is needed out of the Location, then hand everything else to the worker in arrival order.
+        val now = System.currentTimeMillis()
+        val time = location.time
+        val accuracy = if (location.hasAccuracy()) location.accuracy else null
+        val speed = if (location.hasSpeed()) location.speed else null
+        val point = GeoPoint(
+            timestampMillis = time,
             latitudeDegrees = location.latitude,
             longitudeDegrees = location.longitude,
             altitudeMeters = if (location.hasAltitude()) location.altitude else null,
-            horizontalAccuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
-            sensorSpeedMetersPerSecond = if (location.hasSpeed()) location.speed else null
-        ))
+            horizontalAccuracyMeters = accuracy,
+            sensorSpeedMetersPerSecond = speed
+        )
+        val accepted = worker.sample { processLocation(point, now, speed?.toDouble()) }
+        if (!accepted && !droppedNotified) {
+            droppedNotified = true
+            RecordingStateCenter.postNotice("Storage is too slow to keep up. Some location samples were skipped.")
+        } else if (accepted && worker.pendingSampleCount == 0) droppedNotified = false
+    }
+
+    /** Worker thread. */
+    private fun processLocation(point: GeoPoint, receivedAtMillis: Long, speed: Double?) {
+        handleAutoPause(point, speed)
+        // Paused, idle and stopped recordings never persist samples; the controller enforces it as well.
+        if (controller.snapshot.state != RecordingState.RECORDING) return
+        val assessment = LocationQualityGate.assess(point.timestampMillis, receivedAtMillis, point.horizontalAccuracyMeters)
+        if (assessment.quality == LocationQuality.REJECTED) return
+        controller.onSample(point)
         updateNotification()
     }
 
     /** Runs for recording and for AUTO-paused samples, so movement can end a pause the detector started. Manual pauses are never ended here. */
-    private fun handleAutoPause(location: Location) {
+    private fun handleAutoPause(point: GeoPoint, speed: Double?) {
         if (!prefs.autoPause) { autoPause = null; return }
         val state = controller.snapshot.state
         if (state != RecordingState.RECORDING && state != RecordingState.PAUSED) return
         val detector = autoPause ?: AutoPauseDetector(AutoPauseConfig.forActivity(controller.snapshot.activityType ?: ActivityType.OTHER)).also { autoPause = it }
-        val decision = detector.onSample(location.time, if (location.hasSpeed()) location.speed.toDouble() else null,
-            if (location.hasAccuracy()) location.accuracy else null, state == RecordingState.RECORDING)
+        val decision = detector.onSample(point.timestampMillis, speed, point.horizontalAccuracyMeters, state == RecordingState.RECORDING)
+        autoPausedNow = detector.isAutoPaused
         when (decision) {
             AutoPauseDecision.PAUSE -> if (controller.pause(PauseType.AUTO)) updateNotification()
             AutoPauseDecision.RESUME -> if (controller.resume()) updateNotification()
@@ -160,13 +203,17 @@ class RecordingService : Service(), LocationListener {
         }
     }
 
-    private fun statusText(): String =
-        (if (controller.snapshot.state == RecordingState.PAUSED) (if (autoPause?.isAutoPaused == true) "Auto-paused" else "Recording paused") else "Recording active") + " • ${controller.snapshot.points.size} samples"
+    /** Main thread only: reads the published state, never the controller. */
+    private fun statusText(): String {
+        val snapshot = RecordingStateCenter.snapshot.value
+        return (if (snapshot.state == RecordingState.PAUSED) (if (autoPausedNow) "Auto-paused" else "Recording paused") else "Recording active") + " • ${snapshot.points.size} samples"
+    }
 
-    private fun updateNotification() { startForeground(1, notification(statusText())) }
+    /** Callable from any thread; the notification is built and posted on the main thread. */
+    private fun updateNotification() { main.post { if (!finished) startForeground(1, notification(statusText())) } }
 
     private fun notification(text: String): Notification {
-        val paused = controller.snapshot.state == RecordingState.PAUSED
+        val paused = RecordingStateCenter.snapshot.value.state == RecordingState.PAUSED
         val openIntent = PendingIntent.getActivity(this, 0, Intent(this, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         // Discarding is destructive, so the notification only opens the app on a confirmation dialog.
         val discardIntent = PendingIntent.getActivity(this, 5, Intent(this, AppActivity::class.java).putExtra(AppActivity.EXTRA_REQUEST_DISCARD, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -185,8 +232,17 @@ class RecordingService : Service(), LocationListener {
     private fun serviceIntent(action: String, requestCode: Int): PendingIntent =
         PendingIntent.getService(this, requestCode, Intent(this, RecordingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    /** Test hook: waits until the worker is idle and every main-thread callback it posted has run. */
+    internal fun awaitIdleForTest(drainMain: () -> Unit) {
+        repeat(3) {
+            check(worker.awaitIdle()) { "recording worker did not become idle" }
+            drainMain()
+        }
+    }
+
     override fun onDestroy() {
         endLocationUpdates()
+        worker.shutdown()
         super.onDestroy()
     }
 

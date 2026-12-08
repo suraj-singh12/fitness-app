@@ -25,6 +25,7 @@ The first table below ("Implementation status") records only our implementation 
 | Domain validation | finite/range checks through module tests | implemented+automatically verified |
 | Recording state machine | JVM transition and interruption tests | implemented+automatically verified |
 | Authoritative service-to-UI state | `RecordingStateCenter`; compile and UI source evidence | implemented awaiting runtime |
+| Recording writes off the main thread (OI-148): one ordered persistence worker for checkpoints, finalization, discard and recovery; bounded sample backlog; service stays foreground until finalization completes | Robolectric tests `RecordingOffMainThreadTest`, `RecordingPersistenceFaultTest`, JVM `RecordingWorkerTest`. No device latency measurement | implemented+automatically verified, device latency awaiting hardware |
 | Foreground recording service | service/notification implementation | implemented awaiting runtime |
 | GPS/network provider fallback | service implementation | implemented awaiting runtime |
 | Location stale/future/accuracy ingestion gate | JVM tests | implemented+automatically verified |

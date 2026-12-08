@@ -25,9 +25,10 @@ sealed interface StopOutcome {
  * Owns the state machine and its durable checkpoint. RecordingService only forwards Android callbacks to it,
  * so all lifecycle rules (paused samples, recovery, finalization, discard) are testable on the JVM with a synthetic clock.
  *
- * Every state-changing entry point is synchronized. Today the service calls them all from the main thread (location callbacks arrive on the main looper),
- * so the lock is uncontended. It exists so a later move to a background looper or a fused provider cannot let a sample slip in between the staged
- * snapshot that [stop] finalizes and the moment the machine is replaced, which would write a sample to the checkpoint that the saved activity lacks.
+ * Every state-changing entry point is synchronized. RecordingService calls them only from [RecordingWorker]'s single persistence thread (OI-148),
+ * so every checkpoint write, the finalization transaction and recovery stay off the main thread and the lock is uncontended. It stays so a sample
+ * can never slip in between the staged snapshot that [stop] finalizes and the moment the machine is replaced, which would write a sample to the
+ * checkpoint that the saved activity lacks. These methods block on SQLite: never call them from the main thread.
  */
 class RecordingController(
     private val checkpointStore: RecordingCheckpointStore,
@@ -40,7 +41,7 @@ class RecordingController(
     private val onActivitySaved: (String) -> Unit = {},
     private val savedAnnouncer: (String) -> Unit = { RecordingStateCenter.announceSaved(it) }
 ) {
-    private var machine = RecordingStateMachine()
+    @Volatile private var machine = RecordingStateMachine()
     val snapshot: RecordingSnapshot get() = machine.snapshot
     val isActive: Boolean get() = snapshot.state == RecordingState.RECORDING || snapshot.state == RecordingState.PAUSED
 

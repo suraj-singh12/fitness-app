@@ -31,6 +31,17 @@ class RecoveredFitnessDatabase(context: Context, name: String = "recovered-fitne
 
     override fun onCreate(db: SQLiteDatabase) = SchemaMigrations.migrate(db, 0)
 
+    override fun getWritableDatabase(): SQLiteDatabase { accessObserver?.invoke(true); return super.getWritableDatabase() }
+    override fun getReadableDatabase(): SQLiteDatabase { accessObserver?.invoke(false); return super.getReadableDatabase() }
+
+    companion object {
+        /**
+         * Test seam: called with `true` for a write handle and `false` for a read handle before every database access.
+         * Tests install one that fails when the caller is the main thread (OI-148). Null in production.
+         */
+        @Volatile var accessObserver: ((Boolean) -> Unit)? = null
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = SchemaMigrations.migrate(db, oldVersion, newVersion)
 }
 

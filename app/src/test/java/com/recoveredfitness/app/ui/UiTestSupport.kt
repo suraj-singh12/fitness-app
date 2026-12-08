@@ -22,7 +22,7 @@ class MemoryTokens : TokenStore { override var accessToken: String? = null; over
 /** Records what the UI asked the host to do. Nothing here starts a service or opens a picker. */
 class FakeHost : ShellHost {
     val calls = mutableListOf<String>()
-    override fun exportActivity(id: String): String? { calls += "export:$id"; return "Exported test files" }
+    override fun exportActivity(id: String, onDone: (String?) -> Unit) { calls += "export:$id"; onDone("Exported test files") }
     override fun start(type: ActivityType, workoutId: String?) { calls += "start:$type:$workoutId" }
     override fun pause() { calls += "pause" }
     override fun resume() { calls += "resume" }
