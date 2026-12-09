@@ -36,7 +36,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Security and privacy</td><td>automated only (static audit and scans)</td><td>`docs/security/security-assessment.md`, `docs/security/dependency-scan.md` (OSV rescan 2026-12-08: no issues)</td><td>device tests, owner decisions (ADR 0016, privacy policy)</td><td>#10</td></tr>
 <tr><td>Release signing and distribution</td><td>awaiting owner</td><td>R8 minified unsigned release APKs, `scripts/check-release-r8.sh` passes</td><td>key custody, run the minified build on a device</td><td>#8</td></tr>
 <tr><td>Documentation accuracy</td><td>automated only (self-review)</td><td>2026-12-08 refresh: `traceability-matrix.md`, `evidence-index.md`, `final-verification.md`</td><td>independent review</td><td>#11</td></tr>
-<tr><td>Account-owned training documents</td><td>not built</td><td>workouts, plans, goal and profile are device-wide (OI-154)</td><td>add owner scope (schema v15)</td><td>#15</td></tr>
+<tr><td>Account-owned training documents</td><td>implemented, device acceptance pending</td><td>v15 owner migration, legacy review, scoped retention and removal</td><td>verify sign-in, switch, deletion and backup on device</td><td>#15, #16</td></tr>
 </table>
 <h2>Reference investigation</h2>
 <table>

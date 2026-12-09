@@ -19,10 +19,14 @@ This page is for the owner who runs the backend on a machine they control. Nothi
 
 - Linux host, one backend instance (rate limits are in memory per process). Tested on Linux x86_64 with 8 CPUs and 31 GiB RAM, which is far more than needed.
 - Java 17 runtime for the distribution, or the container image (`eclipse-temurin:17-jre`).
-- PostgreSQL 14 or newer (tested with 16.2). The backend runs Flyway migrations at start (`db/migration`, currently V1 to V3) and needs a role that owns the database.
+- PostgreSQL 14 or newer (tested with 16.2). The backend runs Flyway migrations at start (`db/migration`, currently V1 to V4) and needs a role that owns the database.
 - Sizing: in the load test (default pool of 10 connections) the JVM used up to about 1 GiB RSS because no heap limit was set. Set one, for example `JAVA_OPTS=-Xmx512m`, and test with your data. bcrypt at the default cost 12 is deliberately slow (a register call took 525 ms in the container probe), so sign-in bursts are CPU bound.
 - Disk: the synthetic seed in `backend-explain.sql` (5000 activities with 4.5 million stream points for one account) used 16 MB for activities and 59 MB for streams. Real data compresses differently, plan from your own measurement. The per-account quotas (`MAX_ACTIVITIES_PER_USER`, `MAX_STREAM_POINTS_PER_USER`) bound growth.
 - A domain name and a TLS certificate for the proxy.
+
+## Retention maintenance
+
+The backend starts maintenance one minute after startup and repeats it hourly. Each run processes up to 1,000 rows per category. It keeps compact feed records for activity and document deletions older than 30 days. An account deletion removes those records as well. Maintenance removes sessions revoked for over one day or whose access and refresh tokens have both expired. An advisory transaction lock keeps batches from overlapping across backend instances.
 
 ## Install without containers
 

@@ -1,5 +1,32 @@
 # Final verification (PR #14 completion, FEAT-008 of task-pr14-completion)
 
+## Candidate verified on 9 December 2026
+
+Source revision `58f863f40db864a94af3e907953c7b1b876a24e3`, [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17) into `product/integration`. Java 17, Gradle 8.13, SDK 36 and PostgreSQL 16.2. Verification started in a fresh clone with an empty Gradle dependency cache and dependency verification enabled. An Android retry compile fix and fixture updates were picked up in focused reruns. The backend fixture rerun used the existing Gradle cache with a fresh PostgreSQL instance. Its backend production inputs match the cold build.
+
+| Check | Result |
+|---|---|
+| JVM, Robolectric and PostgreSQL | 570 passed, 0 failed, 1 optional external interchange fixture skipped. |
+| Android builds | Debug, minified unsigned release and instrumentation APKs compiled. Debug and instrumentation signatures verified. |
+| Static checks | Debug and release lint, R8 guard, OpenAPI 3.0.3 and all four request/response fixtures passed. Gitleaks found no secrets in the candidate commits. |
+| Backend HTTP | 114 passed. Includes real PostgreSQL restart, backup and restore, outage recovery and deletion. |
+| Distribution | Backend ZIP unpacked and returned readiness `UP`. Flyway applied V1 through V4. The JVM maintenance regression checks compact tombstones, stale replay protection and inactive sessions. |
+| Reference | Downloaded XAPK matched the owner’s SHA-256. Bounded local REA MCP searches addressed workout storage and cue settings. |
+| Android runtime | Hardware-dependent. No compatible Android runtime was available. No live speech, instrumentation execution, device screenshots, field GPS, BLE, battery or physical acceptance evidence is claimed. |
+| Distribution access | The [existing private draft release](https://github.com/suraj-singh12/fitness-app/releases/tag/untagged-b22445b781cd8dbaff7d) targets this revision. GitHub returned HTTP 401 on the asset upload endpoint, including a checksum-only request with the authorized credential. The verified files are staged in the private Cloud workspace at `/workspace/fitness-delivery/58f863f/`. |
+
+| Module | Tests | Skipped |
+|---|---:|---:|
+| `app` | 248 | 0 |
+| `backend` | 49 | 0 |
+| `core-analytics` | 48 | 0 |
+| `core-domain` | 20 | 0 |
+| `core-export` | 61 | 1 |
+| `core-maps` | 10 | 0 |
+| `core-recording` | 51 | 0 |
+| `core-sensors` | 23 | 0 |
+| `core-sync` | 61 | 0 |
+
 ## Codex Cloud product continuation
 
 Candidate source revision: `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c`. Review: PR #17 into `product/integration`. Status below was recorded on 8 December 2026 for this candidate. The original PR #14 evidence remains below.

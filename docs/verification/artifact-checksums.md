@@ -1,5 +1,16 @@
 # APK artifact checksums
 
+## Current continuation candidate
+
+Source revision `58f863f40db864a94af3e907953c7b1b876a24e3`. The [existing private draft release](https://github.com/suraj-singh12/fitness-app/releases/tag/untagged-b22445b781cd8dbaff7d) targets this revision. GitHub returned HTTP 401 on the asset upload endpoint, including a checksum-only request with the authorized credential. The verified files are staged in the private Cloud workspace at `/workspace/fitness-delivery/58f863f/`. The debug APK is installable. Production release signing remains an owner decision.
+
+| Artifact | Bytes | SHA-256 | Availability |
+|---|---:|---|---|
+| `recovered-fitness-58f863f-debug.apk` | 84,916,883 | `c813f6bed192eb2420be458654aba97dd9d987f531d29087236e2e5a0046978a` | Staged in private Cloud workspace |
+| `recovered-fitness-58f863f-instrumentation.apk` | 2,260,745 | `819fdab56b922b616035ef4c438f41c5bd05f2889ae7cd4956d56b7d887140da` | Staged in private Cloud workspace |
+| `recovered-fitness-58f863f-release-unsigned.apk` | 53,636,613 | `5cfd4626c2eecb2321a5b87b6b52a4a1d244a621968515b6225db29d71ffb8fb` | Staged in private Cloud workspace |
+| `recovered-fitness-58f863f-backend.zip` | 18,758,799 | `8e8df1f458192275e06c6fa1346a292ffba6db7d8bca78764783b9eac1e07f13` | Staged in private Cloud workspace |
+
 ## Codex Cloud continuation artifacts
 
 Source revision: `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c`, PR #17. These exact files were taken from the fresh checkout on 8 December 2026. They use Temurin 17.0.21.1, Gradle 8.13 and Android SDK platform 36. GitHub source delivery uses the continuation branch. APK and backend ZIP downloads are staged in the private Codex workspace. The draft GitHub release awaits asset upload access to `uploads.github.com`.

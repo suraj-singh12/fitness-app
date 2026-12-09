@@ -2,7 +2,7 @@
 
 ## Current truth
 
-The continuation candidate in PR #17 passed 562 tests with one optional fixture skipped in both the workspace and a fresh checkout. The backend passed 114 end-to-end checks. See `docs/verification/final-verification.md` for the current evidence.
+Continue from `codex/product-continuation` in [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17). See `docs/verification/final-verification.md` for candidate evidence.
 
 This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application with its own backend. It is not a clone of any reference package, does not use a reference identity, and does not claim proprietary functional equivalence.
 
@@ -10,7 +10,7 @@ Implemented and verified by automated tests (552 tests, 0 failures, also from a 
 
 - Multi-module Kotlin build with committed Gradle wrapper.
 - Authoritative foreground recording service with a single ordered persistence worker (no database work on the main thread), pure state machine, quality gate, pause, auto-pause, laps, interruption recovery, twelve sports, manual entry and session RPE.
-- Incremental SQLite persistence, transactional storage and explicit migrations through schema v14.
+- Incremental SQLite persistence, transactional storage and explicit migrations through schema v16.
 - Compose five-tab UI (Today, Activities, Record, Training, You) with sensors, routes, import, Health Connect and settings screens. The old View `MainActivity` is gone; the launcher is `ui/AppActivity`.
 - Activity detail with charts and a map cursor, Insights (separate RPE, Edwards and Banister load trends, grade-adjusted running pace, personal bests, critical speed and power, zones, race estimates, drift, decoupling) with insufficiency states.
 - Workouts, plans, month calendar, adherence and recovery weeks, with step guidance and cues.
@@ -23,7 +23,7 @@ Implemented and verified by automated tests (552 tests, 0 failures, also from a 
 
 Not accepted: everything that needs a device or a deployment. No physical device or accelerated emulator was available. Unverified: real recording, permissions, process death and reboot recovery, GPS accuracy, BLE sensors, Health Connect provider, map rendering, accessibility, battery and thermal behaviour, Keystore and WorkManager, release signing, Docker image and production backend deployment. See `docs/verification/acceptance-status.md`.
 
-Not built: social features, route planning, offline map packs, spoken cues, lap export, per-account training documents (issue #15). Database encryption was evaluated and not implemented (ADR 0016). The privacy policy is a draft with items for the owner.
+Not built: social features, route planning, offline map packs. Database encryption was evaluated and not implemented (ADR 0016). The privacy policy is a draft with items for the owner.
 
 ## Build and test
 

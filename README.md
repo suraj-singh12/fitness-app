@@ -8,7 +8,7 @@ This repository is an engineering baseline, not a production release. It does no
 
 - Foreground GPS activity recording with start, pause, resume, lap, stop, discard, quality filtering, optional auto-pause and interruption recovery. Twelve sports, manual activity entry and session RPE.
 - Sport-aware distance, speed, pace, moving time, elevation and split calculations.
-- Incremental SQLite persistence (schema v14), explicit migrations, transactional saves, activity history, editing, deletion, goals and saved routes.
+- Incremental SQLite persistence (schema v16), explicit migrations, transactional saves, activity history, editing, deletion, goals and saved routes.
 - Compose five-tab UI (Today, Activities, Record, Training, You) with light and dark themes, activity charts with a map cursor, and Insights (separate RPE, Edwards and Banister load trends, grade-adjusted running pace, personal bests, critical speed and power, zones, normalized power, race estimates, drift, decoupling).
 - Structured workouts, plans, a month calendar, adherence and recovery weeks, with step guidance and cues while recording.
 - MapLibre map rendering with privacy-preserving offline geometry and user-controlled online-tile opt-in.
@@ -20,9 +20,9 @@ This repository is an engineering baseline, not a production release. It does no
 
 ## Current acceptance status
 
-The continuation candidate in PR #17 passed 562 tests with one optional fixture skipped in both the workspace and a fresh checkout. The backend passed 114 end-to-end checks. See `docs/verification/final-verification.md` for the current evidence.
+The current continuation is [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17). Candidate revisions and their checks are recorded in `docs/verification/final-verification.md`.
 
-Automated verification passes: 552 JVM, Robolectric and backend tests (0 failures, 1 optional fixture test skipped), the minified release build, the R8 check and 114 backend end to end checks, also from a fresh clone with an empty Gradle home (`docs/verification/final-verification.md`). Requirement-level status: `docs/verification/traceability-matrix.md`. GitHub master tracker: issue #16. Nothing that depends on a device has been accepted. No Android device or accelerated emulator was available, so recording on real hardware, permissions, BLE sensors, Health Connect, rendering, accessibility, field accuracy, battery and thermal behaviour, Keystore and WorkManager behaviour, release signing and production backend deployment are all unverified. The per-area table is `docs/verification/acceptance-status.md`, the device procedure is `docs/testing/physical-device-acceptance.md`.
+Candidate `58f863f` passed 570 tests, with 1 optional fixture skipped. The backend passed 114 end-to-end checks. Requirement-level status: `docs/verification/traceability-matrix.md`. GitHub master tracker: issue #16. Nothing that depends on a device has been accepted. No Android device or accelerated emulator was available, so recording on real hardware, permissions, BLE sensors, Health Connect, rendering, accessibility, field accuracy, battery and thermal behaviour, Keystore and WorkManager behaviour, release signing and production backend deployment are all unverified. The per-area table is `docs/verification/acceptance-status.md`, the device procedure is `docs/testing/physical-device-acceptance.md`.
 
 No runtime video is claimed. Prior emulator verification failed environmentally; a sanitized summary is in `evidence/runtime/README.md`.
 

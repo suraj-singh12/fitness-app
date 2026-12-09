@@ -18,4 +18,5 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li><code>DELETE /api/v1/account</code> (password required) hard-deletes the account, sessions and all data.</li>
 <li>In both cases the app keeps the device copies as local-only unless the user also chose to remove the account&#x27;s activities. A refused request (wrong password, 401, network) changes nothing on the device.</li>
 <li>Logging out never deletes server data. The optional removal on logout deletes only activities the server has acknowledged.</li>
-</ul></main></body></html>
+</ul>
+<p>The backend moves tombstones older than 30 days into compact tables. These store only owner, ID, version, feed revision and deletion time. It does not discard stale-client history. Account deletion cascades the compact records. Maintenance also removes sessions whose tokens both expired, or that were revoked for more than a day.</p></main></body></html>

@@ -2,24 +2,27 @@
 body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a></nav><main><h1>Master project handoff</h1>
 <p>This is the current-state entry point. Read it after <code>README.md</code> and <code>START_HERE.md</code>.</p>
 <h2>Product continuation tracker</h2>
-<p>Base: integration and PR #14 head <code>14ccc2a579c5b9097cb9947300d6f6ef50f45a9e</code>. Candidate source: <code>d90e882c7c4f74f80d0c3c9104bb1d9a297d403c</code>. [Draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17) targets <code>product/integration</code>. Workspace and cold-cache runs had 562 passes and one optional skip. Backend HTTP verification passed 114 checks. See <code>docs/verification/final-verification.md</code> and <code>artifact-checksums.md</code> for this candidate.</p>
+<p>Resume from [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch <code>codex/product-continuation</code>, targeting <code>product/integration</code>. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision <code>d90e882c7c4f74f80d0c3c9104bb1d9a297d403c</code> recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.</p>
+<p>Candidate <code>58f863f40db864a94af3e907953c7b1b876a24e3</code> passed 570 tests and all 114 backend HTTP checks. The [existing private draft release](https://github.com/suraj-singh12/fitness-app/releases/tag/untagged-b22445b781cd8dbaff7d) targets this revision. GitHub returned HTTP 401 on the asset upload endpoint, including a checksum-only request with the authorized credential. The verified files are staged in the private Cloud workspace at <code>/workspace/fitness-delivery/58f863f/</code>.</p>
 <table>
-<tr><td>Work</td><td>Reconciliation and current state</td></tr>
-<tr><td>Recording and persistence</td><td>Existing service, FIFO persistence and atomic finalization retained. Reviewed source, previous regression evidence and the compiled service in REA. Foreground timing, physical reboot and sensor acceptance require Android runtime.</td></tr>
-<tr><td>Account session and activity sync</td><td>Fixed a mixed credential/account-scope window during concurrent or interrupted replacement. Activity queues stay scoped. OI-154 document ownership, OI-155 RPE/laps in sync and OI-159 explicit legacy reconciliation remain open.</td></tr>
-<tr><td>Training user journeys</td><td>Replaced mixed-scale trends with selectable Session RPE, Edwards and Banister trends. Added grade-adjusted pace to outdoor running activity analysis. Synthetic and Compose checks cover the modified journeys.</td></tr>
-<tr><td>Backend and API</td><td>Preserved existing Ktor, PostgreSQL and deployment shape. Corrected the OpenAPI 3.0 schema and ran its validator. OI-126 tombstone-safe pruning and OI-160 durable document retry remain open.</td></tr>
-<tr><td>Workouts, backup, coaching and visual quality</td><td>Existing implementation retained. OI-130 training documents in backups, OI-136 spoken cues and pause-correct lap export and OI-141 per-plan and reviewed recovery rules remain open. Visual acceptance needs a compatible Android runtime.</td></tr>
-<tr><td>Reference</td><td>Seventeen documents read from the isolated research export. Drive egress denied. REA/Craft evidence in this milestone is from the independent APK. See `docs/reference/reference-tool-availability.md`.</td></tr>
+<tr><td>Work</td><td>Current implementation</td></tr>
+<tr><td>OI-154, OI-159</td><td>Workouts, plans, the goal and profile are scoped by account and server. Migration v15 preserves ambiguous copies in a review scope. You &gt; Sync can recover them to device-only storage while signed out. A later upload needs separate consent. Legacy activity queue payloads and deletions are never adopted or replayed.</td></tr>
+<tr><td>OI-160</td><td>Migration v16 stores per-document retry attempts, deadlines and terminal errors. Explicit retry or a changed payload gives that document a fresh budget.</td></tr>
+<tr><td>OI-155</td><td>An additive activity sync payload carries Session RPE, including clearing a rating, and marked laps. Existing content hashes and v1 readers remain usable.</td></tr>
+<tr><td>OI-130</td><td>Encrypted backups include device-only training documents and the active account’s training documents. Restore checks the destination owner and preserves existing documents.</td></tr>
+<tr><td>OI-126</td><td>PostgreSQL migration V4 and hourly maintenance compact old deletions, retain feed revisions and retired IDs, and purge inactive sessions. Stale clients cannot recreate deleted documents by replaying a create.</td></tr>
+<tr><td>OI-136</td><td>Foreground service owns workout cues and can use an offline English voice if enabled. TCX and FIT use wall-clock boundaries for marked laps, including pauses and the final unmarked interval. Physical audio and service-restart guidance are still acceptance items.</td></tr>
+<tr><td>OI-141</td><td>Calendar selection, recovery weeks and all four rule inputs are per plan. The literature rationale is documented. Independent coach review and device acceptance remain open.</td></tr>
+<tr><td>Reference</td><td>The owner’s XAPK was retrieved and matched SHA-256. Local REA stdio MCP searched saved-workout classes in its base APK. See `docs/reference/reference-tool-availability.md`.</td></tr>
+<tr><td>Product direction</td><td>Keep the five-tab Compose shell, offline-first Android, Ktor/PostgreSQL, MapLibre, opt-in sync and independent implementation. Separate training-load models and grade-adjusted pace remain available.</td></tr>
 </table>
-<p>Immediate continuation: scope workouts, plans, goal and athlete profile to the account and server while preserving local-only documents. Add migration fixtures and safe handling for ambiguous pre-migration copies before enabling durable per-document retries or server pruning.</p>
 <h2>Repository and branches</h2>
 <ul>
 <li>Canonical repository: <code>https://github.com/suraj-singh12/fitness-app</code>. Default branch <code>main</code> (published sanitized baseline, tag <code>engineering-baseline-1</code>).</li>
-<li>Product work lives on branch <code>product/integration</code>. It is local to the engineering sandbox until the owner or the orchestrator pushes it. The orchestrator pushes it to pull request #14. The engineers have not merged anything.</li>
+<li>Current product work is on <code>codex/product-continuation</code> in draft PR #17. <code>product/integration</code> is its comparison base and is itself the head of PR #14.</li>
 <li>The published history is sanitized. Private pre-publication revision <code>b1a6bab61abea6d374978afe1d65cf958b5299f1</code> stays outside GitHub in the owner&#x27;s archive. Do not push it.</li>
 </ul>
-<h2>Exact revisions</h2>
+<h2>Historical PR #14 revisions</h2>
 <p>Pull request: [#14](https://github.com/suraj-singh12/fitness-app/pull/14) from <code>product/integration</code> into <code>main</code>, open and not merged. GitHub master tracker: [#16](https://github.com/suraj-singh12/fitness-app/issues/16).</p>
 <p>Review fixes (PR #14 review 2026-12-08, OI-159, OI-160): the commit after <code>045ddd0</code> (<code>fix: address PR #14 review ...</code>) changed code. At that revision the workspace build passed and 556 tests passed (1 optional skipped; app 239, backend 48, core-sync 61, others unchanged); <code>docs/verification/final-verification.md</code> lists what was not rerun (fresh clone, backend e2e and load). Changes: pre-v14 sync bookkeeping is never adopted by another account, the foreground notification is posted before the worker answers, 403 and 404 get 3 backed-off attempts, sign-out text, share cleanup, R8 rule for <code>RecordingWorker</code> removed. Open: document sync has no retry budget (OI-160). The paragraph below describes <code>17f9f08</code>.</p>
 <p>Verified code revision: <code>17f9f08</code>. The final commit of this handoff contains documentation, diagrams, the portal and verification records only. Its id is the tip of <code>product/integration</code> (<code>git log -1 product/integration</code>) and is reported to the orchestrator; it is not written here, because writing it would change the commit. Results at <code>17f9f08</code> (<code>docs/verification/final-verification.md</code>): 552 tests, 0 failures, 1 optional fixture test skipped (app 238, backend 48 on real PostgreSQL 16.2, core-sync 58, core-export 60, core-recording 51, core-analytics 44, core-sensors 23, core-domain 20, core-maps 10). The same results came from a fresh <code>git clone</code> with an empty Gradle home and dependency verification on. Also passed: assembleDebug, minified unsigned assembleRelease, assembleDebugAndroidTest, the reference-server, backend and benchmarks builds, <code>scripts/check-release-r8.sh</code>, <code>scripts/backend-e2e.sh</code> (114 of 114), and an OSV scan of the shipped runtime SBOM (no issues).</p>
@@ -53,7 +56,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>`e7853de`, `2b3c775`</td><td>review follow-up of 2026-12-07 and its records</td></tr>
 </table>
 <h2>What exists</h2>
-<p>Offline-first Android app (Compose, schema v14), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Diagrams: <code>docs/diagrams/*.svg</code> (rendered from the <code>.mmd</code> sources with the official Mermaid CLI in this refresh).</p>
+<p>Offline-first Android app (Compose, schema v16), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Diagrams: <code>docs/diagrams/*.svg</code> (rendered from the <code>.mmd</code> sources with the official Mermaid CLI in this refresh).</p>
 <h2>Verification status and truth about evidence</h2>
 <ul>
 <li>Automated: passing, see above. Each check is in one of six classes (Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner) in <code>docs/verification/final-verification.md</code>. Requirement view: <code>docs/verification/traceability-matrix.md</code>. Evidence list: <code>docs/verification/evidence-index.md</code>.</li>
@@ -67,8 +70,8 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <h2>Reference investigation: what was and was not available</h2>
 <ul>
 <li>The original investigation archive (<code>fitness-product-investigation.zip</code>) and the earlier working directory were never available to the engineering team. Nothing was reconstructed from them and the Stage 0 defect IDs are derived by symptom (OI-122).</li>
-<li>REA and ArtCraft-REA were not installed and could not be obtained from a documented source in the build environment. They were not used. No finding is attributed to them.</li>
-<li>The owner&#x27;s local reference XAPK (<code>/projects/sandbox/.tc/ref/original.xapk</code>, SHA-256 <code>ed9211266b9969bd407ab3ed6345057c4ea2213633515ef68b425cb9978226c3</code>) was first studied from the archive listing, manifest and resource names. In the PR #14 completion task it was also decoded with apktool 3.0.3 and decompiled with jadx 1.5.7, for orientation only. The output is in <code>/projects/sandbox/.tc/ref/work</code>, outside the repository. Only structure was used. No code, strings or assets were copied, and nothing was executed, contacted or bypassed (<code>docs/reference/reference-reconciliation.md</code>). A Drive link to a second copy was not fetched. The archive and the decompiled output must stay outside the repository.</li>
+<li>REA 7.0.0 and Craft Anything 0.6.1 run through local stdio MCP in Codex Cloud. Native managed client registration is separate.</li>
+<li>The owner’s XAPK is available under the isolated Cloud reference directory. The older Kiro copy and decoded output are separate. The published research export contains 17 documents. The original complete investigation archive and separate owner-authored tool notes remain unavailable.</li>
 <li>All implementation is independent, built from public standards, published research and our own requirements. Provenance is in ADR 0011, 0013, 0014, <code>docs/algorithms/</code> and <code>docs/reference/reference-derived-understanding.md</code>.</li>
 </ul>
 <p>If the owner wants more reference-derived detail, supply the investigation archive and extend the reference document with dated, evidence-labelled findings.</p>
@@ -77,7 +80,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li><code>RecordingService</code> is authoritative for active recording state. The UI observes <code>RecordingStateCenter</code>.</li>
 <li>Recording samples are append-only rows. Finished activity writes are transactional and idempotent through stable ids.</li>
 <li>Original observations are immutable. Metadata edits do not alter samples.</li>
-<li>Schema changes need an explicit migration and fixture or upgrade tests (current schema v14).</li>
+<li>Schema changes need an explicit migration and fixture or upgrade tests (current schema v16).</li>
 <li>Health and location data leaves the device only by explicit user action (export, share, backup, sign-in to sync).</li>
 <li>Online map tiles are opt-in and disabled by default.</li>
 <li>FIT is an independent subset (ADR 0011). The Garmin SDK is not used.</li>
@@ -86,12 +89,10 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>No proprietary assets, credentials, endpoints or identity. No equivalence claims.</li>
 </ul>
 <h2>How to resume (continuation handoff)</h2>
-<p>1. <code>git fetch &amp;&amp; git checkout product/integration</code>. Confirm the tip matches the commit the orchestrator reported. Read <code>AGENTS.md</code>, this file, <code>FEATURE_MATRIX.md</code>, <code>OUTSTANDING_ISSUES.md</code> and <code>docs/verification/traceability-matrix.md</code>.</p>
-<p>2. Toolchain: JDK 17 and Android SDK 36. In the project sandbox: <code>source /projects/sandbox/.tc/env.sh</code>, then run Gradle as <code>./gradlew --no-daemon -Duser.home=/projects/sandbox/.tc/home</code>. Start PostgreSQL in the same shell command as Gradle: <code>export BACKEND_TEST_REQUIRE_PG_TOOLS=true; eval &quot;$(scripts/test-postgres.sh start)&quot;</code>. A server started in an earlier shell call does not survive in the sandbox, and <code>/tmp</code> is not kept between calls.</p>
-<p>3. Re-run the commands in <code>docs/verification/final-verification.md</code>. That includes the fresh clone check with an empty <code>GRADLE_USER_HOME</code>. If Maven Central answers HTTP 429, wait or use a mirror through an init script outside the repository; checksums are still enforced.</p>
-<p>4. Engineering work that needs no owner input, in order of value: issue #15 (training documents per account, schema v15); OI-155 (RPE and laps in the sync contract); OI-126 (tombstone and session pruning); OI-130 (training documents in the backup file); OI-136 (spoken cues, lap export).</p>
-<p>5. Device work: run <code>docs/testing/physical-device-acceptance.md</code> on an owner-controlled phone with <code>app-universal-debug.apk</code>. Record the revision, APK SHA-256, device, OS and date in <code>docs/verification/acceptance-status.md</code>. Triage defects as new issues linked from #16.</p>
-<p>6. After any change: update the matrix, outstanding issues, traceability matrix, this handoff and the diagrams (<code>tools/render_diagrams.sh</code>; Mermaid notes must not contain semicolons). Regenerate the portal with <code>python3 tools/generate_portal.py</code>.</p>
+<p>1. Fetch and verify the head of PR #17 and check out <code>codex/product-continuation</code>. Read <code>AGENTS.md</code>, this tracker and <code>docs/verification/final-verification.md</code>.</p>
+<p>2. Reuse the existing Cloud toolchain. In this workspace source <code>/workspace/.fitness-app-tools/activate.sh</code>. Use targeted checks for new changes and one consolidated verification for a new candidate.</p>
+<p>3. Carry forward the outstanding acceptance gates in <code>OUTSTANDING_ISSUES.md</code>. Device checks need an Android runtime. Include offline speech, audio interruption, live guidance following service death, account switching, backup pickers and a paused recording with marked laps.</p>
+<p>4. Update PR #17 and issue #16 with the exact revision and evidence. Use the existing private release for verified artifacts. The owner approves both merges separately.</p>
 <h2>Remaining owner actions</h2>
 <p>1. Run, or arrange, the physical device acceptance (#3 and the hardware issues #2, #4, #6, #7, #9, #12).</p>
 <p>2. Decide the production backend scope, hosting and TLS (#13). Run <code>docker compose up</code> once on a normal Docker host.</p>
@@ -102,7 +103,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <p>7. Choose a project licence. None is selected.</p>
 <p>8. Arrange an independent documentation review (#11).</p>
 <p>9. Supply the investigation archive and the REA documents if more reference study is wanted (OI-147).</p>
-<p>10. Review and merge pull request #14. The engineers do not merge.</p>
+<p>10. Review PR #17 and its integration base in PR #14.</p>
 <h2>Documentation entry points</h2>
 <table>
 <tr><td>Topic</td><td>File</td></tr>
