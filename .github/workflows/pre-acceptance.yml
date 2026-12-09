@@ -7,9 +7,15 @@ on:
         description: Full published commit SHA on codex/product-continuation
         required: true
         type: string
+      reuse_run_id:
+        description: Optional prior acceptance run ID to reuse the exact verified packages
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -72,7 +78,22 @@ jobs:
           printf '%s\n%s\n%s\n' "$(dirname "$manager")" "$sdk_root/platform-tools" "$sdk_root/emulator" >> "$GITHUB_PATH"
       - name: Build and checksum QA packages
         id: package
+        env:
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ -n "$REUSE_RUN_ID" ]]; then
+            [[ "$REUSE_RUN_ID" =~ ^[0-9]+$ ]]
+            mkdir -p "$RUNNER_TEMP/acceptance"
+            gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "pre-acceptance-$CANDIDATE" --dir "$RUNNER_TEMP/acceptance"
+            cd "$RUNNER_TEMP/acceptance"
+            test "$(cat SOURCE_REVISION.txt)" = "$CANDIDATE"
+            sha256sum --check SHA256SUMS.txt
+            test -s debug.apk && test -s instrumentation.apk && test -s backend.zip
+            rm -rf emulator.log instrumentation.txt android-build.txt screenshots
+            exit 0
+          fi
+          unset GH_TOKEN
           ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest :backend:distZip
           mkdir -p "$RUNNER_TEMP/acceptance"
           cp app/build/outputs/apk/debug/app-universal-debug.apk "$RUNNER_TEMP/acceptance/debug.apk"
@@ -90,11 +111,26 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'system-images;android-36;google_apis;x86_64'
           "$ANDROID_HOME/emulator/emulator" -accel-check
           output="$RUNNER_TEMP/acceptance"
-          echo no | avdmanager create avd -n pre-acceptance -k 'system-images;android-36;google_apis;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd pre-acceptance -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$output/emulator.log" 2>&1 &
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name pre-acceptance --package 'system-images;android-36;google_apis;x86_64' --path "$ANDROID_AVD_HOME/pre-acceptance.avd"
+          test -s "$ANDROID_AVD_HOME/pre-acceptance.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$output/avds.txt"
+          grep -Fxq pre-acceptance "$output/avds.txt"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd pre-acceptance -port 5554 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 2048 > "$output/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 180 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          deadline=$((SECONDS + 360))
+          until [[ "$(timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -100 "$output/emulator.log"
+              exit 1
+            fi
+            sleep 3
+          done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb install -g "$output/debug.apk"
