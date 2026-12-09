@@ -6,6 +6,8 @@ This is the current-state entry point. Read it after `README.md` and `START_HERE
 
 Resume from [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch `codex/product-continuation`, targeting `product/integration`. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c` recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.
 
+Candidate `58f863f40db864a94af3e907953c7b1b876a24e3` passed 570 tests and all 114 backend HTTP checks. The [existing private draft release](https://github.com/suraj-singh12/fitness-app/releases/tag/untagged-b22445b781cd8dbaff7d) targets this revision. GitHub returned HTTP 401 on the asset upload endpoint, including a checksum-only request with the authorized credential. The verified files are staged in the private Cloud workspace at `/workspace/fitness-delivery/58f863f/`.
+
 | Work | Current implementation |
 |---|---|
 | OI-154, OI-159 | Workouts, plans, the goal and profile are scoped by account and server. Migration v15 preserves ambiguous copies in a review scope. You > Sync can recover them to device-only storage while signed out. A later upload needs separate consent. Legacy activity queue payloads and deletions are never adopted or replayed. |
