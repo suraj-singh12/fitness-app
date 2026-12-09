@@ -1,0 +1,2350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="color-scheme" content="light dark">
+<title>Recovered Fitness · R5 prototype</title>
+<style>* { box-sizing:border-box }
+:root { color-scheme:light; font-family:system-ui, -apple-system, sans-serif; background:#e9eee9; color:#172822; }
+body { margin:0; }
+button,input,select,textarea { font:inherit; }
+button,select,summary { cursor:pointer; }
+button:disabled { cursor:default; }
+[hidden] { display:none!important; }
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible { outline:3px solid #218c65; outline-offset:3px; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.workspace { display:grid; grid-template-columns:300px minmax(0,1fr); gap:52px; max-width:948px; margin:auto; padding:32px 32px 26px; align-items:start; min-height:100svh; }
+.review-heading { padding:5px 2px 19px; border-bottom:1px solid #c2cec3; }
+.review-brand { display:flex; align-items:center; gap:9px; font-size:13px; font-weight:760; letter-spacing:.035em; }
+.brand-mark { width:19px; height:19px; display:inline-block; background:#07533c; border-radius:50%; position:relative; flex:none; }
+.brand-mark::after { content:""; width:8px; height:5px; border-left:2px solid #fff; border-bottom:2px solid #fff; position:absolute; left:5px; top:5px; transform:rotate(-48deg); }
+.review-heading h1 { font-size:clamp(32px,4.5vw,52px); line-height:.98; letter-spacing:-.07em; margin:18px 0 11px; font-weight:790; }
+.review-heading p,.review-note,.review-status,.stage-caption { color:#4b6055; font-size:12px; line-height:1.45; margin:0; }
+.review-panel { padding:12px 2px 0; }
+.review-panel summary { min-height:48px; align-content:center; font-size:14px; font-weight:770; }
+.review-note { margin:0 0 14px; }
+.review-fields { display:grid; grid-template-columns:1fr 1fr; gap:9px 10px; }
+.review-fields label { display:grid; gap:4px; font-size:11px; font-weight:740; color:#43564c; min-width:0; }
+.review-fields select { min-width:0; width:100%; min-height:36px; border:1px solid #afc0b3; background:#f8faf7; border-radius:7px; padding:4px 4px 4px 8px; color:#172822; font-size:12px; }
+.review-actions { margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; }
+.review-actions button,.reset { border:1px solid #a6baaa; background:#f8faf7; color:#173c2b; padding:6px 9px; font-size:11px; font-weight:740; min-height:38px; border-radius:7px; }
+.review-actions button:disabled { color:#547064; background:#edf2ed; }
+.reset { margin-top:8px; }
+.review-status { min-height:18px; margin-top:7px; }
+.stage { justify-items:center; min-width:0; }
+.stage-label { display:flex; justify-content:space-between; gap:12px; width:min(100%,var(--device-width,390px)); color:#4b6055; font-size:11px; font-weight:720; letter-spacing:.06em; margin:0 auto 9px; }
+.stage-caption { margin-top:11px; text-align:center; }
+.phone {
+  --bg:#f8f9f5; --surface:#fff; --ink:#17241e; --muted:#495d51; --line:#ced8cf; --green:#07533c; --on-green:#fff; --tint:#e1eee3; --soft:#edf2ec; --sport:#173c2c; --sport-ink:#f3fff5; --sport-muted:#cce5d3;
+  --warn-bg:#fbecd4; --warn:#733c10; --danger:#a1262d; --focus:#146a51; --route:#137750; --map:#e8eade; --map-road:#fefcf5; --river:#bdd5d5;
+  --u:calc(var(--scale,1) * 1rem); --pad:18px; --device-width:390px; --device-height:720px;
+  color-scheme:light; display:flex; flex-direction:column; position:relative; width:min(100%,var(--device-width)); height:var(--device-height); background:var(--bg); color:var(--ink);
+  border:1px solid #b5c2b6; border-radius:24px; overflow:hidden; box-shadow:0 14px 36px #1a39231a;
+  font-size:var(--u); line-height:1.42; isolation:isolate;
+}
+.phone[data-theme="dark"] {
+  color-scheme:dark; --bg:#101a15; --surface:#19271f; --ink:#f0f7ef; --muted:#b5c8b9; --line:#354a3d; --green:#a4e1bc; --on-green:#10291d;
+  --tint:#223b2d; --soft:#1b2c22; --sport:#244c38; --sport-ink:#f1fff5; --sport-muted:#d3edda; --warn-bg:#422e1a; --warn:#ffd6a0;
+  --danger:#ffacaa; --focus:#a4e1bc; --route:#8de2b1; --map:#213329; --map-road:#344a3f; --river:#274e53;
+}
+.phone[data-size="360"] { --pad:16px; }
+.phone[data-size="320"] { --pad:14px; }
+.phone * { scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+.phone button:focus-visible,.phone input:focus-visible,.phone textarea:focus-visible,.phone select:focus-visible,.phone summary:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.phone h1,.phone h2,.phone h3,.phone p { margin:0; }
+.phone h1,.phone h2,.phone h3,.value { overflow-wrap:anywhere; }
+.phone h1 { font-size:calc(var(--u) * 1.9); line-height:1.07; letter-spacing:-.055em; font-weight:780; }
+.phone h2 { font-size:calc(var(--u) * 1.13); line-height:1.2; letter-spacing:-.025em; font-weight:760; }
+.phone h3 { font-size:var(--u); line-height:1.25; font-weight:720; }
+.phone p,.phone button,.phone label { overflow-wrap:anywhere; }
+.muted { color:var(--muted); }
+.small { font-size:calc(var(--u) * .83); }
+.micro { font-size:calc(var(--u) * .73); font-weight:730; letter-spacing:.04em; }
+.phone-top { flex:none; position:relative; z-index:1; }
+.topbar { display:flex; align-items:center; gap:6px; min-height:56px; padding:4px var(--pad); background:var(--bg); }
+.topbar > strong { flex:1; min-width:0; font-size:calc(var(--u) * 1.15); line-height:1.14; font-weight:755; letter-spacing:-.032em; overflow-wrap:anywhere; }
+.topbar.has-back { padding-inline-start:5px; }
+.topbar .brand-mark { margin-right:4px; width:17px; height:17px; }
+.topbar .brand-mark::after { left:4px; top:4px; }
+.topbar .brand-mark,.system-gesture span { background:var(--green); }
+.topbar .brand-mark::after { border-color:var(--on-green); }
+.topbar .top-status { flex:1; min-width:0; }
+.session-title { display:flex; align-items:center; gap:7px; font-weight:770; line-height:1.12; }
+.session-title .dot { flex:none; }
+.dots { display:flex; align-items:center; gap:7px; }
+.dot { width:8px; height:8px; background:var(--green); border-radius:50%; display:inline-block; }
+.dot.wait { background:var(--warn); }
+.screen { min-height:0; flex:1; overflow:auto; padding:9px var(--pad) 18px; scrollbar-gutter:auto; }
+.screen:focus { outline:none; }
+.screen.recording-screen { padding-top:5px; }
+.phone-bottom { flex:none; background:var(--bg); }
+.system-gesture { height:13px; display:grid; place-items:center; background:var(--bg); flex:none; }
+.system-gesture span { width:74px; height:3px; opacity:.6; border-radius:3px; }
+.stack { display:grid; gap:14px; }
+.stack-tight { display:grid; gap:8px; }
+.actions { display:grid; gap:4px; }
+.action { min-height:48px; padding:9px 13px; display:flex; justify-content:center; align-items:center; gap:8px; border:1px solid transparent; border-radius:12px; font-weight:760; color:var(--ink); background:transparent; text-align:center; line-height:1.19; text-decoration:none; }
+.action .icon { flex:none; }
+.action.primary { color:var(--on-green); background:var(--green); }
+.action.border { background:var(--surface); border-color:var(--line); }
+.action.tonal { background:var(--tint); color:var(--green); }
+.action.plain { color:var(--green); }
+.action.danger { color:var(--danger); }
+.action:disabled { color:var(--muted); background:var(--soft); border-color:var(--line); }
+.action:hover:not(:disabled),.row-button:hover:not(:disabled),.icon-btn:hover { filter:brightness(.91); }
+.action:active:not(:disabled),.row-button:active:not(:disabled),.icon-btn:active { transform:translateY(1px); }
+.icon { width:22px; height:22px; display:inline-block; vertical-align:middle; flex:none; }
+.icon-btn { width:48px; height:48px; min-width:48px; display:grid; place-items:center; border:0; color:var(--ink); background:transparent; border-radius:12px; }
+.row-button { width:100%; display:flex; text-align:left; align-items:center; gap:10px; color:var(--ink); border:0; border-bottom:1px solid var(--line); background:transparent; padding:8px 1px; min-height:52px; }
+.row-button > span { flex:1; min-width:0; display:grid; gap:1px; }
+.row-button strong { font-size:calc(var(--u) * .94); font-weight:740; }
+.row-button small { color:var(--muted); font-size:calc(var(--u) * .78); }
+.row-button .leading { background:var(--tint); color:var(--green); width:40px; height:40px; flex:none; display:grid; place-items:center; border-radius:10px; }
+.chevron { color:var(--muted); }
+.nav { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); background:var(--bg); border-top:1px solid var(--line); padding:2px 0 0; overflow:auto hidden; scrollbar-width:none; }
+.nav button { min-height:54px; min-width:48px; border:0; background:transparent; color:var(--muted); display:flex; align-items:center; flex-direction:column; justify-content:center; gap:1px; font-size:calc(var(--u) * .64); font-weight:720; white-space:nowrap; padding:2px 0; }
+.nav .nav-icon { width:42px; height:27px; border-radius:16px; display:grid; place-items:center; }
+.nav button[aria-current] { color:var(--green); }
+.nav button[aria-current] .nav-icon { background:var(--tint); }
+.nav .nav-record .nav-icon { background:var(--green); color:var(--on-green); }
+.nav .nav-record[aria-current] .nav-icon { background:var(--green); color:var(--on-green); }
+.phone[data-large] .nav { display:flex; }
+.phone[data-large] .nav button { flex:1 0 auto; padding-inline:8px; min-height:58px; }
+.phone[data-large] .nav button:focus-visible { outline-offset:-4px; }
+.phone[data-large] .row-button { flex-wrap:wrap; }
+.phone[data-large] .row-button > span { flex-basis:52%; }
+.phone[data-large] .action { min-height:50px; }
+.hero-photo { display:none; } /* Embedded photograph omitted from public reference; provenance not established. */
+.first-copy { gap:7px; }
+.first-copy h1 { max-width:16ch; }
+.first-copy p { max-width:32ch; }
+.first-actions { gap:3px; }
+.first-actions .secondary-line { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+.first-actions .secondary-line .action { padding-inline:4px; font-size:calc(var(--u) * .86); }
+.phone[data-large] .first-actions .secondary-line { grid-template-columns:1fr; }
+.eyebrow { color:var(--green); font-size:calc(var(--u) * .75); font-weight:770; letter-spacing:.04em; }
+.next-card { display:grid; gap:11px; background:var(--soft); border:1px solid var(--line); border-radius:16px; padding:14px; }
+.next-card h1,.next-card h2 { margin-top:3px; }
+.next-card h2 { font-size:calc(var(--u) * 1.55); }
+.next-card .actions { grid-template-columns:1fr 1fr; }
+.phone[data-large] .next-card .actions { grid-template-columns:1fr; }
+.interval-strip { display:grid; grid-template-columns:8fr 3fr 1fr 3fr 1fr 3fr 1fr 3fr 1fr 6fr; align-items:end; gap:3px; height:32px; }
+.interval-strip span { border-radius:3px; background:var(--green); height:28px; }
+.interval-strip .easy { height:11px; background:var(--muted); opacity:.48; }
+.interval-strip .gentle { height:17px; background:var(--green); opacity:.45; }
+.section { display:grid; gap:10px; padding-top:5px; }
+.section-head { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; }
+.section-head button { min-height:48px; padding-inline:4px; }
+.week-numbers { display:flex; gap:6px 16px; flex-wrap:wrap; align-items:baseline; }
+.week-numbers > strong { font-size:calc(var(--u) * 2); line-height:1; letter-spacing:-.055em; }
+.week-numbers > span { color:var(--muted); font-size:calc(var(--u) * .86); }
+.week-meta { display:flex; flex-wrap:wrap; gap:5px 13px; color:var(--muted); font-size:calc(var(--u) * .82); font-weight:620; }
+.progress { border-radius:10px; height:7px; background:var(--line); overflow:hidden; }
+.progress span { display:block; height:100%; background:var(--green); border-radius:inherit; }
+.activity-list { display:grid; gap:3px; }
+.activity-row .leading { width:42px; }
+.empty { min-height:220px; display:grid; align-content:center; justify-items:start; gap:9px; padding-block:16px; }
+.empty > .leading,.profile .avatar { background:var(--tint); color:var(--green); width:52px; height:52px; display:grid; place-items:center; border-radius:50%; font-weight:780; }
+.empty .action { width:100%; }
+.profile { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:9px 0 17px; border-bottom:1px solid var(--line); }
+.profile .avatar { width:63px; height:63px; font-size:calc(var(--u) * 1.2); }
+.record-hero { padding:10px 12px 10px 14px; border-radius:15px; background:var(--sport); color:var(--sport-ink); display:flex; align-items:center; gap:8px; text-align:left; width:100%; border:0; min-height:75px; }
+.record-hero .sport-icon { margin-left:auto; display:grid; place-items:center; width:42px; height:42px; background:#cbe6d526; border-radius:50%; flex:none; }
+.record-hero .micro { color:var(--sport-muted); }
+.record-hero strong { display:block; font-size:calc(var(--u) * 1.45); line-height:1.06; letter-spacing:-.04em; }
+.record-hero .icon:last-child { margin-left:auto; }
+.record-ready { gap:10px; }
+.choice-row { min-height:49px; }
+.loc-note,.notice { border-radius:11px; padding:8px 10px; display:flex; align-items:flex-start; gap:8px; background:var(--soft); color:var(--muted); }
+.loc-note strong,.notice strong { display:block; color:var(--ink); font-size:calc(var(--u) * .85); }
+.loc-note .icon,.notice .icon { margin-top:2px; width:19px; height:19px; }
+.loc-note .content,.notice .content { min-width:0; }
+.loc-note.warn,.notice.warn { background:var(--warn-bg); color:var(--warn); }
+.loc-note.warn strong,.notice.warn strong { color:var(--warn); }
+.loc-note .action { margin-top:2px; padding:5px 1px; justify-content:flex-start; }
+.ready-start { width:100%; min-height:56px; font-size:calc(var(--u) * 1.12); }
+.ready-links { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+.ready-links .action { font-size:calc(var(--u) * .76); padding-inline:3px; }
+.phone[data-large] .ready-links { grid-template-columns:1fr; }
+.phone[data-large] .record-hero strong { font-size:calc(var(--u) * 1.15); }
+.phone[data-large] .record-hero .sport-icon,.phone[data-large] .choice-row .leading { display:none; }
+.phone[data-large] .record-ready { gap:7px; }
+.timeline { display:grid; gap:0; list-style:none; padding:0; margin:0; }
+.timeline > li { display:grid; gap:3px; padding:11px 0 13px 16px; border-left:3px solid var(--line); position:relative; }
+.timeline > li:nth-child(2) { border-left-color:var(--green); }
+.timeline > li::before { content:""; position:absolute; width:9px; height:9px; border-radius:100%; left:-6px; top:16px; background:var(--green); }
+.timeline p { font-size:calc(var(--u) * .85); color:var(--muted); }
+.timeline .repeat { display:grid; gap:5px; margin-top:5px; }
+.timeline .repeat p { padding:5px 7px; background:var(--soft); border-radius:6px; }
+.focus-toggle { display:grid; grid-template-columns:1fr 1fr; gap:4px; border-radius:13px; background:var(--soft); padding:3px; margin-bottom:11px; }
+.focus-toggle .action { min-height:48px; color:var(--muted); font-size:calc(var(--u) * .84); padding-inline:4px; }
+.focus-toggle .action[aria-pressed="true"] { background:var(--surface); border-color:var(--line); color:var(--ink); }
+.phone[data-size="320"] .focus-toggle .action .icon,.phone[data-large] .focus-toggle .action .icon { display:none; }
+.metrics { padding:7px 0 2px; display:grid; gap:10px; }
+.active-time { text-align:center; display:grid; justify-items:center; gap:1px; }
+.metric-label { color:var(--muted); font-weight:670; font-size:calc(var(--u) * .87); }
+.value { font-variant-numeric:tabular-nums lining-nums; font-feature-settings:"tnum"; font-weight:780; letter-spacing:-.055em; line-height:1; }
+.timer { font-size:clamp(3.5rem,calc(var(--u) * 4.35),5.45rem); letter-spacing:-.075em; }
+.phone[data-size="320"] .timer { font-size:clamp(3.35rem,calc(var(--u) * 4.1),4.7rem); }
+.metric-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; border-block:1px solid var(--line); padding:9px 0 11px; text-align:center; }
+.metric-pair > span { display:grid; gap:4px; align-content:start; min-width:0; }
+.metric-pair > span+span { border-inline-start:1px solid var(--line); }
+.metric-pair .value { font-size:calc(var(--u) * 1.98); }
+.metric-unit { font-size:calc(var(--u) * .76); color:var(--muted); font-weight:650; line-height:1.06; }
+.elapsed { display:flex; justify-content:center; gap:5px 8px; flex-wrap:wrap; color:var(--muted); font-size:calc(var(--u) * .83); }
+.elapsed strong { color:var(--ink); font-variant-numeric:tabular-nums; }
+.workout-live { background:var(--tint); border-radius:12px; padding:8px 10px; display:grid; gap:5px; }
+.workout-live .step-head { display:flex; justify-content:space-between; gap:4px 10px; flex-wrap:wrap; align-items:baseline; }
+.workout-live .step-head h2 { font-size:calc(var(--u) * 1.12); }
+.workout-live .remaining { font-variant-numeric:tabular-nums; font-weight:770; color:var(--green); }
+.record-controls { background:var(--bg); border-top:1px solid var(--line); padding:7px var(--pad) 1px; display:grid; gap:5px; }
+.record-controls .primary { min-height:58px; font-size:calc(var(--u) * 1.16); }
+.record-control-row { display:grid; grid-template-columns:1fr 1.55fr; gap:6px; }
+.record-control-row .action { padding-inline:5px; font-size:calc(var(--u) * .87); }
+.record-control-row.only-stop { grid-template-columns:1fr; }
+.discard-link { min-height:48px; padding:4px; font-size:calc(var(--u) * .77); justify-self:center; }
+.phone[data-large] .record-controls { padding-top:5px; }
+.phone[data-large] .record-control-row .icon { display:none; }
+.map-card { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--map); position:relative; min-height:140px; }
+.map-card canvas { display:block; width:100%; height:155px; }
+.map-card.live canvas { height:clamp(150px,27vh,240px); }
+.map-tag { position:absolute; bottom:8px; left:8px; background:var(--bg); color:var(--ink); padding:3px 7px; border-radius:5px; font-size:calc(var(--u) * .69); font-weight:730; }
+.live-map-body { display:grid; gap:8px; }
+.map-summary { display:flex; gap:7px 12px; flex-wrap:wrap; }
+.map-summary > div { flex:1; min-width:max-content; }
+.map-summary .value { font-size:calc(var(--u) * 1.28); }
+.resume-dock { padding:3px var(--pad); border-top:1px solid var(--line); }
+.resume-dock .action { width:100%; }
+.activity-title { display:grid; gap:4px; }
+.activity-title h1 { font-size:calc(var(--u) * 1.85); }
+.saved { display:flex; align-items:center; gap:5px; flex-wrap:wrap; color:var(--green); font-weight:750; font-size:calc(var(--u) * .79); }
+.saved .icon { width:17px; height:17px; }
+.detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.detail-grid > div { display:grid; gap:3px; padding-block:3px 8px; border-bottom:1px solid var(--line); min-width:0; }
+.detail-grid strong { font-size:calc(var(--u) * 1.42); }
+.detail-grid .small { color:var(--muted); }
+.splits { display:grid; gap:7px; padding:0; list-style:none; margin:0; }
+.split { display:grid; grid-template-columns:minmax(2ch,auto) minmax(15px,1fr) minmax(4ch,auto); align-items:center; gap:8px; font-size:calc(var(--u) * .81); }
+.split span:nth-child(2) { display:block; height:7px; border-radius:7px; background:var(--tint); }
+.split i { display:block; height:100%; border-radius:7px; background:var(--green); }
+.split span:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+.sheet { color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:19px; padding:17px; width:min(calc(100% - 28px),var(--sheet-width,366px)); max-height:min(calc(100% - 24px),570px); }
+.sheet::backdrop { background:#0b1715a1; }
+.sheet[open] { display:grid; gap:11px; }
+.sheet .sheet-actions { display:grid; gap:3px; }
+.sheet .action { width:100%; }
+.sheet label.field { display:grid; gap:5px; font-weight:700; }
+.sheet input:not([type="checkbox"]):not([type="radio"]),.sheet textarea,.sheet select { color:var(--ink); background:var(--bg); min-height:48px; border:1px solid var(--line); border-radius:7px; padding:8px; width:100%; }
+.sheet textarea { min-height:75px; resize:vertical; }
+.sheet label.toggle { min-height:48px; display:flex; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid var(--line); font-size:calc(var(--u) * .9); cursor:pointer; }
+.sheet input[type="checkbox"],.sheet input[type="radio"] { width:21px; height:21px; flex:none; accent-color:var(--green); }
+.effort-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); gap:4px; max-width:100%; overflow:auto; padding:2px; }
+.effort-list .action { padding:3px; }
+.effort-list .action[aria-pressed="true"] { background:var(--green); color:var(--on-green); }
+.toast { z-index:2; position:absolute; bottom:78px; left:var(--pad); right:var(--pad); padding:9px 12px; border-radius:9px; background:var(--ink); color:var(--bg); font-size:calc(var(--u) * .75); font-weight:680; pointer-events:none; }
+@media (max-width:735px) {
+  .workspace { display:flex; flex-direction:column; gap:13px; padding:12px 0 0; min-height:0; }
+  .review { width:min(calc(100% - 24px),520px); margin:auto; }
+  .review-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:2px 0 5px; }
+  .review-heading h1 { font-size:21px; letter-spacing:-.05em; margin:0; }
+  .review-brand { display:none; }
+  .wide-only { display:none; }
+  .review-panel { padding:0; }
+  .review-panel summary,.review-fields select,.review-actions button,.reset { min-height:48px; }
+  .stage { width:100%; }
+  .stage-label,.stage-caption { display:none; }
+  .phone { border-radius:14px; max-width:100%; }
+}
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; } }
+/* R5 workflow surfaces use the R1 palette and controls. */
+.first-launch { padding-block:clamp(20px,5vh,53px); }
+.first-launch h1 { max-width:15ch; }
+.ready-dock { padding-bottom:7px; }
+.ready-dock .action { min-height:56px; }
+.phone[data-stacked-nav] .nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-flow:row; grid-auto-columns:auto; overflow:visible; }
+.phone[data-stacked-nav] .nav button { min-width:0; padding-inline:2px; min-height:53px; }
+.phone[data-stacked-nav] .nav button:nth-child(4) { grid-column:1/2; }
+.phone[data-stacked-nav] .nav button:nth-child(5) { grid-column:2/3; }
+.phone[data-stacked-nav] .nav button span:last-child { font-size:calc(var(--u) * .59); }
+.phone[data-large] .record-controls .action { padding-block:7px; }
+.phone .form-grid { display:grid; gap:10px; }
+.phone .error { color:var(--danger); }
+.phone .panel { background:var(--soft); border:1px solid var(--line); border-radius:12px; padding:10px; }
+.phone .pair,.phone .toolbar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.phone[data-large] .pair { grid-template-columns:1fr; }
+.phone .toolbar .action { padding-inline:4px; font-size:calc(var(--u) * .82); }
+.phone label.inline-field { display:grid; gap:5px; color:var(--muted); font-size:calc(var(--u) * .86); }
+.phone .inline-field select { min-height:48px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:9px; width:100%; padding:5px 7px; }
+.phone .row-button:last-child { border-bottom:0; }
+.phone .section > .row-button:last-child { border-bottom:1px solid var(--line); }
+.phone .group-label { color:var(--muted); font-weight:670; font-size:calc(var(--u) * .81); }
+.phone .tags { display:flex; flex-wrap:wrap; gap:5px; }
+.phone .tag { display:inline-flex; align-items:center; min-height:24px; border-radius:6px; font-size:calc(var(--u) * .75); font-weight:720; padding:2px 7px; color:var(--green); background:var(--tint); }
+.phone .data-table { width:100%; border-collapse:collapse; font-size:calc(var(--u) * .83); font-variant-numeric:tabular-nums; }
+.phone .data-table th,.phone .data-table td { padding:7px 3px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
+.phone .data-table th { color:var(--muted); }
+.phone .cursor-control { display:grid; gap:5px; font-size:calc(var(--u) * .83); }
+.phone input[type=range] { width:100%; min-height:48px; accent-color:var(--green); margin:0; }
+.chart { width:100%; height:116px; display:block; }
+.phone .chart-panel { display:grid; gap:6px; }
+.phone .calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; text-align:center; }
+.phone .calendar button { padding:0; min-height:48px; border:0; border-radius:7px; background:transparent; color:var(--ink); font-size:calc(var(--u) * .79); font-variant-numeric:tabular-nums; }
+.phone .calendar button[data-plan] { background:var(--soft); border-bottom:3px solid var(--green); }
+.phone .calendar button[aria-pressed=true] { background:var(--green); color:var(--on-green); }
+.phone .calendar .cal-day { font-size:calc(var(--u) * .69); font-weight:720; color:var(--muted); }
+.phone .month-head { display:flex; align-items:center; justify-content:space-between; margin-inline:-4px; }
+.phone[data-large] .calendar button { font-size:calc(var(--u) * .67); }
+.phone .sheet [type=checkbox] { min-height:0; }
+.phone .roster .row-button { min-height:48px; }
+.phone[data-size="320"] .calendar { grid-template-columns:repeat(7,minmax(48px,1fr)); overflow:auto; padding:4px 1px; }
+.phone .calendar .muted { color:var(--muted); }
+.phone .toolbar .action[aria-pressed="true"] { background:var(--tint); color:var(--green); }
+.phone #live-sensors:empty,.phone .error:empty { display:none; }
+.sheet { position:fixed; inset:auto; left:var(--sheet-x,50%); top:var(--sheet-y,50%); transform:translate(-50%,-50%); margin:0; max-height:min(var(--sheet-available,calc(100% - 24px)),570px); }
+</style>
+</head>
+<body>
+<div class="workspace">
+  <aside class="review" aria-label="Prototype review">
+    <header class="review-heading">
+      <span class="review-brand"><span class="brand-mark" aria-hidden="true"></span> Recovered Fitness</span>
+      <h1>Focused<br class="wide-only"> Performance</h1>
+      <p>R5 interactive prototype</p>
+    </header>
+    <details id="review-panel" class="review-panel">
+      <summary>Review controls</summary>
+      <p class="review-note">Changes apply to the simulated phone. Recording and location are simulated.</p>
+      <div class="review-fields">
+        <label>Sample data<select id="history"><option value="empty">Empty</option><option value="populated">Sample athlete</option></select></label>
+        <label>Workout<select id="workout-choice"><option value="free">Free run</option><option value="structured">Intervals</option><option value="unscheduled">Nothing scheduled</option></select></label>
+        <label>Recovery<select id="recovery"><option value="none">None</option><option value="manual">Manual pause</option><option value="auto">Auto-pause</option></select></label>
+        <label>Location<select id="location"><option value="normal">Available</option><option value="denied">Permission denied</option><option value="blocked">Permanently denied</option><option value="disabled">Location off</option><option value="unavailable">GPS unavailable</option></select></label>
+        <label>Map &amp; connection<select id="connection"><option value="normal">Available</option><option value="offline">Offline</option><option value="basemap">Basemap unavailable</option></select></label>
+        <label>Sync test<select id="sync-test"><option value="normal">Normal</option><option value="fail">Fail next request</option></select></label>
+        <label>Saving<select id="save-test"><option value="normal">Normal</option><option value="fail">Fail next save</option><option value="insufficient">Too few locations</option></select></label>
+        <label>Appearance<select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label>Viewport<select id="viewport"><option value="390">390 dp · Standard</option><option value="360">360 dp · Compact</option><option value="320">320 dp · Narrow</option></select></label>
+        <label>Text size<select id="scale"><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select></label>
+      </div>
+      <div class="review-actions">
+        <button type="button" id="movement" disabled>Simulate movement</button>
+        <button type="button" id="sample-finish">Load 5 km finish</button>
+        <button type="button" id="stationary" disabled>Simulate stationary</button>
+      </div>
+      <button type="button" id="reset" class="reset">Reset prototype</button>
+      <p id="review-message" class="review-status" aria-live="polite"></p>
+    </details>
+  </aside>
+  <div class="stage">
+    <div class="stage-label" aria-hidden="true"><span>Device preview</span><span id="stage-size">390 × 720 dp</span></div>
+    <section id="phone" class="phone" aria-label="Simulated fitness app" data-theme="light">
+      <div id="phone-top" class="phone-top"></div>
+      <main id="screen" class="screen" aria-label="App screen" tabindex="-1"></main>
+      <div id="phone-bottom" class="phone-bottom"></div>
+      <div class="system-gesture" aria-hidden="true"><span></span></div>
+      <div id="toast" class="toast" role="status" hidden></div>
+      <div id="polite" class="sr" role="status"></div>
+      <dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
+    </section>
+    <p class="stage-caption">R5 design review · Fictional activity data</p>
+  </div>
+</div>
+<script>
+const workouts = [
+  { name: "Warm-up", seconds: 480, description: "Easy running" },
+  ...Array.from({ length: 4 }, (_, index) => [
+    { name: "Run", seconds: 180, repetition: index + 1, target: "5:15–5:30/km" },
+    { name: "Recovery", seconds: 60, repetition: index + 1, description: "Easy running" }
+  ]).flat(),
+  { name: "Cool-down", seconds: 360, description: "Easy running" }
+];
+
+const sports = {
+  run: { name: "Outdoor run", short: "Run", speed: 1000 / 364, icon: "run" },
+  ride: { name: "Outdoor ride", short: "Ride", speed: 6.7, icon: "bike" },
+  walk: { name: "Outdoor walk", short: "Walk", speed: 1.35, icon: "walk" }
+};
+
+const sampleSplits = [
+  { distance: 1, seconds: 370 },
+  { distance: 1, seconds: 362 },
+  { distance: 1, seconds: 358 },
+  { distance: 1, seconds: 359 },
+  { distance: 1, seconds: 371 }
+];
+
+const examples = [
+  { id: "example-morning", name: "Morning run", date: "Mon, 7 Dec", sport: "run", distance: 5000, active: 1820, elapsed: 1900, elevation: 42, splits: sampleSplits, route: 1 },
+  { id: "example-river", name: "Riverside easy run", date: "Sat, 5 Dec", sport: "run", distance: 6400, active: 2300, elapsed: 2340, route: 0.83 },
+  { id: "example-long", name: "Long run", date: "Wed, 2 Dec", sport: "run", distance: 7000, active: 2600, elapsed: 2684, route: 0.91 }
+];
+
+const duration = seconds => {
+  const whole = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor(whole / 60) % 60;
+  const s = String(whole % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${String(m).padStart(2, "0")}:${s}`;
+};
+
+const pace = (seconds, metres) => {
+  if (!seconds || !metres) return null;
+  const perKm = Math.round(seconds * 1000 / metres);
+  return `${Math.floor(perKm / 60)}:${String(perKm % 60).padStart(2, "0")}`;
+};
+
+function currentStep(seconds, steps = workouts) {
+  let end = 0;
+  for (const [index, step] of steps.entries()) {
+    end += step.seconds;
+    if (seconds < end) return { ...step, index, remaining: Math.ceil(end - seconds), next: steps[index + 1] };
+  }
+  return null;
+}
+
+function newSession({ sport = "run", structured = false, recovered = null, gps = "normal", time = performance.now() } = {}) {
+  return {
+    id: nextId("session"), sport, structured, recovered,
+    phase: recovered ? "paused" : "recording", pause: recovered,
+    active: recovered ? 760 : 0, elapsed: recovered ? 840 : 0,
+    distance: recovered ? 2050 : 0, accepted: recovered ? 42 : 0,
+    acquiring: 0, last: time, gps, laps: [], splits: [], nextKm: 1000,
+    lapActive: 0, lapDistance: 0, canonical: false, saving: false
+  };
+}
+
+function syncSession(session, now = performance.now()) {
+  if (!session || session.saving) return;
+  const delta = Math.max(0, (now - session.last) / 1000);
+  session.last = now;
+  if (!delta) return;
+  session.elapsed += delta;
+  if (session.phase !== "recording") return;
+  session.active += delta;
+  if (session.gps === "unavailable") return;
+  const beforeAcquiring = session.acquiring;
+  session.acquiring += delta;
+  const rate = sports[session.sport].speed;
+  const travelled = Math.max(0, session.acquiring - 2) - Math.max(0, beforeAcquiring - 2);
+  session.accepted = Math.max(session.accepted, Math.floor(session.acquiring));
+  const oldDistance = session.distance;
+  session.distance += travelled * rate;
+  if (session.recovered) return;
+  while (session.distance >= session.nextKm && session.distance > oldDistance) {
+    const boundary = session.active - (session.distance - session.nextKm) / rate;
+    const prevBoundary = session.splits.reduce((total, split) => total + split.seconds, 0);
+    session.splits.push({ distance: 1, seconds: boundary - prevBoundary });
+    session.nextKm += 1000;
+  }
+}
+
+function setPause(session, pause, now = performance.now(), freshMovement = false) {
+  if (session.saving || (freshMovement && (session.pause !== "auto" || session.gps === "unavailable"))) return false;
+  syncSession(session, now);
+  session.phase = pause ? "paused" : "recording";
+  session.pause = pause;
+  session.canonical = false;
+  return true;
+}
+
+function captureLap(session) {
+  if (session.saving || session.phase !== "recording") return false;
+  syncSession(session);
+  const active = session.active - session.lapActive;
+  const distance = session.distance - session.lapDistance;
+  session.laps.push({ active, distance });
+  session.lapActive = session.active;
+  session.lapDistance = session.distance;
+  return true;
+}
+
+function canonicalFinish(session) {
+  Object.assign(session, {
+    sport: "run", structured: false, recovered: null, phase: "paused", pause: "manual",
+    active: 1820, elapsed: 1900, distance: 5000, accepted: 450, acquiring: 1820, canonical: true,
+    laps: [], splits: [...sampleSplits], nextKm: 6000, last: performance.now()
+  });
+}
+
+function finishActivity(session) {
+  const canonical = session.canonical;
+  const active = canonical ? 1820 : Math.floor(session.active);
+  const elapsed = canonical ? 1900 : Math.floor(session.elapsed);
+  const splits = [...session.splits];
+  const partial = session.distance / 1000 - splits.length;
+  if (partial > 0.005 && !session.recovered) {
+    splits.push({ distance: partial, seconds: Math.max(0, active - splits.reduce((total, split) => total + split.seconds, 0)) });
+  }
+  return {
+    id: session.id,
+    name: session.structured ? (session.workoutName || "Intervals") : ({ run:"Morning run",ride:"Morning ride",walk:"Morning walk" }[session.sport] || sports[session.sport].name),
+    date: "Today", sport: session.sport, distance: session.distance, active, elapsed,
+    elevation: canonical ? 42 : null, laps: [...session.laps], route: Math.min(1, session.distance / 5000), splits
+  };
+}
+
+function beginSave(session, now = performance.now()) {
+  if (session.saving) return "busy";
+  syncSession(session, now);
+  if (session.accepted < 2) return "insufficient";
+  session.saving = true;
+  return "saving";
+}
+
+function failSave(session, now = performance.now()) {
+  session.saving = false;
+  syncSession(session, now);
+}
+
+"use strict";
+const byId = id => document.getElementById(id);
+const topbar = byId("phone-top");
+const screen = byId("screen");
+const bottom = byId("phone-bottom");
+const phone = byId("phone");
+const sheet = byId("sheet");
+
+const iconPaths = {
+  home:"M3 10.5 12 3l9 7.5M5.5 9v11h5v-5h3v5h5V9",
+  history:"M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1",
+  record:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
+  calendar:"M4 6h16v15H4zM4 10h16M8 3v5m8-5v5M8 15h2m4 0h2",
+  person:"M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4.5 21v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1",
+  run:"M15.75 3.5a2 2 0 1 0 3.99.01 2 2 0 0 0-3.99-.01ZM5 12l4-4 5 1 3 4h4M10 21l3-5-2-3 3-4M3 18h5l3-5",
+  walk:"M13 3a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM10 21l2-5 2-2m4 7-2-5-2-2 .5-5M7 13l3-4 4.5-1 3 5 3 1",
+  bike:"M6 12a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm12 0a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM6 16l4-8 4 8h-8m12 0-3-9h4l1 2M8 8h4",
+  arrow:"M4 12h15m-6-6 6 6-6 6",
+  back:"M20 12H5m6-6-6 6 6 6",
+  chevron:"m9 6 6 6-6 6",
+  down:"m6 9 6 6 6-6",
+  settings:"M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6",
+  gps:"M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 2v4m0 12v4M2 12h4m12 0h4M12 12h.1",
+  pin:"M12 22s7-6 7-13a7 7 0 0 0-14 0c0 7 7 13 7 13ZM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+  play:"M8 4v16l12-8Z",
+  pause:"M8 5v14M16 5v14",
+  flag:"M5 21V4m0 1c5-4 8 3 15-1v10c-7 4-10-3-15 1",
+  stop:"M6 6h12v12H6z",
+  map:"M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6m6-3v15m6-12v15",
+  stats:"M4 20h16M7 16v-4m5 4V8m5 8V4",
+  check:"m5 12 4 4L19 6",
+  bluetooth:"M7 7l10 10-5 4V3l5 4L7 17",
+  download:"M12 3v12m-4-4 4 4 4-4m-11 7v3h14v-3",
+  heart:"M12 20 4.7 13C.5 8.9 6.4 3.2 10.5 7.2L12 8.7l1.5-1.5c4.1-4 10 1.7 5.8 5.8Z",
+  lock:"M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4",
+  edit:"m5 16-1 4 4-1L20 7l-3-3ZM14 7l3 3",
+  more:"M5 12h.1m6.9 0h.1m6.9 0h.1",
+  close:"m6 6 12 12M18 6 6 18",
+  alert:"M12 4 2 21h20L12 4Zm0 5v5m0 3h.1",
+  plan:"M4 19h16M5 14h4V7h6v7h4"
+};
+const icons = Object.fromEntries(Object.entries(iconPaths).map(([name, path]) => [name, new Path2D(path)]));
+
+function glyph(name, extra = "") {
+  return `<canvas class="icon ${extra}" data-icon="${name}" width="48" height="48" aria-hidden="true"></canvas>`;
+}
+
+function drawIcons(root = phone) {
+  root.querySelectorAll("canvas[data-icon]").forEach(canvas => {
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, 24, 24);
+    ctx.strokeStyle = getComputedStyle(canvas).color;
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke(icons[canvas.dataset.icon]);
+  });
+}
+
+function esc(value = "") {
+  const encoded = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(value).replace(/[&<>"']/g, character => encoded[character]);
+}
+
+const controls = Object.fromEntries(["history","workout-choice","recovery","location","connection","save-test","theme","viewport","scale"].map(name => [name, byId(name)]));
+const tabs = [
+  ["today","Today","home"], ["activities","Activities","history"], ["record","Record","record"], ["training","Training","calendar"], ["you","You","person"]
+];
+const titleByTab = Object.fromEntries(tabs.map(([code,label]) => [code,label]));
+const attraction = ["Very easy","Easy","Easy","Moderate","Moderate","Somewhat hard","Hard","Very hard","Near maximal","Maximal"];
+const initialPrefs = { screen:true, pause:false, sound:true, spoken:false, kilometres:true, maps:false };
+let state;
+let renderedDetailSource = "activities";
+let toastTimeout;
+const dialogActions = new Map();
+
+function reset() {
+  Object.values(controls).forEach(control => { control.selectedIndex = 0; });
+  state = {
+    page:"today", prior:"today", workoutBack:"today", stage:"stats", sport:"run", follow:false, history:[], sampleHistory:structuredClone(examples),
+    session:null, activity:null, saved:null, prefs:{...initialPrefs}, filter:"", effort:null, goal:25, saveFailureSession:null
+  };
+  initializeR5();
+  if (sheet.open) sheet.close();
+  setToast("");
+  byId("review-message").textContent = "";
+  render({ newPage:true });
+}
+
+function entries() {
+  return allActivities();
+}
+function setToast(message) {
+  window.clearTimeout(toastTimeout);
+  const node = byId("toast");
+  node.textContent = message;
+  node.hidden = !message;
+  if (message) toastTimeout = setTimeout(() => { node.hidden = true; }, 3100);
+}
+function announce(message) {
+  byId("polite").textContent = message;
+}
+function go(page, options = {}) {
+  const old = state.page;
+  if (page === "record" && state.session) page = "live";
+  if (page === "live" && !state.session) page = "record";
+  if (page === "live" && titleByTab[old] && old !== "record") state.prior = old;
+  if (page !== old) setToast("");
+  state.page = page;
+  render({ newPage:page !== old || options.reset, focus:options.focus !== false });
+}
+function back() {
+  if (sheet.open) return sheet.close();
+  if (state.page === "live") return go(state.prior);
+  if (state.page === "workout") return go(state.workoutBack);
+  if (state.page === "detail") return go(renderedDetailSource);
+  if (state.page === "analysis") return go("detail");
+  if (state.parents[state.page]) return go(state.parents[state.page]);
+  if (state.page !== "today") return go("today");
+}
+function carryWorkout() {
+  const plan = workoutAt(state.workoutView);
+  if (!plan || !isRecordable(plan.sport)) return;
+  state.sport = plan.sport;
+  state.selectedWorkout = plan.id;
+  state.follow = true;
+  go("record");
+}
+function action(label, command, style = "", icon = "", attrs = "") {
+  return `<button type="button" class="action ${style}" data-do="${command}" ${attrs}>${icon ? glyph(icon) : ""}${label}</button>`;
+}
+function iconButton(label, command, icon) {
+  return `<button type="button" class="icon-btn" aria-label="${label}" data-do="${command}">${glyph(icon)}</button>`;
+}
+function row(name, explanation, command, icon = "") {
+  return `<button type="button" class="row-button" data-do="${command}">${icon ? `<span class="leading">${glyph(icon)}</span>` : ""}<span><strong>${esc(name)}</strong>${explanation ? `<small>${esc(explanation)}</small>` : ""}</span>${glyph("chevron","chevron")}</button>`;
+}
+function notice(title, copy, icon = "gps", warn = false, extra = "") {
+  return `<div class="notice ${warn ? "warn" : ""}">${glyph(icon)}<div class="content"><strong>${title}</strong>${copy ? `<p class="small">${copy}</p>` : ""}${extra}</div></div>`;
+}
+function renderTop() {
+  const page = state.page;
+  if (page === "live") {
+    const session = state.session;
+    const status = session.saving ? "Saving…" : session.phase === "recording" ? "Recording" : (session.pause === "auto" ? "Auto-paused" : "Paused");
+    topbar.innerHTML = `<div class="topbar has-back">${iconButton("Minimize recording","minimize","down")}<div class="top-status"><div class="session-title"><span class="dot ${session.phase === "paused" ? "wait" : ""}" aria-hidden="true"></span>${status}</div><div class="small muted">${sports[session.sport].name}</div></div></div>`;
+    return;
+  }
+  const heading = titleByTab[page] || subTitles[page] || "Recovered Fitness";
+  const navigation = titleByTab[page] ? "" : iconButton("Back","back","back");
+  let trailing = "";
+  if (page === "detail") trailing = iconButton("Activity options","activity-options","more");
+  if (page === "activities" && entries().length) trailing = iconButton("Find activities","search","settings");
+  topbar.innerHTML = `<div class="topbar ${navigation ? "has-back" : ""}">${navigation}${page === "today" ? '<span class="brand-mark" aria-hidden="true"></span>' : ""}<strong>${heading}</strong>${trailing}</div>`;
+}
+function renderBottom() {
+  if (state.page === "live") {
+    const s = state.session;
+    if (s.saving) {
+      bottom.innerHTML = `<div class="record-controls">${action("Saving activity…","saving","primary","",'disabled aria-busy="true"')}</div>`;
+      return;
+    }
+    const paused = s.phase === "paused";
+
+    bottom.innerHTML = `<div class="record-controls">
+      ${action(paused ? "Resume" : "Pause",paused ? "resume" : "pause","primary",paused ? "play" : "pause")}
+      <div class="record-control-row ${paused ? "only-stop" : ""}">
+        ${paused ? "" : action("Lap","lap","border","flag")}
+        ${action("Stop &amp; save","stop","border","stop")}
+      </div>
+    </div>`;
+    return;
+  }
+  if (!titleByTab[state.page]) {
+    bottom.innerHTML = state.page === "workout" && isRecordable(workoutAt(state.workoutView)?.sport) ? `<div class="record-controls">${action("Start workout","carry-workout","primary","arrow")}</div>` : "";
+    return;
+  }
+  bottom.innerHTML = `${state.page === "record" ? `<div class="record-controls ready-dock">${action("Start","start","primary ready-start","play")}</div>` : ""}${state.session ? `<div class="resume-dock">${action("Return to recording","tab-record","tonal","record")}</div>` : ""}
+    <nav class="nav" aria-label="App navigation">${tabs.map(([code,label,icon]) => `<button type="button" data-do="tab-${code}" class="${code === "record" ? "nav-record" : ""}" ${state.page === code ? 'aria-current="page"' : ""}><span class="nav-icon">${glyph(icon)}</span><span>${label}</span></button>`).join("")}</nav>`;
+}
+
+function locationNote() {
+  const loc = controls.location.value;
+  if (loc === "denied") return notice("Location permission needed","Allow location to record your outdoor route.","pin",true,action("Allow location","allow","plain"));
+  if (loc === "blocked") return notice("Location permission is off","Enable location access in app settings.","pin",true,action("Open settings","open-settings","plain"));
+  if (loc === "disabled") return notice("Location is off","Turn on device location to record outdoors.","gps",true,action("Turn on location","turn-on","plain"));
+  if (loc === "unavailable" || controls["save-test"].value === "insufficient") return notice("Waiting for GPS","Distance and pace appear when a usable signal is available.","gps",true);
+  return notice("Location is on","GPS is checked after Start.","gps");
+}
+function record() {
+  const sport = sports[state.sport];
+  return `<div class="stack record-ready"><h1 class="sr">Set up recording</h1>
+    <button type="button" class="record-hero" data-do="sport" aria-label="Change sport, ${sport.name} selected"><span><span class="micro">Selected sport</span><strong>${sport.name}</strong></span><span class="sport-icon">${glyph(sport.icon)}</span>${glyph("down")}</button>
+    ${row(state.follow && workoutAt(state.selectedWorkout) ? workoutAt(state.selectedWorkout).name : state.sport === "run" ? "Free run" : `Free ${sport.short.toLowerCase()}`,state.follow && workoutAt(state.selectedWorkout) ? workoutMeta(workoutAt(state.selectedWorkout)) : "","choose-workout","plan").replace('row-button','row-button choice-row')}
+    ${locationNote()}
+    ${controls.connection.value === "offline" ? notice("You're offline","Recording can continue on this device.","lock") : ""}
+    <div class="ready-links">${action("Recording settings","settings","plain","settings")}${action("Sensors","sensors","plain","bluetooth")}</div>
+  </div>`;
+}
+const route = [[.20,.68],[.23,.63],[.27,.59],[.30,.53],[.29,.46],[.25,.38],[.29,.31],[.37,.27],[.45,.29],[.53,.26],[.60,.19],[.69,.17],[.75,.24],[.73,.31],[.69,.37],[.63,.42],[.65,.48],[.73,.53],[.74,.61],[.67,.67],[.60,.70],[.51,.68],[.42,.72],[.34,.78],[.27,.76],[.23,.72]];
+const routeLengths = [0];
+for (let i = 1; i < route.length; i++) {
+  routeLengths.push(routeLengths[i-1] + Math.hypot(route[i][0] - route[i-1][0],route[i][1] - route[i-1][1]));
+}
+
+function mapMarkup(fraction, live = false) {
+  const basemap = controls.connection.value === "normal" && state.prefs.maps;
+  const liveTrack = fraction > 0;
+  return `<figure class="map-card ${live ? "live" : ""}" style="margin:0"><canvas data-track="${fraction}" data-base="${basemap}" role="img" aria-label="${liveTrack ? "Fictional route through Juniper Park" : "No route available yet"}"></canvas>${(!live || !liveTrack) ? `<figcaption class="map-tag">${liveTrack ? "Juniper Park · Fictional route" : "Route unavailable"} </figcaption>` : ""}</figure>`;
+}
+
+function drawMap(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 1 || rect.height < 1) return;
+  const w = rect.width, h = rect.height, ratio = Math.min(devicePixelRatio || 1,2);
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  const ctx = canvas.getContext("2d");
+  const css = getComputedStyle(phone);
+  const tint = color => css.getPropertyValue(color).trim();
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.fillStyle = tint("--map");
+  ctx.fillRect(0,0,w,h);
+  const line = (points, color, width) => {
+    ctx.beginPath();
+    points.forEach(([x,y],i) => i ? ctx.lineTo(x*w,y*h) : ctx.moveTo(x*w,y*h));
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  };
+  if (canvas.dataset.base === "true") {
+    const dark = phone.dataset.theme === "dark";
+    ctx.fillStyle = dark ? "#2c4736" : "#d9e5cc";
+    for (const [x,y,sx,sy] of [[.15,.2,.28,.23],[.49,.43,.2,.24],[.83,.9,.24,.22],[.76,.14,.24,.16]]) {
+      ctx.beginPath();
+      ctx.ellipse(x*w,y*h,sx*w,sy*h,.14,0,Math.PI*2);
+      ctx.fill();
+    }
+    const road = tint("--map-road");
+    for (const [i, offset] of [-.2,-.04,.08,.21,.36,.51,.68,.84,1.01].entries()) {
+      line([[-.06,offset],[.22,offset+.1],[.49,offset-.02],[.7,offset+.13],[1.1,offset+.065]],road,i%3 === 0 ? 4 : 1.8);
+    }
+    for (const offset of [.04,.19,.33,.53,.67,.91]) line([[offset,-.06],[offset+.11,.38],[offset-.03,.66],[offset+.08,1.08]],road,2.9);
+    ctx.strokeStyle = tint("--river");
+    ctx.lineWidth = 24;
+    ctx.beginPath();
+    ctx.moveTo(.91*w,-.15*h);
+    ctx.bezierCurveTo(.66*w,.25*h,1.15*w,.49*h,.84*w,1.1*h);
+    ctx.stroke();
+    ctx.fillStyle = dark ? "#dae9db" : "#4b6353";
+    ctx.font = "600 10px system-ui";
+    ctx.fillText("Juniper Park",.36*w,.55*h);
+    ctx.fillText("Brook Rd",.04*w,.86*h);
+  } else {
+    for (let x=16;x<w;x+=14) for (let y=16;y<h;y+=14) {
+      ctx.fillStyle = tint("--line");
+      ctx.fillRect(x,y,1,1);
+    }
+  }
+  const fraction = Math.max(0,Math.min(1,Number(canvas.dataset.track)));
+  if (fraction > 0) {
+    const target = fraction * routeLengths.at(-1);
+    let i=1;
+    while (i < route.length-1 && routeLengths[i] < target) i++;
+    const portion = (target-routeLengths[i-1])/(routeLengths[i]-routeLengths[i-1]);
+    const point = route[i-1].map((value,axis) => value+(route[i][axis]-value)*portion);
+    const trace = [...route.slice(0,i),point];
+    line(trace,tint("--bg"),8);
+    line(trace,tint("--route"),4.5);
+    [[route[0],tint("--bg"),4],[trace.at(-1),tint("--route"),5]].forEach(([xy,fill,radius]) => {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = tint("--bg");
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(xy[0]*w,xy[1]*h,radius,0,Math.PI*2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    if (canvas.dataset.cursor && canvas.dataset.cursor !== "none") {
+      const selected = Number(canvas.dataset.cursor) / 100 * target;
+      let index = 1;
+      while (index < route.length - 1 && routeLengths[index] < selected) index++;
+      const mix = (selected - routeLengths[index-1]) / (routeLengths[index] - routeLengths[index-1]);
+      const [cx,cy] = route[index-1].map((value,axis) => value+(route[index][axis]-value)*mix);
+      ctx.beginPath();
+      ctx.arc(cx*w,cy*h,7,0,Math.PI*2);
+      ctx.fillStyle = tint("--ink");
+      ctx.fill();
+      ctx.strokeStyle = tint("--bg");
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+}
+
+function formatDistance(metres) {
+  const metric = state.prefs.kilometres;
+  const converted=metres/(metric?1000:1609.344);
+  return { value:converted>0&&converted<.005?"<0.01":converted.toFixed(2), unit:metric?"km":"mi" };
+}
+function formatRate(sport, active, distance) {
+  if (sportFamily(sport) === "ride") return { label:"Average speed", value:distance && active ? (distance/active*(state.prefs.kilometres ? 3.6 : 2.236936)).toFixed(1) : "—", unit:state.prefs.kilometres ? "km/h" : "mph" };
+  return { label:"Average pace", value:pace(active,distance/(state.prefs.kilometres ? 1 : 1.609344)) || "—", unit:state.prefs.kilometres ? "/km" : "/mi" };
+}
+function metrics() {
+  const r = formatRate(state.session.sport,0,0);
+  return `<div class="metrics" aria-label="Recording statistics">
+    <div class="active-time"><span class="metric-label">Active time</span><strong class="value timer" id="active-time">00:00</strong></div>
+    <div class="metric-pair"><span><span class="metric-label">Distance</span><strong class="value" id="distance">—</strong><span class="metric-unit" id="distance-unit"></span></span><span><span class="metric-label">${r.label}</span><strong class="value" id="rate">—</strong><span id="rate-unit" class="metric-unit"></span></span></div>
+    <p class="elapsed">Elapsed time <strong id="elapsed-time">00:00</strong></p>
+  </div>`;
+}
+
+function workoutLive() {
+  const step = currentStep(state.session.active,state.session.steps);
+  if (!step) return `<div class="workout-live" data-step="complete"><h2>Workout complete</h2><p class="small">You can keep recording or stop and save.</p></div>`;
+  return `<div class="workout-live" data-step="${step.index}">
+    <p class="small muted">${esc(state.session.workoutName || "Intervals")}${step.repetition ? ` · Repetition ${step.repetition} of ${state.session.reps || 4}` : ""}</p>
+    <div class="step-head"><h2>${step.name}</h2><span class="remaining"><span id="remaining">${duration(step.remaining).replace(/^0/,"")}</span> remaining</span></div>
+    <p class="small">${step.target ? `Target ${step.target}` : step.description}</p>
+    ${step.target ? `<p class="small muted" id="target-readout"></p>` : ""}
+    ${step.next ? `<p class="small muted">Next: ${step.next.name} · ${step.next.seconds/60} min</p>` : ""}
+  </div>`;
+}
+function live() {
+  const s = state.session;
+  const available = s.accepted >= 2 && s.distance > 0;
+  const fallback = controls.connection.value !== "normal";
+  const mapMode = state.stage === "map";
+  const fixNotice = s.gps === "unavailable" ? notice("Waiting for GPS",available ? "Route updates will continue when the signal returns." : "Distance and pace are unavailable while the signal is missing.","gps",true) : "";
+  const offline = controls.connection.value === "offline" ? notice("You're offline","Recording continues on this device.","lock") : "";
+  const failure = state.saveFailureSession === s.id ? notice("Couldn't save this activity","Your recording is still available. Use Stop &amp; save to try again.","alert",true) : "";
+  return `<section class="stack-tight">
+    <h1 class="sr">Live recording</h1>
+    <div class="focus-toggle" aria-label="Recording view">
+      ${action("Statistics","stats","", "stats",`aria-pressed="${!mapMode}"`)}
+      ${action("Map","map","", "map",`aria-pressed="${mapMode}"`)}
+    </div>
+    ${s.recovered ? notice("Workout recovered",s.pause === "auto" ? "Use Resume or wait for fresh movement." : s.pause === "manual" ? "Your workout is where you left it." : "Your workout continued from where you left it.","plan") : ""}
+    ${mapMode ? `<div class="live-map-body">
+      ${mapMarkup(available ? Math.max(.012,s.distance/5000) : 0,true)}
+      ${fallback ? notice("Basemap unavailable",available ? "Your recorded route is shown." : "The route will appear when usable locations are available.", "map",false,action("View stats","stats","plain")) : ""}
+      <div class="map-summary"><div><span class="metric-label">Active time</span><br><strong class="value" id="active-time">00:00</strong></div><div><span class="metric-label">Distance</span><br><strong class="value" id="distance">—</strong> <span class="metric-unit" id="distance-unit"></span></div><div><span class="metric-label">Elapsed time</span><br><strong class="value" id="elapsed-time">00:00</strong></div></div>
+    </div>` : metrics()}
+    ${s.structured ? workoutLive() : ""}
+    ${failure}${fixNotice}${offline}
+    <p class="small muted" id="live-sensors"></p>
+    ${s.phase === "paused" && !s.saving ? action("Discard recording","discard","danger discard-link") : ""}
+    ${s.laps.length ? `<p class="small muted">${s.laps.length} ${s.laps.length === 1 ? "lap" : "laps"} marked</p>` : ""}
+  </section>`;
+}
+function stat(label, value, unit = "") {
+  return `<div><span class="small">${label}</span><strong class="value">${value}${unit ? ` <span class="metric-unit">${unit}</span>` : ""}</strong></div>`;
+}
+function splits(activity) {
+  if (!activity.splits?.length) return '<p class="small muted">Split data is unavailable for this activity.</p>';
+  return `<ol class="splits">${activity.splits.map((split,i) => {
+    const paceValue = pace(split.seconds,split.distance*1000);
+    const partial = split.distance < .995 ? ` · ${split.distance.toFixed(2)} km` : "";
+    const percentage = Math.min(100,Math.max(34,68+(365-split.seconds)*1.7));
+    return `<li class="split"><span>Km ${i+1}${partial}</span><span aria-hidden="true"><i style="width:${percentage}%"></i></span><span>${paceValue || "—"}/km</span></li>`;
+  }).join("")}</ol>`;
+}
+const pages = { today, activities, training, you, record, workout, live, detail, analysis };
+
+function render({ newPage = false, focus = false } = {}) {
+  const previousScroll = screen.scrollTop;
+  const oldAction = phone.contains(document.activeElement) && document.activeElement.dataset.do;
+  const dp = Number(controls.viewport.value);
+  const height = {390:720,360:680,320:640}[dp];
+  const scale = Number(controls.scale.value);
+  phone.style.setProperty("--device-width",`${dp}px`);
+  phone.style.setProperty("--device-height",`${height}px`);
+  phone.style.setProperty("--sheet-width",`${dp-28}px`);
+  phone.style.setProperty("--scale",scale);
+  phone.dataset.size = dp;
+  phone.dataset.theme = controls.theme.value;
+  phone.toggleAttribute("data-large",scale > 1);
+  phone.toggleAttribute("data-stacked-nav",scale >= 2 || (scale > 1 && dp <= 320));
+  phone.parentElement.style.setProperty("--device-width",`${dp}px`);
+  byId("stage-size").textContent = `${dp} × ${height} dp`;
+  screen.setAttribute("aria-label",titleByTab[state.page] || subTitles[state.page] || "Live recording");
+  screen.className = `screen ${state.page === "live" ? "recording-screen" : ""}`;
+  renderTop();
+  screen.innerHTML = pages[state.page]();
+  renderBottom();
+  const selectedTab = bottom.querySelector("nav [aria-current]");
+  if (selectedTab && scale > 1 && !phone.hasAttribute("data-stacked-nav")) {
+    const nav = selectedTab.parentElement;
+    nav.scrollLeft = Math.max(0,selectedTab.offsetLeft + (selectedTab.clientWidth - nav.clientWidth) / 2);
+  }
+  drawIcons();
+  drawMaps();
+  if (state.page === "detail") refreshActivityCursor();
+  if (state.page === "insights") refreshLoadChart();
+  if (newPage) screen.scrollTop = 0;
+  else screen.scrollTop = previousScroll;
+  if (newPage && focus) screen.focus({ preventScroll:true });
+  else if (oldAction && !sheet.open) {
+    const target = [...phone.querySelectorAll("[data-do]")].find(node => node.dataset.do === oldAction);
+    if (target && !target.disabled) target.focus({ preventScroll:true });
+  }
+  byId("movement").disabled = state.session?.pause !== "auto" || state.session?.gps === "unavailable" || !!state.session?.saving;
+  byId("sample-finish").disabled = !!state.session?.saving;
+  byId("stationary").disabled = !state.session || state.session.phase !== "recording" || !state.prefs.pause || state.session.saving || state.session.gps === "unavailable";
+  updateLive();
+}
+
+function drawMaps() {
+  phone.querySelectorAll("canvas[data-track]").forEach(drawMap);
+}
+function fill(id,value) {
+  const node = byId(id);
+  if (node && node.textContent !== value) node.textContent = value;
+}
+function updateLive() {
+  if (state.page !== "live" || !state.session) return;
+  const s = state.session;
+  const available = s.accepted >= 2 && s.distance > 0;
+  const distance = formatDistance(s.distance);
+  const rate = formatRate(s.sport,s.active,s.distance);
+  fill("active-time",duration(s.active));
+  fill("live-sensors",liveSensorReadout());
+  fill("elapsed-time",duration(s.elapsed));
+  fill("distance",available ? distance.value : "—");
+  fill("rate",available ? rate.value : "—");
+  fill("distance-unit",available ? distance.unit : "");
+  fill("rate-unit",available ? rate.unit : "");
+  const canvas = screen.querySelector(".live canvas");
+  if (canvas) {
+    const track = available ? Math.max(.012,s.distance/5000) : 0;
+    if (Number(canvas.dataset.track) !== track) {
+      canvas.dataset.track = track;
+      canvas.setAttribute("aria-label",available ? "Fictional route through Juniper Park" : "No route available yet");
+      const caption = canvas.parentElement.querySelector("figcaption");
+      if (caption) caption.hidden = available;
+      drawMap(canvas);
+    }
+  }
+  if (s.structured) {
+    const step = currentStep(s.active,s.steps);
+    const block = screen.querySelector("[data-step]");
+    if (block && (step ? String(step.index) : "complete") !== block.dataset.step) {
+      block.outerHTML = workoutLive();
+      announce(step ? `${step.name}${step.repetition ? `, repetition ${step.repetition} of 4` : ""}` : "Workout complete");
+    }
+    if (step) {fill("remaining",duration(step.remaining).replace(/^0/,""));fill("target-readout",targetReadout(s,step));}
+  }
+}
+function closeSheet() {
+  if (sheet.open) sheet.close();
+}
+function openSheet(title, content, actions = [["Done", null, "primary"]]) {
+  dialogActions.clear();
+  const buttons = actions.map(([label,callback,style],i) => {
+    dialogActions.set(String(i),callback);
+    return `<button type="button" class="action ${style || "plain"}" data-sheet="${i}">${label}</button>`;
+  }).join("");
+  sheet.innerHTML = `<h2 id="sheet-title">${title}</h2>${content}<div class="sheet-actions">${buttons}</div>`;
+  positionSheet();
+  if (!sheet.open) sheet.showModal();
+  drawIcons(sheet);
+}
+sheet.addEventListener("click", event => {
+  const button = event.target.closest("[data-sheet]");
+  if (!button) return;
+  const callback = dialogActions.get(button.dataset.sheet);
+  if (!callback) closeSheet();
+  else callback();
+});
+
+function tabsTo(page) {
+  if (page === "record" && state.page !== "live" && state.page !== "record") state.prior = titleByTab[state.page] ? state.page : state.workoutBack;
+  go(page);
+}
+function openDetail(id, origin) {
+  const item = entries().find(activity => activity.id === id);
+  if (!item) return;
+  state.activity = item;
+  state.cursor = 0;
+  state.series = "elevation";
+  renderedDetailSource = origin;
+  go("detail");
+}
+function currentGps() {
+  return controls.location.value === "unavailable" || controls["save-test"].value === "insufficient" ? "unavailable" : "normal";
+}
+function start() {
+  if (state.session) return go("live");
+  const loc = controls.location.value;
+  if (loc === "denied") return locationSheet("allow",true);
+  if (loc === "blocked") return locationSheet("open-settings");
+  if (loc === "disabled") return locationSheet("turn-on");
+  const selected = state.follow && workoutAt(state.selectedWorkout);
+  state.session = newSession({ sport:state.sport, structured:!!selected, gps:currentGps() });
+  if (selected) bindWorkout(state.session,selected);
+  state.stage = "stats";
+  go("live");
+  announce("Recording started");
+}
+function locationSheet(kind, startAfter = false) {
+  const descriptions = {
+    "allow":["Allow location?","Location is used to record your route and measure distance and pace during an outdoor activity.","While using the app"],
+    "open-settings":["App location settings","Allow location access for outdoor recording. These settings are simulated.","Allow location"],
+    "turn-on":["Device location","Turn on location so the app can record an outdoor route.","Turn on location"]
+  };
+  const [title,copy,grant] = descriptions[kind];
+  openSheet(title,`<p class="small muted">${copy}</p>`,[
+    [grant,() => {
+      controls.location.value = "normal";
+      closeSheet();
+      if (startAfter) start();
+      else {
+        render();
+        announce("Location enabled");
+        byId("phone").querySelector('[data-do="start"]')?.focus({ preventScroll:true });
+      }
+    },"primary"],[kind === "allow" ? "Don’t allow" : "Cancel",null,"plain"]
+  ]);
+}
+function settingOptions() {
+  const options = [["screen","Keep screen on"],["pause","Auto-pause"],["sound","Sound and vibration"],["spoken","Spoken cues"]];
+  openSheet("Recording settings",`<div>${options.map(([key,label]) => `<label class="toggle">${label}<input type="checkbox" data-pref="${key}" ${state.prefs[key] ? "checked" : ""} ${key === "spoken" && !state.prefs.sound ? "disabled" : ""}></label>`).join("")}</div>`);
+}
+function discard(insufficient = false) {
+  openSheet(insufficient ? "Too little location data" : "Discard recording?",
+    `<p class="small muted">${insufficient ? "This recording needs at least two usable locations to save. Stopping now discards it. You can keep recording while the signal improves." : "The recording and its route will be permanently discarded."}</p>`,[
+    ["Keep recording",null,"primary"],
+    [insufficient ? "Stop and discard" : "Discard recording",() => {
+      closeSheet();
+      controls.recovery.value = "none";
+      state.session = null;
+      state.saveFailureSession = null;
+      go("record");
+      setToast("Recording discarded");
+    },"danger"]
+  ]);
+}
+function stop() {
+  const s = state.session;
+  if (!s) return;
+  const result = beginSave(s);
+  if (result === "busy") return;
+  if (result === "insufficient") return discard(true);
+  render();
+  announce("Saving activity");
+  setTimeout(() => {
+    if (state.session !== s) return;
+    if (controls["save-test"].value === "fail") {
+      controls["save-test"].value = "normal";
+      failSave(s);
+      state.saveFailureSession = s.id;
+      render();
+      announce("Saving failed. Your recording was kept. Try Stop and save again.");
+      return;
+    }
+    const item = finishActivity(s);
+    item.sensors=clone(s.sensorReadings||{});
+    if (s.canonical) item.elevations=clone([12,19,25,18,30,23,15]);
+    if (!state.history.some(existing => existing.id === item.id)) registerActivity(item);
+    state.saved = item.id;
+    state.session = null;
+    state.saveFailureSession = null;
+    controls.recovery.value = "none";
+    openDetail(item.id,"activities");
+    announce("Activity saved on this device");
+  },750);
+}
+function pauseRecording(isPaused) {
+  const s = state.session;
+  if (!s || !setPause(s,isPaused ? "manual" : null)) return;
+  render();
+  phone.querySelector(`[data-do="${isPaused ? "resume" : "pause"}"]`)?.focus({ preventScroll:true });
+  announce(isPaused ? "Paused" : "Recording resumed");
+}
+function editActivity() {
+  const item = state.activity;
+  openSheet("Edit activity",`<label class="field">Name<input id="activity-name" maxlength="72" value="${esc(item.name)}" required></label><label class="field">Notes<textarea id="activity-notes" maxlength="300">${esc(item.notes)}</textarea></label>`,[
+    ["Save changes",() => {
+      const field = byId("activity-name");
+      const name = field.value.trim();
+      if (!name) { field.setCustomValidity("Enter an activity name"); field.reportValidity(); return; }
+      item.name = name;
+      item.notes = byId("activity-notes").value.trim();
+      queueActivityEdit(item);
+      closeSheet();
+      render();
+      announce("Activity updated");
+    },"primary"],["Cancel",null,"plain"]
+  ]);
+  byId("activity-name").addEventListener("input",event => event.target.setCustomValidity(""));
+}
+function effort() {
+  const a = state.activity;
+  let selected = a.effort || null;
+  openSheet("How hard was it?",`<p class="small muted">1 is very easy. 10 is maximal.</p><div class="effort-list" aria-label="Session effort">${Array.from({length:10},(_,i) => `<button type="button" class="action border" data-effort="${i+1}" aria-label="${i+1} · ${attraction[i]}" aria-pressed="${a.effort === i+1}">${i+1}</button>`).join("")}</div><p class="small" id="effort-text">${selected ? attraction[selected-1] : "Select an effort rating."}</p>`,[
+    ["Save effort",() => {
+      if (!selected) return;
+      a.effort = selected;
+      queueActivityEdit(a);
+      closeSheet();
+      render();
+      announce("Effort saved");
+    },"primary"],...(a.effort?[["Clear effort",()=>{delete a.effort;queueActivityEdit(a);done("Session effort cleared");},"plain"]]:[]),["Cancel",null,"plain"]
+  ]);
+  const submit = sheet.querySelector("[data-sheet='0']");
+  submit.disabled = !selected;
+  sheet.querySelectorAll("[data-effort]").forEach(button => {
+    button.addEventListener("click",() => {
+      selected = Number(button.dataset.effort);
+      sheet.querySelectorAll("[data-effort]").forEach(option => option.setAttribute("aria-pressed",option === button));
+      fill("effort-text",attraction[selected-1]);
+      submit.disabled = false;
+    });
+  });
+}
+const commands = {
+  back, minimize:()=>go(state.prior), "carry-workout":carryWorkout, start,
+  allow:()=>locationSheet("allow"), "open-settings":()=>locationSheet("open-settings"), "turn-on":()=>locationSheet("turn-on"),
+  settings:settingOptions,
+  pause:()=>pauseRecording(true), resume:()=>pauseRecording(false), stop, discard:()=>discard(),
+  stats:()=>switchMode("stats"), map:()=>switchMode("map"),
+  lap:()=>{
+    if(state.session&&captureLap(state.session)){render();setToast(`Lap ${state.session.laps.length} marked`);}
+  },
+  analysis:()=>go("analysis"), edit:editActivity, effort
+};
+function switchMode(mode) {
+  if (!state.session || state.stage === mode) return;
+  syncSession(state.session);
+  state.stage = mode;
+  render({newPage:true,focus:false});
+  screen.querySelector(`[data-do="${mode === "map" ? "map" : "stats"}"]`)?.focus({ preventScroll:true });
+}
+phone.addEventListener("click",event => {
+  const target = event.target.closest("[data-do]");
+  if (!target || target.disabled) return;
+  const key = target.dataset.do;
+  if (key.startsWith("tab-")) return tabsTo(key.slice(4));
+  if (key.startsWith("detail-")) return openDetail(key.slice(7),state.page);
+  if (handleR5(key)) return;
+  commands[key]?.();
+});
+phone.addEventListener("change",event => {
+  const key = event.target.dataset.pref;
+  if (!key) return;
+  state.prefs[key] = event.target.checked;
+  if (key === "maps") { closeSheet(); render(); }
+  if (key === "sound") {
+    const spoken = sheet.querySelector("[data-pref='spoken']");
+    if (spoken) spoken.disabled = !state.prefs.sound;
+  }
+});
+document.addEventListener("keydown",event => {
+  if (event.key === "Escape" && !sheet.open && phone.contains(document.activeElement) && state.page === "live") { event.preventDefault(); back(); }
+});
+byId("reset").addEventListener("click",reset);
+byId("movement").addEventListener("click",() => {
+  const s = state.session;
+  if (s?.pause !== "auto" || !setPause(s,null,performance.now(),true)) return;
+  render();
+  byId("review-message").textContent = "Fresh movement resumed the recovered workout.";
+  announce("Recording resumed on movement");
+});
+byId("sample-finish").addEventListener("click",() => {
+  if (state.session?.saving) return;
+  state.session = newSession();
+  canonicalFinish(state.session);
+  state.stage = "stats";
+  controls.recovery.value = "none";
+  controls["save-test"].value = "normal";
+  go("live",{ reset:true });
+  byId("review-message").textContent = "5 km sample is paused. Use Stop & save.";
+});
+Object.entries(controls).forEach(([key,control]) => control.addEventListener("change",() => {
+  if (key === "workout-choice") {
+    if (control.value === "structured") state.sport = "run";
+    state.follow = control.value === "structured";
+    state.selectedWorkout = state.follow ? ensureDemoWorkout().id : null;
+  }
+  if (key === "history") selectScenario(control.value);
+  if (key === "recovery" && control.value !== "none" && !state.session?.saving) {
+    state.session = newSession({ structured:true, recovered:control.value, gps:currentGps() });
+    state.sport = "run";
+    state.follow = true;
+    state.stage = "stats";
+    bindWorkout(state.session,clone(intervals));
+    go("live",{ reset:true });
+    return;
+  }
+  if (key === "save-test" && control.value === "insufficient" && state.session?.accepted >= 2 && !state.session?.saving) {
+    state.session = newSession({ sport:state.sport, structured:state.follow, gps:"unavailable" });
+    state.stage = "stats";
+    controls.recovery.value = "none";
+    go("live",{ reset:true });
+    byId("review-message").textContent = "Started a fresh simulation without usable locations.";
+    return;
+  }
+  if ((key === "location" || key === "save-test") && state.session && !state.session.saving) {
+    syncSession(state.session);
+    state.session.gps = currentGps();
+  }
+  render();
+}));
+const subTitles = {
+  workout:"Workout", detail:"Activity details", analysis:"Full analysis", calendar:"Plan calendar",
+  workouts:"Workouts", plans:"Training plans", insights:"Insights", profile:"Athlete profile and zones",
+  sync:"Account and sync", routes:"Saved routes", route:"Saved route", devices:"Sensors and maps",
+  data:"Data and backups", privacy:"Location privacy", health:"Health Connect"
+};
+const clone = structuredClone;
+const reviewDay = "2026-12-09";
+let idSequence = 0;
+function nextId(prefix) { return `${prefix}-${++idSequence}`; }
+function plusDays(day, days) {
+  const d = new Date(day + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate()+days);
+  return d.toISOString().slice(0,10);
+}
+function dateLabel(day, options = {weekday:"short",month:"short",day:"numeric"}) {
+  return new Intl.DateTimeFormat("en-GB",{...options,timeZone:"UTC"}).format(new Date(day + "T12:00:00Z"));
+}
+Object.assign(sports,{
+  trail:{name:"Trail run",short:"Trail run",speed:2.45,icon:"run",family:"run"},
+  gravel:{name:"Gravel ride",short:"Gravel ride",speed:5.8,icon:"bike",family:"ride"},
+  mountain:{name:"Mountain bike",short:"Mountain bike",speed:4.7,icon:"bike",family:"ride"},
+  ebike:{name:"E-bike",short:"E-bike",speed:6.4,icon:"bike",family:"ride"},
+  hike:{name:"Hike",short:"Hike",speed:1.2,icon:"walk",family:"walk"},
+  other:{name:"Other outdoor activity",short:"Other",speed:1.6,icon:"walk",family:"other"},
+  treadmill:{name:"Indoor run",short:"Indoor run",icon:"run",family:"run",indoor:true},
+  trainer:{name:"Indoor ride",short:"Indoor ride",icon:"bike",family:"ride",indoor:true},
+  strength:{name:"Workout",short:"Workout",icon:"plan",family:"other",indoor:true}
+});
+function sportFamily(sport) { return sports[sport]?.family || sport; }
+function isRecordable(sport) { return Boolean(sports[sport] && !sports[sport].indoor); }
+const intervals = {id:"intervals",name:"Intervals",sport:"run",warm:8,reps:4,work:3,easy:1,cool:6,target:"pace",low:315,high:330};
+const easyRun = {id:"easy-run",name:"Easy run",sport:"run",warm:5,reps:1,work:15,easy:0,cool:5,target:"none"};
+const endurance = {id:"endurance",name:"Endurance ride",sport:"ride",warm:5,reps:2,work:12,easy:3,cool:5,target:"power",low:135,high:165};
+const defaultRules = {weeks:3,minimum:60,target:70,warning:85};
+function blankScope() {
+  return {workouts:[],plans:[],planId:null,goal:null,profile:{},seeded:false};
+}
+function initializeR5() {
+  Object.assign(state,{
+    parents:{}, local:blankScope(), accounts:{}, account:null, routeBook:[], privacyZones:[], trim:200,
+    filterSport:"all",sort:"newest",selectedWorkout:null,workoutView:null,cursor:0,series:"elevation",
+    calendarDay:reviewDay,calendarMonth:reviewDay.slice(0,7),loadModel:"rpe",loadDay:6,syncMessage:"",
+    healthGranted:false,healthSent:[], sensors:[], currentRoute:null, sampleSet:false,recoveredLegacy:false
+  });
+  controls["sync-test"] = byId("sync-test");
+  controls["sync-test"].value = "normal";
+}
+function scope() { return state.account ? state.accounts[state.account].docs : state.local; }
+function currentAccount() { return state.accounts[state.account] || null; }
+function activePlan() { return scope().plans.find(plan => plan.id === scope().planId) || null; }
+function workoutAt(id) { return scope().workouts.find(workout => workout.id === id) || null; }
+function openSub(page, from = state.page) {
+  let ancestor=from;
+  const visited=new Set();
+  while (ancestor && !visited.has(ancestor)) {
+    if (ancestor===page) { go(page); return; }
+    visited.add(ancestor);
+    ancestor=state.parents[ancestor];
+  }
+  state.parents[page]=from;
+  go(page);
+}
+function workoutLength(w) { return w.warm + (w.work + w.easy)*w.reps + w.cool; }
+function workoutMeta(w) {
+  return `${sports[w.sport].short} · ${workoutLength(w)} min · ${w.reps} ${w.reps === 1 ? "repetition" : "repetitions"}`;
+}
+function targetLabel(w) {
+  if (w.target === "pace") return `${duration(w.low).replace(/^0/,"")}–${duration(w.high).replace(/^0/,"")}/km`;
+  if (w.target === "heart") return `${w.low}–${w.high} bpm`;
+  if (w.target === "power") return `${w.low}–${w.high} W`;
+  return "";
+}
+function bindWorkout(session,w) {
+  const target = targetLabel(w);
+  const label = sportFamily(w.sport) === "ride" ? "Ride" : sportFamily(w.sport) === "run" ? "Run" : "Work";
+  session.workoutName=w.name;
+  session.reps=w.reps;
+  session.target=w.target;
+  session.low=w.low;session.high=w.high;
+  session.steps=[
+    {name:"Warm-up",seconds:w.warm*60,description:"Easy effort"},
+    ...Array.from({length:w.reps},(_,i)=>[
+      {name:label,seconds:w.work*60,repetition:i+1,target,description:"Steady effort"},
+      {name:"Recovery",seconds:w.easy*60,repetition:i+1,description:"Easy effort"}
+    ]).flat(),
+    {name:"Cool-down",seconds:w.cool*60,description:"Easy effort"}
+  ].filter(step=>step.seconds>0);
+}
+function ensureDemoWorkout() {
+  let item = workoutAt(intervals.id);
+  if (!item) { item=clone(intervals); scope().workouts.push(item); }
+  return item;
+}
+function seedSamples() {
+  const p=state.local;
+  p.workouts=[clone(intervals),clone(easyRun),clone(endurance)];
+  p.plans=[{id:"winter-plan",name:"Winter base",rules:clone(defaultRules),recovery:[],entries:[
+    {id:"p1",workout:"easy-run",date:"2026-12-05"},
+    {id:"p2",workout:"intervals",date:"2026-12-06"},
+    {id:"p3",workout:"intervals",date:reviewDay},
+    {id:"p4",workout:"endurance",date:"2026-12-12"}
+  ]}];
+  p.planId="winter-plan";
+  p.profile={max:190,rest:54,ftp:215,pace:320,coefficient:"",year:null};
+  p.goal=25;
+  p.seeded=true;
+  state.sampleHistory=clone(examples);
+  const fixture=[
+    {day:"2026-12-08",effort:5, sensors:{heart:[124,138,151,157,152,148,143],cadence:[157,164,168,171,172,170,168]}, elevations:[12,19,25,18,30,23,15], hrSegments:[{seconds:300,bpm:124},{seconds:400,bpm:138},{seconds:420,bpm:151},{seconds:400,bpm:157},{seconds:300,bpm:143}], laps:[{active:732,distance:2000},{active:717,distance:2000}]},
+    {day:"2026-12-05",effort:4, elevations:[8,15,20,11,17,10,12]},
+    {day:"2026-12-03",effort:6, elevations:[18,21,25,32,34,27,20]}
+  ];
+  state.sampleHistory.forEach((a,i)=>Object.assign(a,fixture[i],{date:dateLabel(fixture[i].day),membership:null,moving:a.active,sample:true}));
+  state.sampleHistory.push({id:"example-ride",name:"Reservoir ride",day:"2026-11-29",date:"Sun, 29 Nov",sport:"ride",distance:24400,active:3390,elapsed:3600,moving:3310,elevation:118,route:.97,effort:5,membership:null,sample:true,
+    sensors:{heart:[113,127,135,151,147,140,120],power:[108,144,160,184,167,150,102],cadence:[62,78,83,89,86,81,70]},elevations:[14,31,50,73,94,52,33]});
+  state.sampleHistory.push(...[
+    ["example-build1","Base endurance run","2026-11-24",10600,3820,5],
+    ["example-build2","Long aerobic walk","2026-11-19",5700,3900,4],
+  ].map(([id,name,day,distance,active,effort])=>({id,name,day,date:dateLabel(day),sport:id==="example-build2"?"walk":"run",distance,active,moving:active,elapsed:active+45,route:.86,effort,membership:null,sample:true})));
+  state.routeBook.push({id:"route-sample",name:"Juniper Park loop",distance:5000,route:1,sample:true});
+  state.sampleSet=true;
+}
+function selectScenario(value) {
+  if (value==="populated" && !state.sampleSet) {
+    if (state.local.workouts.length || state.local.plans.length || state.local.goal || Object.keys(state.local.profile).length) {
+      const old=state.local;
+      state.local=blankScope();
+      seedSamples();
+      state.local.workouts.push(...old.workouts.filter(w=>!workoutAt(w.id)));
+      state.local.plans.push(...old.plans);
+      Object.assign(state.local.profile,old.profile);
+      if (old.goal) state.local.goal=old.goal;
+    } else seedSamples();
+  }
+  if (value==="empty" && state.sampleSet) {
+    if (state.local.seeded) state.local=blankScope();
+    state.sampleHistory=[];
+    state.routeBook=state.routeBook.filter(route=>!route.sample);
+    state.sampleSet=false;
+    if (!workoutAt(state.selectedWorkout)) { state.selectedWorkout=null; state.follow=false; }
+  }
+}
+function registerActivity(item) {
+  item.day ||= reviewDay;
+  item.moving ??= item.active;
+  item.membership=state.account;
+  state.history.unshift(item);
+  const account=currentAccount();
+  if (account) account.queue.push({id:item.id,type:"activity"});
+}
+function allActivities() { return [...state.history,...(state.sampleSet ? state.sampleHistory : [])]; }
+function weekActivities() { return allActivities().filter(a=>(a.day || reviewDay)>=plusDays(reviewDay,-6) && (a.day || reviewDay)<=reviewDay); }
+function filterLabel() {
+  return [state.filter ? `“${state.filter}”` : "",state.filterSport!=="all" ? sports[state.filterSport].name : "",state.sort!=="newest" ? state.sort==="oldest" ? "Oldest first" : "Longest distance" : ""].filter(Boolean).join(" · ");
+}
+function goWorkout(w, origin=state.page) {
+  if (!w) return;
+  state.workoutView=w.id;
+  state.workoutBack=origin;
+  go("workout");
+}
+function removeActivity(id) {
+  const item=allActivities().find(x=>x.id===id);
+  if (!item) return;
+  const owner=item.membership===state.account ? currentAccount() : null;
+  if (owner) {
+    owner.queue=owner.queue.filter(q=>q.id!==id);
+    owner.failed=owner.failed.filter(q=>q.id!==id);
+    if (item.uploaded) owner.queue.push({id,type:"deletion"});
+  }
+  state.history=state.history.filter(a=>a.id!==id);
+  state.sampleHistory=state.sampleHistory.filter(a=>a.id!==id);
+}
+function queueActivityEdit(item) {
+  const owner=currentAccount();
+  if(!owner||item.membership!==state.account||!item.uploaded)return;
+  owner.queue=owner.queue.filter(q=>q.id!==item.id);
+  owner.queue.push({id:item.id,type:"activity"});
+}
+function targetReadout(session,step) {
+  if(!step.target)return "";
+  const readings=simulateSensorSnapshot(session);
+  const value=session.target==="heart"?readings.heart?.[0]:session.target==="power"?readings.power?.[0]:
+    session.gps!=="unavailable"&&session.accepted>=2?Math.round(1000/sports[session.sport].speed):null;
+  if(value==null)return "Target comparison needs an available reading.";
+  if(value>=session.low&&value<=session.high)return "On target";
+  if(session.target==="pace")return value<session.low?"Faster than target":"Slower than target";
+  return value<session.low?"Below target":"Above target";
+}
+function confirmAction(title,copy,label,callback) {
+  openSheet(title,`<p class="small muted">${esc(copy)}</p>`,[
+    ["Cancel",null,"border"],[label,()=>{closeSheet();callback();},"danger"]
+  ]);
+}
+function field(label,id,{value="",type="text",min=null,max=null,step=null,required=false,placeholder="",maxlength=90}={}) {
+  return `<label class="field">${esc(label)}<input id="${id}" type="${type}" value="${esc(value ?? "")}" ${min===null?"":`min="${min}"`} ${max===null?"":`max="${max}"`} ${step===null?"":`step="${step}"`} ${required?"required":""} placeholder="${esc(placeholder)}" maxlength="${maxlength}" autocomplete="off"></label>`;
+}
+function fieldSelect(label,id,options,choice) {
+  return `<label class="field">${esc(label)}<select id="${id}">${options.map(([value,name])=>`<option value="${esc(value)}" ${value===choice?"selected":""}>${esc(name)}</option>`).join("")}</select></label>`;
+}
+function getField(id) { return byId(id).value.trim(); }
+function numField(id) { const v=getField(id); return v===""?null:Number(v); }
+function checkFields() { return [...sheet.querySelectorAll("input,select")].every(el=>el.reportValidity()); }
+function formSheet(title,markup,label,save,copy="") {
+  openSheet(title,`${copy ? `<p class="small muted">${esc(copy)}</p>` : ""}<div class="form-grid">${markup}</div><p id="form-error" class="error small" role="alert"></p>`,[
+    [label,()=>{if(checkFields()) save();},"primary"],["Cancel",null,"plain"]
+  ]);
+}
+function formError(message) { fill("form-error",message); }
+function done(message) { closeSheet(); render(); setToast(message); announce(message); }
+function toggle(label,id,checked=false) {
+  return `<label class="toggle">${esc(label)}<input type="checkbox" id="${id}" ${checked?"checked":""}></label>`;
+}
+function info(title,copy) { return `<div class="panel stack-tight"><h3>${esc(title)}</h3><p class="small muted">${esc(copy)}</p></div>`; }
+function block(title,body) { return `<section class="section"><h2>${title}</h2>${body}</section>`; }
+function pageLead(title,copy="") {
+  return `<div class="stack-tight"><h1>${title}</h1>${copy?`<p class="small muted">${copy}</p>`:""}</div>`;
+}
+function handleR5(key) {
+  for (const [prefix,callback] of Object.entries(dynamicCommands)) {
+    if (key.startsWith(prefix+"--")) { callback(key.slice(prefix.length+2)); return true; }
+  }
+  return false;
+}
+const dynamicCommands={};
+function nextSession() {
+  const entry=activePlan()?.entries.filter(e=>!e.skipped && e.date>=reviewDay && workoutAt(e.workout) && !["Completed","Partly done"].includes(entryStatus(e))).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  return entry && controls["workout-choice"].value!=="unscheduled" ? {...entry,workout:workoutAt(entry.workout)} : null;
+}
+function nextWorkoutCard(next) {
+  const w=next.workout;
+  return `<section class="next-card" aria-label="Next workout"><div><p class="eyebrow">Next workout · ${next.date===reviewDay?"Today":dateLabel(next.date)}</p><h2>${esc(w.name)}</h2><p class="small muted">${workoutMeta(w)}</p></div>${workoutStrip(w)}<div class="actions">${next.date===reviewDay && isRecordable(w.sport)?action("Start workout","start-workout--"+w.id,"primary"):""}${action("View workout","view-workout--"+w.id,"border")}</div></section>`;
+}
+function today() {
+  const recent=weekActivities();
+  const history = allActivities().slice().sort((a,b)=>(b.day||reviewDay).localeCompare(a.day||reviewDay));
+  const next=nextSession();
+  if (!history.length && !next && !scope().goal) return `<div class="stack first-launch">${pageLead("Your first activity starts here.","Record a run, walk or ride and follow your progress over time.")}<div class="actions first-actions">${action("Record an activity","tab-record","primary","arrow")}<div class="secondary-line">${action("Import an activity","import","plain")}${action("Train with a plan","tab-training","plain")}</div></div></div>`;
+  const sum=recent.reduce((acc,a)=>({distance:acc.distance+(a.distance??0),time:acc.time+(a.moving??a.active)}),{distance:0,time:0});
+  const durationText=sum.time>=3600?`${Math.floor(sum.time/3600)}h ${Math.floor(sum.time%3600/60)}m`:`${Math.floor(sum.time/60)} min`;
+  const distance=recent.some(a=>a.distance!=null)?formatDistance(sum.distance):null;
+  const goal=scope().goal;
+  const target=goal?formatDistance(goal*1000):null;
+  const progress=goal&&distance?Math.min(100,Math.round(sum.distance/goal/10)):0;
+  const summary=recent.length?`<div class="week-numbers">${distance?`<strong>${Number(distance.value)} ${distance.unit}</strong>`:""}${target&&distance?`<span>of ${Number(target.value)} ${target.unit} goal</span>`:""}</div>${target&&distance?`<div class="progress" role="progressbar" aria-label="Weekly distance goal" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>`:""}<p class="small muted">${recent.length} ${recent.length===1?"activity":"activities"} · ${durationText} moving time</p>`:`<p class="small muted">${goal?`${goal} km goal · Record an activity to see progress.`:"No activities in the last seven days."}</p>`;
+  const missed=activePlan()?.entries.find(e=>entryStatus(e)==="Missed" && e.date>=plusDays(reviewDay,-7));
+  return `<div class="stack">${next?nextWorkoutCard(next):`<div class="stack-tight">${pageLead("Ready when you are.")}${action("Record an activity","tab-record","primary","arrow")}</div>`}${block("Last 7 days",summary)}${history.length?block("Latest activity",activityRow(history[0])):""}${missed?block("Missed session",row(workoutAt(missed.workout)?.name || "Workout unavailable",dateLabel(missed.date),"entry--"+missed.id,"calendar")):""}</div>`;
+}
+
+function positionSheet() {
+  const rect=phone.getBoundingClientRect();
+  const top=Math.max(8,rect.top);
+  const bottom=Math.min(innerHeight-8,rect.bottom);
+  sheet.style.setProperty("--sheet-x",`${rect.left+rect.width/2}px`);
+  sheet.style.setProperty("--sheet-y",`${(top+bottom)/2}px`);
+  sheet.style.setProperty("--sheet-available",`${Math.max(160,bottom-top-18)}px`);
+}
+window.addEventListener("resize",()=>{if(sheet.open)positionSheet();});
+window.addEventListener("scroll",()=>{if(sheet.open)positionSheet();},{passive:true});
+
+function activityRow(a) {
+  const distance=a.distance==null?null:formatDistance(a.distance);
+  return row(a.name,[a.date||dateLabel(a.day),distance?`${distance.value} ${distance.unit}`:"",a.active?duration(a.active):""].filter(Boolean).join(" · "),"detail-"+a.id,sports[a.sport].icon);
+}
+function getActivities() {
+  const q=state.filter.toLowerCase();
+  const filtered=allActivities().filter(a=>(state.filterSport==="all"||state.filterSport===a.sport)&&(!q||`${a.name} ${a.notes||""}`.toLowerCase().includes(q)));
+  return filtered.sort((a,b)=>{
+    if (state.sort==="longest") return (b.distance??-1)-(a.distance??-1);
+    return (state.sort==="oldest"?1:-1)*(a.day||reviewDay).localeCompare(b.day||reviewDay);
+  });
+}
+function activities() {
+  const total=allActivities();
+  const filtered=getActivities();
+  const label=filterLabel();
+  const controlsBar=`<div class="toolbar">${action(label?"Filters applied":"Search &amp; filter","search","border","settings")}${action("Add activity","add-activity","tonal","record")}</div>`;
+  const list=filtered.length?`<div class="activity-list">${filtered.map(activityRow).join("")}</div>`:info(total.length?"No matching activities":"Your activity library",total.length?"Try changing the search or filters.":"Record, enter or import an activity. Your history will appear here.");
+  return `<div class="stack">${pageLead(total.length?"Activity history":"Your activities",total.length?`${filtered.length} of ${total.length} ${total.length===1?"activity":"activities"}`:"")} ${controlsBar}
+  ${label?`<p class="small muted">${esc(label)}</p>${action("Clear filters","clear-search","plain")}`:""}${list}
+  ${(!total.length ? action("Record an activity","tab-record","primary"):"")}
+  ${block("Progress",row("Totals and personal bests","Open Training Insights","activity-insights","stats"))}</div>`;
+}
+function activityFilters() {
+  formSheet("Find activities",field("Search name or notes","search-name",{value:state.filter})+
+    fieldSelect("Sport","search-sport",[["all","All sports"],...Object.entries(sports).map(([id,s])=>[id,s.name])],state.filterSport)+
+    fieldSelect("Sort order","search-sort",[["newest","Newest"],["oldest","Oldest"],["longest","Longest"]],state.sort),"Show results",()=>{
+      state.filter=getField("search-name");state.filterSport=getField("search-sport");state.sort=getField("search-sort");done("Filters applied");
+    });
+}
+function addActivitySheet() {
+  openSheet("Add activity","",[
+    ["Add manually",manualActivity,"primary"],["Import GPX, TCX or FIT",importActivity,"border"],["Cancel",null,"plain"]
+  ]);
+}
+function manualActivity() {
+  const numbers=[["Duration in minutes","manual-min",1,4320,true,30],["Distance in kilometres","manual-km",0,5000,false],["Climb in metres","manual-climb",0,30000,false],["Effort from 1 to 10","manual-effort",1,10,false]];
+  formSheet("Add activity manually",
+    field("Name","manual-title",{required:true,placeholder:"Lunch walk"})+
+    fieldSelect("Sport","manual-sport",Object.entries(sports).map(([id,s])=>[id,s.name]),"run")+
+    field("Date","manual-date",{type:"date",max:reviewDay,value:reviewDay,required:true})+
+    numbers.map(([label,id,min,max,required,value])=>field(label,id,{type:"number",min,max,required,value,step:id==="manual-km"?".01":"1"})).join(""),
+    "Save activity",()=>{
+      const name=getField("manual-title"),day=getField("manual-date"),sport=getField("manual-sport"),seconds=numField("manual-min")*60,km=numField("manual-km");
+      if (!name) return formError("Enter an activity name.");
+      const limit={run:15,ride:45,walk:12,other:35}[sportFamily(sport)]||45;
+      if (km!==null && km*1000/seconds>limit) return formError("Distance and duration imply an implausible speed for this sport.");
+      const activity={id:nextId("manual"),name,day,date:dateLabel(day),sport,active:seconds,moving:seconds,elapsed:seconds,distance:km===null?null:km*1000,elevation:numField("manual-climb"),effort:numField("manual-effort"),route:0,manual:true};
+      registerActivity(activity);state.saved=activity.id;closeSheet();openDetail(activity.id,"activities");announce("Activity saved on this device");
+    },"Manual activities have no recorded route or sensor readings.");
+}
+function importActivity() {
+  formSheet("Import an activity",fieldSelect("Illustrative file","import-file",[["gpx","Juniper Park.gpx"],["tcx","Riverside.tcx"],["fit","Reservoir.fit"],["invalid","Unreadable file"]],"gpx"),"Import sample",()=>{
+    const type=getField("import-file");
+    if (type==="invalid") return formError("This sample could not be read. Choose a valid GPX, TCX or FIT file.");
+    const id="import-"+type;
+    if (allActivities().some(x=>x.id===id)) return formError("This activity is already in your library.");
+    const item={...clone(examples[0]),id,name:{gpx:"Juniper Park import",tcx:"Riverside import",fit:"Reservoir import"}[type],day:"2026-12-02",date:"Wed, 2 Dec"};
+    if(type==="fit") Object.assign(item,{sport:"ride",distance:12000,active:1800,elapsed:1850,elevation:null,splits:[],route:.8,laps:[{active:900,distance:6000},{active:900,distance:6000}]});
+    if (type==="tcx") item.laps=[{active:732,distance:2000}];
+    registerActivity(item);state.saved=id;closeSheet();openDetail(id,"activities");announce("Sample activity imported");
+  },"The Android file picker and parser are simulated. No file is read.");
+}
+function recordCharts(a) {
+  const series={};
+  if(a.elevations?.length) series.elevation={label:"Elevation",unit:"m",values:a.elevations};
+  if(a.splits?.length>1){
+    const ride=sportFamily(a.sport)==="ride";
+    series.pace={label:ride?"Speed":"Pace",unit:ride?"km/h":"/km",values:a.splits.map(s=>ride?(s.distance*3600/s.seconds):s.seconds/s.distance)};
+  }
+  for(const [key,label,unit] of [["heart","Heart rate","bpm"],["cadence","Cadence","rpm"],["power","Power","W"]]) {
+    if(a.sensors?.[key]?.length) series[key]={label,unit,values:a.sensors[key]};
+  }
+  return series;
+}
+function chartValue(series,value) {
+  return series.unit==="/km"?`${duration(Math.round(value)).replace(/^0/,"")} /km`:`${Number(value.toFixed(series.unit==="km/h"?1:0))} ${series.unit}`;
+}
+function chartPanel(a) {
+  const source=recordCharts(a);
+  const keys=Object.keys(source);
+  if(!keys.length) return info("Chart data unavailable","This activity has no time series to display.");
+  const key=source[state.series]?state.series:keys[0];
+  const sel=source[key];
+  const sample=selectedSample(sel.values,state.cursor);
+  return `<div class="panel chart-panel">
+    <label class="inline-field">Chart metric<select id="chart-series">${keys.map(k=>`<option value="${k}" ${k===key?"selected":""}>${source[k].label}</option>`).join("")}</select></label>
+    <canvas class="chart" data-chart="activity" role="img" aria-label="${sel.label} trend with a synchronized route cursor"></canvas>
+    <label class="cursor-control">Position in activity<input id="chart-cursor" type="range" min="0" max="100" step="1" value="${state.cursor}" aria-valuetext="${chartValue(sel,sample)} at ${duration(a.active*state.cursor/100)}"></label>
+    <p class="small" id="chart-reading"><strong>${duration(a.active*state.cursor/100)}</strong> · ${chartValue(sel,sample)}</p>
+    <div class="toolbar">${action("Earlier","cursor-prev","border")}${action("Later","cursor-next","border")}</div>${a.route?action("Show selected point on route","cursor-route","plain","pin"):""}</div>`;
+}
+function selectedSample(values,pct) { return values[Math.round((values.length-1)*pct/100)]; }
+function drawSeries(canvas,rows,current) {
+  const rect=canvas.getBoundingClientRect();
+  if(rect.width<2||rect.height<2) return;
+  const ratio=Math.min(2,devicePixelRatio||1),w=rect.width,h=rect.height;
+  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+  const c=canvas.getContext("2d"), css=getComputedStyle(phone);
+  const paint=name=>css.getPropertyValue(name).trim();
+  c.setTransform(ratio,0,0,ratio,0,0);
+  const vals=rows.flat().filter(n=>n!=null);
+  if(!vals.length)return;
+  const min=Math.min(...vals),max=Math.max(...vals),left=9,right=w-9,top=8,bot=h-9;
+  const xs=(i,count)=>left+i*(right-left)/Math.max(1,count-1);
+  const ys=value=>bot-(bot-top)*(value-min)/(max-min || 1);
+  c.lineWidth=1;c.strokeStyle=paint("--line");
+  for(const y of [top,(top+bot)/2,bot]){c.beginPath();c.moveTo(left,y);c.lineTo(right,y);c.stroke();}
+  rows.forEach((points,j)=>{
+    c.lineWidth=2.25;c.lineCap="round";c.lineJoin="round";c.strokeStyle=paint(j?"--muted":"--green");
+    c.setLineDash(j?[5,4]:[]);
+    c.beginPath();let started=false;
+    points.forEach((value,i)=>{
+      if(value==null){started=false;return;}
+      c[started?"lineTo":"moveTo"](xs(i,points.length),ys(value));started=true;
+    });
+    c.stroke();
+  });
+  c.setLineDash([]);
+  let x=left+current/100*(right-left);
+  c.strokeStyle=paint("--ink");c.lineWidth=1.6;c.beginPath();c.moveTo(x,top);c.lineTo(x,bot);c.stroke();
+  const currentValue=selectedSample(rows[0],current);
+  if(currentValue!=null){c.fillStyle=paint("--green");c.beginPath();c.arc(x,ys(currentValue),4,0,Math.PI*2);c.fill();}
+}
+function refreshActivityCursor() {
+  const a=state.activity, source=recordCharts(a);
+  const series=source[state.series]||Object.values(source)[0];
+  if(!series) return;
+  const canvas=phone.querySelector("[data-chart=activity]");
+  if(canvas) drawSeries(canvas,[series.values],state.cursor);
+  const time=duration(a.active*state.cursor/100), value=chartValue(series,selectedSample(series.values,state.cursor));
+  const range=byId("chart-cursor");
+  if(range) { range.value=state.cursor;range.setAttribute("aria-valuetext",`${value} at ${time}`); }
+  fill("chart-reading",`${time} · ${value}`);
+  const map=phone.querySelector("canvas[data-track]");
+  if(map && a.route) { map.dataset.cursor=state.cursor;drawMap(map); }
+}
+function lapStats(a) {
+  return (a.laps?.length)?`<table class="data-table"><thead><tr><th>Lap</th><th>Distance</th><th>Active time</th></tr></thead><tbody>${a.laps.map((lap,i)=>{const d=formatDistance(lap.distance);return `<tr><td>${i+1}</td><td>${d.value} ${d.unit}</td><td>${duration(lap.active)}</td></tr>`;}).join("")}</tbody></table>`:'<p class="small muted">No manual or imported laps.</p>';
+}
+function sensorOverview(a) {
+  const values=Object.entries(a.sensors||{}).filter(([key])=>key!=="power"||sportFamily(a.sport)==="ride");
+  return values.length?`<div class="detail-grid">${values.map(([key,nums])=>stat({heart:"Average heart rate",power:"Average power",cadence:"Average cadence"}[key],Math.round(nums.reduce((x,y)=>x+y,0)/nums.length),{heart:"bpm",power:"W",cadence:"rpm"}[key])).join("")}</div>`:'<p class="small muted">No sensor readings for this activity.</p>';
+}
+function detail() {
+  const a=state.activity;
+  const d=a.distance==null?null:formatDistance(a.distance);
+  const rate=formatRate(a.sport,a.active,a.distance);
+  return `<article class="stack">
+  <header class="activity-title">${state.saved===a.id?`<p class="saved">${glyph("check")} Saved on this device</p>`:""}<h1>${esc(a.name)}</h1><p class="small muted">${sports[a.sport].name} · ${esc(a.date||dateLabel(a.day))}</p>${a.manual?'<p class="tag">Manual entry</p>':""}</header>
+  ${a.route?mapMarkup(a.route):info("No recorded route",a.manual?"Manual entries have no GPS track.":"This activity has no route geometry.")}
+  ${a.route&&controls.connection.value!=="normal"?'<p class="small muted">Basemap unavailable. Recorded route remains visible.</p>':""}
+  ${block("Key statistics",`<div class="detail-grid">${stat("Distance",d?.value||"Unavailable",d?.unit||"")}${stat("Active time",duration(a.active))}${stat(rate.label,rate.value==="—"?"Unavailable":rate.value,rate.value==="—"?"":rate.unit)}${stat("Elapsed time",duration(a.elapsed))}${stat("Moving time",duration(a.moving??a.active))}${stat("Elevation gain",a.elevation??"Unavailable",a.elevation==null?"":"m")}</div>`)}
+  ${block("Route charts",chartPanel(a))}${block("Splits",splits(a))}${block("Laps",lapStats(a))}
+  ${block("Sensors",sensorOverview(a))}
+  ${block("Session effort",row(a.effort?`${a.effort}/10 · ${attraction[a.effort-1]}`:"How hard was it?",a.effort?"Edit or clear effort":"Optional","effort","heart"))}
+  ${block("Activity tools",row("Full analysis","Best efforts, zones and more","analysis","stats")+row("Edit activity","Name and notes","edit","edit")+row("Export, share or delete","Manage this activity","activity-options","more"))}
+  ${a.notes?block("Notes",`<p class="small muted">${esc(a.notes)}</p>`):""}</article>`;
+}
+function analysis() {
+  const a=state.activity;
+  const run=["run","trail"].includes(a.sport),ride=sportFamily(a.sport)==="ride";
+  const best=a.splits?.filter(s=>s.distance>=.995).slice().sort((x,y)=>x.seconds-y.seconds)[0];
+  const sample=item=>item.id==="example-morning";
+  const hrZones=zoneSummary(a);
+  return `<article class="stack">${pageLead(esc(a.name),"Analysis uses the recordings available for this activity.")}
+  ${block("Best efforts",best&&run?info("Best 1 km split",duration(best.seconds)+" in the recorded splits. Rolling efforts use the continuous track."):info("Best effort unavailable","A continuous track or supported effort is required."))}
+  ${run?block("Grade-adjusted pace",sample(a)?info("6:01 /km","Illustrative analysis value for the fictional outdoor track."):info("Unavailable","Needs eligible outdoor pace and grade coverage.")):""}
+  ${block("Heart-rate analysis",info(a.sensors?.heart?"Coverage unavailable for advanced metrics":"No heart-rate data","Drift, aerobic efficiency and decoupling require paired usable samples and sufficient steady time."))}
+  ${block("Time in zones",hrZones||info("Zone coverage unavailable","Needs valid samples and maximum heart rate in the athlete profile."))}
+  ${ride?block("Power analysis",a.sensors?.power?info("Power readings available","Normalized power and time in power zones need full qualifying samples. Illustrative chart has selected points."):info("No power meter data","Power zones and normalized power need recorded power.")):""}
+  ${block("Pauses",info(duration(a.elapsed-a.active)+" paused","Elapsed time includes pauses. Active time omits them."))}
+  ${block("Laps",lapStats(a))}
+  </article>`;
+}
+function zoneSummary(a) {
+  const max=scope().profile.max;
+  if(!max||!a.hrSegments?.length)return null;
+  const zones=[0,0,0,0,0,0];
+  for(const seg of a.hrSegments) zones[[.5,.6,.7,.8,.9].filter(f=>seg.bpm/max>=f).length]+=seg.seconds;
+  const total=zones.reduce((a,b)=>a+b,0);
+  return `<table class="data-table"><thead><tr><th>Heart rate</th><th>Recorded time</th></tr></thead><tbody>${zones.map((v,i)=>`<tr><td>${i?"Zone "+i:"Below 50%"}</td><td>${duration(v)}</td></tr>`).join("")}</tbody></table><p class="small muted">${Math.round(total/a.active*100)}% of active time covered by usable heart-rate samples.</p>`;
+}
+function activityOptions() {
+  const a=state.activity;
+  openSheet("Activity options","",[
+    ["Edit activity",editActivity,"border"],["Export or share",exportActivity,"border"],
+    ...(a.route?[["Save track as route",saveRoute,"border"]]:[]),
+    ["Health Connect",()=>{closeSheet();openSub("health");},"border"],
+    ["Delete activity",()=>confirmAction("Delete activity?","Deletes the saved activity and its readings. A synced copy gets a deletion request for its own account.","Delete activity",()=>{removeActivity(a.id);state.activity=null;go("activities");setToast("Activity deleted");}),"danger"],
+    ["Cancel",null,"plain"]
+  ]);
+}
+function saveRoute() {
+  const a=state.activity;
+  formSheet("Save track as route",field("Route name","route-name",{value:a.name,required:true}),"Save route",()=>{
+    const name=getField("route-name");if(!name)return formError("Enter a route name.");
+    state.routeBook.push({id:nextId("route"),name,distance:a.distance,route:a.route});done("Route saved on this device");
+  },"This saves a reusable route for viewing. It does not start navigation.");
+}
+function exportActivity() {
+  formSheet("Export or share activity",fieldSelect("Format or action","export-format",[["all","Export GPX, TCX and FIT"],["gpx","Share GPX"],["fit","Share FIT"]],"all")+toggle(`Hide first and last ${state.trim} m of the route`,"export-trim"),"Preview handoff",()=>{
+    const type=getField("export-format");
+    const hidden=byId("export-trim").checked;
+    openSheet("Export handoff",`<p class="small muted">${type==="all"?"Android opens its export destination.":"Android opens the share sheet."} ${hidden?`The first and last ${state.trim} m are excluded. `:""}Privacy zones always apply to route exports. TCX cannot preserve sport variants. No file was generated or shared here.</p>`);
+  },"Stored tracks are unchanged. Sharing is a separate action from sync.");
+}
+function pickSportR5() {
+  formSheet("Choose sport",fieldSelect("Sport","outdoor-sport",Object.entries(sports).filter(([key])=>isRecordable(key)).map(([id,s])=>[id,s.name]),state.sport),"Use sport",()=>{
+    state.sport=getField("outdoor-sport");
+    if(workoutAt(state.selectedWorkout)?.sport!==state.sport){state.selectedWorkout=null;state.follow=false;}
+    done("Sport selected");
+  },"Indoor sports are available through manual entry or import.");
+}
+function pickWorkoutR5() {
+  const options=[["","Free activity"],...scope().workouts.filter(w=>w.sport===state.sport).map(w=>[w.id,w.name])];
+  formSheet("Choose workout",fieldSelect("Workout","record-workout",options,state.selectedWorkout||""),"Use selection",()=>{
+    state.selectedWorkout=getField("record-workout")||null;state.follow=!!state.selectedWorkout;done("Workout selection updated");
+  });
+}
+Object.assign(commands,{
+  search:activityFilters,"clear-search":()=>{state.filter="";state.filterSport="all";state.sort="newest";render();},
+  "add-activity":addActivitySheet,import:importActivity,"activity-options":activityOptions,sport:pickSportR5,"choose-workout":pickWorkoutR5,
+  "activity-insights":()=>openSub("insights"),
+  "cursor-prev":()=>moveCursor(-100/6),"cursor-next":()=>moveCursor(100/6),
+  "cursor-route":()=>{
+    const figure=screen.querySelector("figure.map-card");
+    if(!figure)return;
+    figure.tabIndex=-1;
+    figure.focus({preventScroll:true});
+    figure.scrollIntoView({block:"nearest"});
+    announce(`Selected route point at ${duration(state.activity.active*state.cursor/100)}`);
+  },
+});
+function moveCursor(delta) { state.cursor=Math.max(0,Math.min(100,Math.round(state.cursor+delta)));refreshActivityCursor(); }
+phone.addEventListener("input",event=>{
+  if(event.target.id==="chart-cursor"){state.cursor=Number(event.target.value);refreshActivityCursor();}
+});
+phone.addEventListener("change",event=>{
+  if(event.target.id==="chart-series"){state.series=event.target.value;render();byId("chart-series")?.focus();}
+});
+
+const targets=[["none","No target"],["pace","Pace (seconds per kilometre)"],["heart","Heart rate (bpm)"],["power","Power (W)"]];
+function workoutStrip(w) {
+  const pieces=[["gentle",w.warm],...Array.from({length:w.reps},()=>[["work",w.work],["easy",w.easy]]).flat(),["gentle",w.cool]].filter(([,n])=>n>0);
+  return `<div class="interval-strip" style="grid-template-columns:${pieces.map(([,n])=>`minmax(0,${n}fr)`).join(" ")}" role="img" aria-label="Workout duration by step">${pieces.map(([kind])=>`<span class="${kind}"></span>`).join("")}</div>`;
+}
+function training() {
+  const next=nextSession(), plan=activePlan();
+  const status=adherence(plan);
+  return `<div class="stack">
+    ${next?nextWorkoutCard(next):`<div class="stack-tight">${pageLead(plan?"No workout scheduled":"Build a training plan","Create a workout and put it on a day that works for you.")}${action("Browse workouts","workouts","primary","plan")}</div>`}
+    ${block("Schedule",`${plan?`<div class="panel stack-tight"><h3>${esc(plan.name)}</h3><p class="small muted">${status.total?`${status.percent}% completed · ${status.done} of ${status.total} due`:"No completed, partial or missed sessions yet."}</p></div>`:""}${row("Plan calendar","See planned and recorded sessions","calendar","calendar")}${row("Training plans",plan?"Manage plans and scheduled sessions":"Create or select a plan","plans","plan")}`)}
+    ${block("Training tools",row("Workout library","Create and edit structured workouts","workouts","plan")+row("Weekly distance goal",scope().goal?`${scope().goal} km`:"No goal set","goal","flag")+row("Insights","Training load, totals and personal bests","open-insights","stats"))}
+  </div>`;
+}
+function workout() {
+  const w=workoutAt(state.workoutView);
+  if(!w)return pageLead("Workout unavailable","This workout no longer exists in this profile.");
+  const verb=sportFamily(w.sport)==="ride"?"Ride":sportFamily(w.sport)==="run"?"Run":"Work";
+  return `<div class="stack"><div><p class="eyebrow">Structured workout</p><h1>${esc(w.name)}</h1><p class="small muted">${workoutMeta(w)}</p></div>
+  ${workoutStrip(w)}<ol class="timeline" aria-label="Workout timeline">
+    ${w.warm?`<li><h2>Warm-up · ${w.warm} min</h2><p>Ease into the session.</p></li>`:""}
+    <li><h2>${w.reps===1?"Work block":`Repeat ${w.reps} times`}</h2><div class="repeat"><p><strong>${verb} · ${w.work} min</strong>${targetLabel(w)?`<br>Target ${targetLabel(w)}`:""}</p>${w.easy?`<p><strong>Recovery · ${w.easy} min</strong><br>Easy effort.</p>`:""}</div></li>
+    ${w.cool?`<li><h2>Cool-down · ${w.cool} min</h2><p>Return to an easy effort.</p></li>`:""}
+    </ol>
+    ${!isRecordable(w.sport)?info("Indoor workout","Outdoor recording is unavailable for this sport. You can schedule it and enter the completed activity manually."):""}
+    <div class="pair">${action("Schedule","schedule--"+w.id,"tonal","calendar")}${action("Edit workout","edit-workout--"+w.id,"border","edit")}</div></div>`;
+}
+function workoutsPage() {
+  return `<div class="stack">${pageLead("Workout library","Build a session, or open one to follow or schedule it.")}${action("New workout","new-workout","primary","record")}${scope().workouts.length?scope().workouts.map(w=>row(w.name,workoutMeta(w),"view-workout--"+w.id,"plan")).join(""):info("No workouts yet","Create a workout to add the first entry.")}</div>`;
+}
+function editWorkout(id) {
+  const old=workoutAt(id);
+  const w=old||{name:"",sport:"run",warm:8,reps:4,work:3,easy:1,cool:6,target:"none",low:null,high:null};
+  const lengths=[["Warm-up minutes","warm",0,240],["Repetitions","reps",1,25],["Work minutes","work",1,240],["Recovery minutes","easy",0,240],["Cool-down minutes","cool",0,240]];
+  formSheet(old?"Edit workout":"New workout",
+    field("Workout name","w-name",{value:w.name,required:true,placeholder:"Tempo intervals"})+
+    fieldSelect("Sport","w-sport",Object.entries(sports).map(([k,v])=>[k,v.name]),w.sport)+
+    lengths.map(([label,k,min,max])=>field(label,"w-"+k,{type:"number",value:w[k],required:true,min,max})).join("")+
+    fieldSelect("Work target","w-target",targets,w.target)+
+    `<div class="form-grid" id="w-range" ${w.target==="none"?"hidden":""}>${field("Target low","w-low",{value:w.low,type:"number",min:1})+field("Target high","w-high",{value:w.high,type:"number",min:1})}</div>`+
+    (old?action("Delete workout","delete-workout--"+old.id,"danger"):""),"Save workout",()=>{
+      const name=getField("w-name"),sport=getField("w-sport"),target=getField("w-target"),low=numField("w-low"),high=numField("w-high");
+      if(!name)return formError("Enter a workout name.");
+      const allowed={pace:[120,1800],heart:[30,260],power:[1,2500]};
+      if (target!=="none"&&(!low||!high||low>high||low<allowed[target][0]||high>allowed[target][1])) return formError(`Enter a valid ordered target from ${allowed[target][0]} to ${allowed[target][1]}.`);
+      const item={id:old?.id||nextId("workout"),name,sport,target,low:target==="none"?null:low,high:target==="none"?null:high};
+      lengths.forEach(([,k])=>item[k]=numField("w-"+k));
+      if(old) Object.assign(old,item); else scope().workouts.push(item);
+      queueDocument(item.id);
+      closeSheet();goWorkout(item,old?state.workoutBack:state.page);setToast("Workout saved");
+    },"Define a warm-up, repeat block and cool-down. Choose a target only when you want one.");
+  byId("w-target").addEventListener("change",()=>{byId("w-range").hidden=byId("w-target").value==="none";});
+}
+function removeWorkout(id) {
+  confirmAction("Delete workout?","Entries that use it stay on the plan and show that the workout is unavailable.","Delete workout",()=>{
+    scope().workouts=scope().workouts.filter(w=>w.id!==id);queueDocument(id,"document deletion");go("workouts");setToast("Workout deleted");
+  });
+}
+function schedule(id,day=reviewDay) {
+  const w=workoutAt(id);
+  if(!w && !scope().workouts.length){ openSub("workouts");return; }
+  if(!scope().plans.length) return planEditor(null,()=>schedule(id,day));
+  formSheet("Schedule workout",
+    fieldSelect("Workout","s-workout",scope().workouts.map(x=>[x.id,x.name]),w?.id||scope().workouts[0].id)+
+    fieldSelect("Plan","s-plan",scope().plans.map(x=>[x.id,x.name]),scope().planId)+
+    field("Day","s-day",{type:"date",value:day,min:reviewDay,required:true}),"Schedule",()=>{
+      const plan=scope().plans.find(p=>p.id===getField("s-plan"));
+      const date=getField("s-day");
+      plan.entries.push({id:nextId("entry"),workout:getField("s-workout"),date,skipped:false});
+      scope().planId=plan.id;queueDocument(plan.id);state.calendarDay=date;state.calendarMonth=date.slice(0,7);
+      const origin=state.page==="calendar"?state.parents.calendar:"training";
+      closeSheet();openSub("calendar",origin);setToast("Workout scheduled");
+    });
+}
+function plansPage() {
+  const owner=scope();
+  const plan=activePlan();
+  return `<div class="stack">${pageLead("Training plans","Plans and their settings belong to this profile.")}${action("Create plan","new-plan","primary","record")}
+    ${owner.plans.length ? owner.plans.map(p=>row(p.name,p.id===owner.planId?"Selected plan":`${p.entries.length} sessions`,"select-plan--"+p.id,"plan")).join("") : info("No plans yet","Create a plan to schedule your first workout.")}
+    ${plan?block("Selected plan",row("Edit plan",plan.name,"edit-plan--"+plan.id,"edit")+row("Open calendar","View this plan and your activities","calendar","calendar")):""}</div>`;
+}
+function planEditor(id,after) {
+  const old=scope().plans.find(p=>p.id===id);
+  formSheet(old?"Edit plan":"Create plan",field("Plan name","p-name",{value:old?.name,required:true,placeholder:"Spring training"}),"Save plan",()=>{
+    const name=getField("p-name");if(!name)return formError("Enter a plan name.");
+    const plan=old||{id:nextId("plan"),entries:[],rules:clone(defaultRules),recovery:[]};
+    plan.name=name;if(!old)scope().plans.push(plan);
+    scope().planId=plan.id;queueDocument(plan.id);closeSheet();
+    if(after) after();else { if(state.page!=="plans")openSub("plans","training");else render();setToast("Plan saved"); }
+  });
+}
+function monday(day) {
+  const num=(new Date(day+"T12:00:00Z").getUTCDay()+6)%7;
+  return plusDays(day,-num);
+}
+function statuses(plan=activePlan()) {
+  if(!plan) return new Map();
+  const used=new Set();
+  const result=new Map();
+  for(const e of [...plan.entries].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))) {
+    const w=workoutAt(e.workout);
+    const matching=w?allActivities().filter(a=>a.day===e.date && a.sport===w.sport && !used.has(a.id)).sort((a,b)=>(b.moving??b.active)-(a.moving??a.active)):[];
+    const best=matching[0];
+    if(best) {used.add(best.id);result.set(e.id,(best.moving??best.active)>=workoutLength(w)*60*.8?"Completed":"Partly done");}
+    else result.set(e.id,e.skipped?"Skipped":e.date<reviewDay?"Missed":e.date===reviewDay?"Due today":"Upcoming");
+  }
+  return result;
+}
+function entryStatus(e) { return statuses().get(e.id)||"Upcoming"; }
+function adherence(plan) {
+  const list=[...statuses(plan).values()],done=list.filter(x=>x==="Completed").length,partial=list.filter(x=>x==="Partly done").length,missed=list.filter(x=>x==="Missed").length,skipped=list.filter(x=>x==="Skipped").length;
+  const total=done+partial+missed;
+  return {done,partial,missed,skipped,total,percent:total?Math.round(done/total*100):null};
+}
+function calendarGrid(plan) {
+  const first=state.calendarMonth+"-01";
+  const start=monday(first);
+  const calendar=[];
+  let day=start;
+  do {
+    const entries=plan?.entries.filter(e=>e.date===day) || [];
+    const count=allActivities().filter(a=>a.day===day).length;
+    const label=[dateLabel(day,{weekday:"long",month:"long",day:"numeric"}),...entries.map(e=>`${workoutAt(e.workout)?.name||"Workout unavailable"}, ${entryStatus(e)}`),...(count?[`${count} recorded ${count===1?"activity":"activities"}`]:[])].join(" · ");
+    calendar.push(`<button type="button" data-do="day--${day}" aria-label="${esc(label)}" aria-pressed="${day===state.calendarDay}" ${entries.length||count?"data-plan":""} ${day.startsWith(state.calendarMonth)?"":"class=muted"}>${Number(day.slice(-2))}</button>`);
+    day=plusDays(day,1);
+  } while(day.startsWith(state.calendarMonth)|| (calendar.length%7!==0) ||calendar.length<7);
+  return `<div class="calendar" aria-label="Month, Monday to Sunday">${["M","T","W","T","F","S","S"].map(s=>`<span class="cal-day" aria-hidden="true">${s}</span>`).join("")}${calendar.join("")}</div>`;
+}
+function calendarPage() {
+  const plan=activePlan();
+  const entries=plan?.entries.filter(e=>e.date===state.calendarDay)||[];
+  const dayActs=allActivities().filter(a=>a.day===state.calendarDay);
+  const stats=adherence(plan);
+  const all=plan?.entries.slice().sort((a,b)=>a.date.localeCompare(b.date))||[];
+  return `<div class="stack">
+    ${pageLead(plan?esc(plan.name):"Plan calendar","View scheduled sessions and activities by day.")}
+    <div class="toolbar">${action("List","calendar-list","border","","aria-pressed=\""+(state.calendarView==="list")+"\"")}${action("Month","calendar-month","border","","aria-pressed=\""+(state.calendarView!=="list")+"\"")}</div>
+    ${state.calendarView==="list"?`<div class="stack-tight">${all.length?all.map(e=>entryRow(e,true)).join(""):info("No scheduled sessions","Schedule a workout to start the plan.")}</div>`:`
+    <div class="month-head">${iconButton("Previous month","previous-month","back")}<h2>${dateLabel(state.calendarMonth+"-01",{month:"long",year:"numeric"})}</h2>${iconButton("Next month","next-month","arrow")}</div>
+    ${calendarGrid(plan)}
+    ${block(dateLabel(state.calendarDay,{weekday:"long",month:"short",day:"numeric"}),`${entries.map(e=>entryRow(e)).join("")}${dayActs.map(activityRow).join("")}${!entries.length&&!dayActs.length?'<p class="small muted">Nothing planned or recorded.</p>':""}`)}`}
+    ${state.calendarDay>=reviewDay?action("Schedule a workout","schedule-day","primary","calendar"):""}
+    ${block("Adherence",info(stats.total?`${stats.percent}% completed`:"No sessions due",stats.total?`${stats.done} completed · ${stats.partial} partial · ${stats.missed} missed · ${stats.skipped} skipped`:"Upcoming and skipped entries do not lower adherence."))}
+    ${plan?recoverySection(plan):row("Create plan","Set up a schedule","new-plan","plan")}
+    ${row("Training plans","Switch or edit a plan","plans","plan")}</div>`;
+}
+function entryRow(e,showDate=false) {
+  return row(workoutAt(e.workout)?.name||"Workout unavailable",`${showDate?dateLabel(e.date)+" · ":""}${entryStatus(e)}`,"entry--"+e.id,"calendar");
+}
+function shiftMonth(offset) {
+  const d=new Date(state.calendarMonth+"-01T12:00:00Z");
+  d.setUTCMonth(d.getUTCMonth()+offset);
+  state.calendarMonth=d.toISOString().slice(0,7);
+  state.calendarDay=state.calendarMonth+"-01";render();
+}
+function showEntry(id) {
+  const plan=activePlan(), e=plan?.entries.find(x=>x.id===id),w=workoutAt(e?.workout);
+  if(!e)return;
+  const status=entryStatus(e);
+  openSheet(w?esc(w.name):"Workout unavailable",`<p class="small muted">${dateLabel(e.date)} · ${status}</p>`,[
+    ...(w?[["View workout",()=>{closeSheet();goWorkout(w);},"border"]]:[]),
+    ...(status==="Missed"?[["Move to today",()=>{e.date=reviewDay;e.skipped=false;queueDocument(plan.id);done("Session moved to today");},"primary"]]:[]),
+    ...(!["Completed","Skipped"].includes(status)?[["Move session",()=>moveEntry(e,plan),"border"],["Skip session",()=>confirmAction("Skip this session?","The entry stays in the plan and is excluded from adherence unless a matching activity is recorded.","Skip session",()=>{e.skipped=true;queueDocument(plan.id);render();setToast("Session skipped");}),"plain"]]:[]),
+    ...(status==="Skipped"?[["Restore session",()=>{e.skipped=false;queueDocument(plan.id);done("Session restored");},"border"]]:[]),
+    ...(status!=="Completed"?[["Remove from plan",()=>confirmAction("Remove planned session?","The workout remains in your library.","Remove session",()=>{plan.entries=plan.entries.filter(x=>x.id!==id);queueDocument(plan.id);render();setToast("Session removed");}),"danger"]]:[]),
+    ["Close",null,"plain"]
+  ]);
+}
+function moveEntry(entry,plan) {
+  formSheet("Move session",field("New date","move-day",{type:"date",value:reviewDay,min:reviewDay,required:true}),"Move session",()=>{
+    entry.date=getField("move-day");entry.skipped=false;queueDocument(plan.id);state.calendarDay=entry.date;state.calendarMonth=entry.date.slice(0,7);done("Session moved");
+  });
+}
+function recoverySection(plan) {
+  const start=monday(state.calendarDay);
+  const planned=plan.entries.filter(e=>e.date>=start&&e.date<=plusDays(start,6)&&!e.skipped).reduce((n,e)=>n+(workoutAt(e.workout)?workoutLength(workoutAt(e.workout)):0),0);
+  const marked=plan.recovery.includes(start);
+  const r=plan.rules;
+  const build=Array.from({length:r.weeks},(_,i)=>plusDays(start,-7*(i+1)));
+  const averages=build.map(day=>{
+    const list=allActivities().filter(a=>a.day>=day&&a.day<=plusDays(day,6));
+    return !list.length||plan.recovery.includes(day)?null:list.reduce((n,a)=>n+(a.moving??a.active)/60,0);
+  });
+  const average=averages.every(n=>n!=null&&n>=r.minimum)?averages.reduce((x,y)=>x+y,0)/r.weeks:null;
+  const guidance=average===null?"Needs consecutive qualifying weeks with recorded moving time.":marked&&planned/average>r.warning/100?`This week plans ${Math.round(planned/average*100)}% of recent moving time, above the ${r.warning}% warning threshold.`:`Recent weeks averaged ${Math.round(average)} min. Consider about ${Math.round(average*r.target/100)} min for a recovery week.`;
+  return block("Recovery weeks",`${info(marked?"Recovery week":average===null?"No recommendation yet":"Consider an easier week",guidance)}${row(marked?"Unmark recovery week":"Mark recovery week",`Week of ${dateLabel(start)} · ${planned} min planned`,"mark-recovery","calendar")}${row("Recovery rules","Edit thresholds for this plan","recovery-rules","settings")}`);
+}
+function recoveryRules() {
+  const plan=activePlan();if(!plan)return;
+  const inputs=[["Consecutive build weeks","weeks",2,8],["Minimum moving minutes per week","minimum",0,600],["Target percent of recent moving time","target",30,95],["Warn above this percent","warning",30,100]];
+  formSheet("Recovery rules",inputs.map(([label,key,min,max])=>field(label,"rule-"+key,{value:plan.rules[key],type:"number",min,max,required:true})).join("")+action("Use default rules","reset-rules","plain"),"Save rules",()=>{
+    plan.rules=Object.fromEntries(inputs.map(([,key])=>[key,numField("rule-"+key)]));queueDocument(plan.id);done("Recovery rules saved");
+  },"These plan settings use recorded moving time. They do not estimate readiness or intensity.");
+}
+const loadModels={
+  rpe:{name:"Session RPE",copy:"Athlete-rated effort × active minutes."},
+  edwards:{name:"Edwards TRIMP",copy:"Minutes in heart-rate zones × zone weight. Requires maximum heart rate and at least 80% usable coverage."},
+  banister:{name:"Banister TRIMP",copy:"Uses heart-rate reserve over valid active segments. Requires resting and maximum heart rate, coefficient choice and at least 80% usable coverage."}
+};
+function activityLoad(a) {
+  if(state.loadModel==="rpe") return a.effort ? a.effort*a.active/60 : null;
+  const p=scope().profile;
+  if(!p.max || !a.hrSegments?.length) return null;
+  const cover=a.hrSegments.reduce((n,s)=>n+s.seconds,0);
+  if(cover/a.active<.8) return null;
+  if(state.loadModel==="edwards") return a.hrSegments.reduce((n,s)=>{
+    const f=s.bpm/p.max;
+    return n+s.seconds/60*[.5,.6,.7,.8,.9].filter(x=>f>=x).length;
+  },0);
+  if(!p.rest||p.rest>=p.max||!p.coefficient)return null;
+  const [aFactor,bFactor]=p.coefficient==="male"?[.64,1.92]:[.86,1.67];
+  return a.hrSegments.reduce((n,s)=>{
+    const f=Math.max(0,Math.min(1,(s.bpm-p.rest)/(p.max-p.rest)));
+    return n+s.seconds/60*f*aFactor*Math.exp(bFactor*f);
+  },0);
+}
+function loadTrend() {
+  const records=allActivities();
+  const first=records.map(a=>a.day).filter(Boolean).sort()[0];
+  const dates=Array.from({length:42},(_,i)=>plusDays(reviewDay,i-41));
+  let acute=0,chronic=0;
+  return dates.map(date=>{
+    const day=records.filter(a=>a.day===date);
+    const values=day.map(activityLoad);
+    const load=!first||date<first||values.some(v=>v===null)?null:values.reduce((x,y)=>x+y,0);
+    if(load===null)return {date,load,acute:null,chronic:null};
+    acute+=(load-acute)*(1-Math.exp(-1/7));
+    chronic+=(load-chronic)*(1-Math.exp(-1/42));
+    return {date,load,acute,chronic};
+  });
+}
+function refreshLoadChart() {
+  const canvas=phone.querySelector("[data-chart=load]");
+  if(!canvas)return;
+  const values=loadTrend().slice(-7),point=values[state.loadDay];
+  drawSeries(canvas,[values.map(d=>d.acute),values.map(d=>d.chronic)],state.loadDay*100/6);
+  const label=`${dateLabel(point.date)} · ${point.load===null?"Coverage unavailable":`7-day ${Math.round(point.acute)} AU · 42-day ${Math.round(point.chronic)} AU`}`;
+  fill("load-reading",label);
+  const range=byId("load-cursor");if(range){range.value=state.loadDay;range.setAttribute("aria-valuetext",label);}
+}
+function insightsPage() {
+  const acts=allActivities();
+  const sum=acts.reduce((n,a)=>n+(a.distance??0),0), time=acts.reduce((n,a)=>n+(a.moving??a.active),0);
+  const model=loadModels[state.loadModel], last=loadTrend().slice(-7),known=last.filter(x=>x.load!=null);
+  const recent=acts.map(a=>[a,activityLoad(a)]).filter(([,l])=>l!=null).sort(([a],[b])=>b.day.localeCompare(a.day)).slice(0,4);
+  const relative=last.at(-1);
+  const average=known.reduce((n,v)=>n+v.load,0)/7;
+  const sd=Math.sqrt(known.reduce((n,v)=>n+(v.load-average)**2,0)/6);
+  const strain=known.length===7&&sd>0?`Monotony ${(average/sd).toFixed(2)} · strain ${Math.round(average/sd*average*7)} AU`:"Needs seven known days and non-zero variation.";
+  const best=acts.find(a=>a.id==="example-morning" && a.route && a.distance===5000);
+  return `<div class="stack">${pageLead("Training insights","Descriptive numbers from recorded activities.")}
+  ${block("Totals",acts.length?`<div class="detail-grid">${stat("Activities",acts.length)}${stat("Distance",acts.some(a=>a.distance!=null)?(sum/1000).toFixed(2):"Unavailable",acts.some(a=>a.distance!=null)?"km":"")}${stat("Moving time",duration(time))}</div>`:info("No activity history","Record or import an activity to see totals."))}
+  ${block("Training load",`<label class="inline-field">Load model<select id="load-model">${Object.entries(loadModels).map(([k,m])=>`<option value="${k}" ${k===state.loadModel?"selected":""}>${m.name}</option>`).join("")}</select></label><p class="small muted">${model.copy}</p>${recent.length?`<div class="panel chart-panel">
+    <p class="small muted">7-day average · solid line<br>42-day average · dashed line</p><canvas class="chart" data-chart="load" role="img" aria-label="Training load trends"></canvas><label class="cursor-control">Day in recent week<input id="load-cursor" type="range" min="0" max="6" value="${state.loadDay}"></label><p id="load-reading" class="small"></p><p class="small muted">${known.length} of 7 days known. Days before tracking or with missing inputs are gaps.</p></div>`:'<p class="small muted">No qualifying activity loads for this model.</p>'}
+    ${relative?.load!=null&&recent.length?info("Load balance",`${Math.round(relative.chronic-relative.acute)} AU · 42-day minus 7-day average`):""}
+    ${info("Monotony and strain",recent.length?strain:"Needs qualifying activity loads.")}
+    ${recent.length?`<h3>Recent loads</h3>${recent.map(([a,l])=>row(a.name,`${Math.round(l)} AU · ${model.name}`,"detail-"+a.id,sports[a.sport].icon)).join("")}`:""}`)}
+  ${block("Personal bests",best?row("5 km recorded effort","30:20 · Morning run","detail-"+best.id,"flag"):info("Best efforts unavailable","Needs an eligible continuous track for a supported distance."))}
+  ${block("Critical speed and race estimates",info("Critical speed unavailable","Needs at least three qualifying maximal efforts over different durations.")+ (best?info("10 km estimate · "+duration(Math.round(best.active*Math.pow(2,1.06))),"Uses the Riegel formula from the sample 5 km time. An estimate is not a prediction of your race result."):info("Race estimates unavailable","Needs a qualifying best effort.")))}
+  ${block("Power bests and critical power",info("No qualifying maximal efforts","Adequate continuous power data and several effort durations are needed for a fit."))}
+  </div>`;
+}
+function goalEditor() {
+  formSheet("Weekly distance goal",field("Goal in kilometres","goal-value",{type:"number",min:1,max:500,step:".1",value:scope().goal})+(scope().goal?action("Clear goal","clear-goal","plain"):""),"Save goal",()=>{
+    const value=numField("goal-value");
+    if(value==null)return formError("Enter a distance or choose Clear goal.");
+    scope().goal=value;queueDocument("weekly-goal");done("Weekly goal saved");
+  });
+}
+Object.assign(pages,{workouts:workoutsPage,plans:plansPage,calendar:calendarPage,insights:insightsPage});
+Object.assign(dynamicCommands,{
+  "view-workout":id=>goWorkout(workoutAt(id)),
+  "start-workout":id=>{state.workoutView=id;carryWorkout();},
+  "edit-workout":editWorkout,"delete-workout":removeWorkout,schedule,"edit-plan":planEditor,
+  "select-plan":id=>{scope().planId=id;render();setToast("Plan selected");}, entry:showEntry,
+  day:date=>{state.calendarDay=date;state.calendarMonth=date.slice(0,7);render();},
+});
+Object.assign(commands,{
+  workouts:()=>openSub("workouts"),plans:()=>openSub("plans"),calendar:()=>openSub("calendar"),
+  "open-insights":()=>openSub("insights"),"new-workout":()=>editWorkout(null),"new-plan":()=>planEditor(null),
+  "schedule-day":()=>schedule(null,state.calendarDay),"calendar-list":()=>{state.calendarView="list";render();},
+  "calendar-month":()=>{state.calendarView="month";render();},"previous-month":()=>shiftMonth(-1),"next-month":()=>shiftMonth(1),
+  "mark-recovery":()=>{const p=activePlan(),start=monday(state.calendarDay);if(p.recovery.includes(start)){p.recovery=p.recovery.filter(d=>d!==start);}else p.recovery.push(start);queueDocument(p.id);render();setToast("Recovery week updated");},
+  "recovery-rules":recoveryRules,"reset-rules":()=>{activePlan().rules=clone(defaultRules);queueDocument(activePlan().id);done("Default recovery rules restored");},
+  goal:goalEditor,"clear-goal":()=>{scope().goal=null;queueDocument("weekly-goal");done("Weekly goal cleared");}
+});
+phone.addEventListener("input",event=>{
+  if(event.target.id==="load-cursor"){state.loadDay=Number(event.target.value);refreshLoadChart();}
+});
+phone.addEventListener("change",event=>{
+  if(event.target.id==="load-model"){state.loadModel=event.target.value;render();byId("load-model")?.focus();}
+});
+
+function you() {
+  const account=currentAccount();
+  const p=scope().profile;
+  return `<div class="stack">${pageLead(scope().seeded&&!account?"Maya Lee":account?esc(account.email):"Your profile",account?"Signed in · optional sync":"On this device")}
+  ${block("Preferences",row("Athlete profile and zones",Object.values(p).some(Boolean)?"Review training inputs":"Optional training inputs","profile","person")+row("Recording preferences","Screen, auto-pause and cues","settings","record"))}
+  ${block("Devices and routes",row("Sensors and maps","Bluetooth devices and map preferences","devices","bluetooth")+row("Saved routes",state.routeBook.length?`${state.routeBook.length} ${state.routeBook.length===1?"route":"routes"}`:"No routes saved","routes","map")+row("Health Connect","Export individual activities","health-hub","heart"))}
+  ${block("Account and data",row("Account and sync",account?account.server:"Sync off","sync","lock")+row("Data and backups","Import, export, encrypted backups and deletion","data","download")+row("Location privacy","Export zones and route trimming","privacy-settings","pin"))}
+  </div>`;
+}
+function profilePage() {
+  const p=scope().profile;
+  const hrs=p.max?[.5,.6,.7,.8,.9].map(f=>Math.round(f*p.max)+" bpm").join(" · "):null;
+  const ftp=p.ftp?[.55,.75,.9,1.05,1.2,1.5].map(f=>Math.round(f*p.ftp)+" W").join(" · "):null;
+  const paceZones=p.pace?[.75,.85,.95,1.05].map(f=>duration(Math.round(p.pace/f)).replace(/^0/,"")+"/km").join(" · "):null;
+  return `<div class="stack">${pageLead("Your training inputs","All inputs are optional. Zones are based on the values you enter.")}${action("Edit athlete profile","edit-profile","primary","edit")}
+    ${block("Profile",`<div class="detail-grid">${stat("Maximum heart rate",p.max||"Not set",p.max?"bpm":"")}${stat("Resting heart rate",p.rest||"Not set",p.rest?"bpm":"")}${stat("Cycling FTP",p.ftp||"Not set",p.ftp?"W":"")}${stat("Running threshold",p.pace?duration(p.pace).replace(/^0/,""):"Not set",p.pace?"/km":"")}${stat("Birth year",p.year||"Not set")}${stat("Banister coefficient",p.coefficient?esc(p.coefficient):"Not set")}</div>`)}
+    ${block("Zone boundaries",info("Heart rate",hrs||"Set maximum heart rate to view zone boundaries.")+info("Cycling power",ftp||"Set FTP to view power zones.")+info("Running pace",paceZones?`${paceZones}. These pace boundaries use the app's default threshold fractions.`:"Set running threshold pace to view zone boundaries."))}
+    </div>`;
+}
+function editProfile() {
+  const p=scope().profile;
+  const fields=[["Maximum heart rate (bpm)","max",60,260],["Resting heart rate (bpm)","rest",25,140],["Cycling FTP (W)","ftp",10,2000],["Threshold pace (seconds per km)","pace",120,1800],["Birth year","year",1900,2026]];
+  formSheet("Edit athlete profile",fields.map(([label,k,min,max])=>field(label,"profile-"+k,{type:"number",value:p[k],min,max})).join("")+
+    fieldSelect("Banister TRIMP coefficient","profile-coefficient",[["","Not set"],["male","Male equation"],["female","Female equation"]],p.coefficient||""),"Save profile",()=>{
+      const current=Object.fromEntries(fields.map(([,k])=>[k,numField("profile-"+k)]));
+      if(current.max&&current.rest&&current.rest>=current.max)return formError("Resting heart rate must be below maximum heart rate.");
+      scope().profile={...current,coefficient:getField("profile-coefficient")};queueDocument("profile");done("Training inputs saved");
+    });
+}
+const devices=[{id:"hr",name:"Demo heart-rate strap",kind:"Heart rate"},{id:"cadence",name:"Demo cycling cadence sensor",kind:"Speed and cadence"},{id:"power",name:"Demo cycling power meter",kind:"Power"},{id:"rsc",name:"Demo running foot pod",kind:"Speed and cadence"}];
+function devicesPage() {
+  return `<div class="stack">${pageLead("Sensors and maps","Connect optional sensors before starting an activity.")}
+    ${block("Bluetooth sensors",`${state.sensors.length?state.sensors.map(d=>row(d.name,`${d.kind} · Connected`,"disconnect--"+d.id,"bluetooth")).join(""):info("No connected sensors","Bluetooth pairing is simulated in this prototype.")}${action("Scan for sensors","scan-sensors","tonal","bluetooth")}`)}
+    ${block("Maps",row("Online map tiles",state.prefs.maps?"Opted in":"Off · Show recorded route only","maps","map"))}
+    ${row("Recording settings","Screen, pauses and cues","settings","settings")}</div>`;
+}
+function scanSensors() {
+  openSheet("Nearby sensors",'<p class="small muted">Illustrative Bluetooth scan results. Choose a demo sensor.</p>',[
+    ...devices.filter(d=>!state.sensors.some(s=>s.id===d.id)).map(device=>[device.name,()=>{
+      state.sensors.push(device);done("Demo sensor connected");
+    },"border"]),["Close",null,"plain"]
+  ]);
+}
+function mapSettings() {
+  openSheet("Online map tiles",`<p class="small muted">Off by default. Tile requests reveal the viewed area to the provider. The route is drawn locally and is never sent with those requests.</p>
+    <label class="toggle">Use online map tiles<input type="checkbox" data-pref="maps" ${state.prefs.maps?"checked":""}></label>`);
+}
+function routeList() {
+  return `<div class="stack">${pageLead("Saved routes","Open reusable tracks saved from an activity.")}${state.routeBook.length?state.routeBook.map(r=>{const d=r.distance==null?null:formatDistance(r.distance);return row(r.name,d?`${d.value} ${d.unit}`:"Route distance unavailable","route--"+r.id,"map");}).join(""):info("No saved routes","Open an activity with a track and choose Save track as route.")}</div>`;
+}
+function routeDetail() {
+  const r=state.routeBook.find(x=>x.id===state.currentRoute);
+  return r?`<div class="stack">${pageLead(esc(r.name),"Saved on this device")}${mapMarkup(r.route)}${action("Delete saved route","delete-route","danger")}</div>`:pageLead("Route unavailable");
+}
+function healthPage() {
+  const a=state.activity;
+  if(state.parents.health!=="detail"||!a)return `<div class="stack">${pageLead("Health Connect","Export an activity, its distance and recorded heart rate to Health Connect on Android.")}${row("Choose an activity","Open an activity's options to export","tab-activities","history")}</div>`;
+  const sent=state.healthSent.includes(a.id);
+  return `<div class="stack">${pageLead("Export to Health Connect",esc(a.name))}${info(sent?"Already marked as exported":state.healthGranted?"Demo permissions granted":"Permissions needed","The Android provider and permissions are simulated. Only the selected activity, distance and heart rate are included.")}${state.healthGranted?action(sent?"Already exported":"Simulate export","health-export","primary","download",sent?"disabled":""):action("Review permissions","health-permissions","primary","lock")}</div>`;
+}
+function locationPrivacy() {
+  return `<div class="stack">${pageLead("Location privacy","Export and share can omit parts of a route. These settings do not alter the stored track or what sync sends to your chosen server.")}
+   ${block("Privacy zones",`${state.privacyZones.length?state.privacyZones.map(x=>row(x.name,`${x.radius} m radius`,"privacy-zone--"+x.id,"pin")).join(""):info("No zones configured","Positions within a privacy zone are excluded from GPX, TCX and FIT exports.")}${action("Add privacy zone","add-privacy-zone","tonal","pin")}`)}
+   ${block("Route ends",row("Start and end trimming",`${state.trim} m at each end when selected during export`,"trim","settings"))}</div>`;
+}
+function privacyZone() {
+  formSheet("Add privacy zone",field("Zone name","zone-name",{required:true,placeholder:"Fictional home zone"})+
+    field("Latitude","zone-lat",{type:"number",min:-90,max:90,step:"any",required:true,value:51.501})+
+    field("Longitude","zone-lon",{type:"number",min:-180,max:180,step:"any",required:true,value:-.11})+
+    field("Radius in metres","zone-radius",{type:"number",min:50,max:5000,required:true,value:200}),"Save zone",()=>{
+      const name=getField("zone-name");if(!name)return formError("Enter a zone name.");
+      if(state.privacyZones.length>=10)return formError("You can save up to ten privacy zones.");
+      state.privacyZones.push({id:nextId("zone"),name,lat:numField("zone-lat"),lon:numField("zone-lon"),radius:numField("zone-radius")});done("Privacy zone saved");
+    },"Use fictional locations in this prototype.");
+}
+function privacyZoneDetail(id) {
+  const z=state.privacyZones.find(x=>x.id===id);
+  if(!z)return;
+  openSheet(esc(z.name),`<p class="small muted">Radius ${z.radius} m · ${z.lat.toFixed(4)}, ${z.lon.toFixed(4)}</p>`,[
+    ["Remove zone",()=>confirmAction("Remove privacy zone?","Future exports may include positions inside this area unless another rule hides them.","Remove zone",()=>{state.privacyZones=state.privacyZones.filter(x=>x.id!==id);render();setToast("Privacy zone removed");}),"danger"],["Close",null,"plain"]
+  ]);
+}
+function trimSettings() {
+  formSheet("Trim route ends",field("Distance at each end in metres","trim-distance",{value:state.trim,type:"number",min:50,max:2000,required:true}),"Save trim distance",()=>{
+    state.trim=numField("trim-distance");done("Trim distance saved");
+  },"Applied only when you choose to hide the start and end during export or share.");
+}
+function dataPage() {
+  return `<div class="stack">${pageLead("Your data","Manage files and backups on this device.")}
+  ${block("Files",row("Import activity","GPX, TCX or FIT","import","download")+row("Export all data as JSON","Portable, unencrypted copy","export-json","download"))}
+  ${block("Encrypted backup",row("Create encrypted backup","Passphrase and destination","backup-create","lock")+row("Restore encrypted backup","Existing records are never overwritten","backup-restore","lock"))}
+  ${block("Delete local activities",info("Permanent action","Removes saved activities and readings. Routes, workouts and plans are kept.")+ action("Delete all activities","delete-local","danger"))}</div>`;
+}
+function backupFlow(restore) {
+  const backup=state.backup;
+  formSheet(restore?"Restore encrypted backup":"Create encrypted backup",field("Demo passphrase (8 or more characters)","backup-pass",{type:"password",required:true,maxlength:72})+
+    (restore?fieldSelect("Backup file","backup-file",[[backup?"demo":"sample",backup?"This review session's backup":"Sample backup"],["damaged","Damaged backup"]],backup?"demo":"sample"):""),
+    restore?"Restore sample":"Simulate backup",()=>{
+      if(getField("backup-pass").length<8)return formError("Enter a demo passphrase of at least eight characters.");
+      if(restore){
+        if(getField("backup-file")==="damaged")return formError("This backup could not be opened. Nothing was restored.");
+        if(backup && backup.owner!==state.account)return formError("This backup belongs to a different account and server. Nothing was restored.");
+        const incoming=backup?.activities||[{...clone(examples[0]),id:"restore-sample",name:"Restored park run",day:"2026-11-21",date:"Sat, 21 Nov",membership:null}];
+        const existing=new Set(allActivities().map(a=>a.id));
+        const added=incoming.filter(a=>!existing.has(a.id)).map(a=>clone(a));
+        state.history.unshift(...added);
+        if(backup) {
+          mergeBackupDocuments(state.local,backup.local);
+          if(state.account&&backup.docs)mergeBackupDocuments(scope(),backup.docs);
+        }
+        done(`${added.length} ${added.length===1?"activity":"activities"} restored. Existing records were kept.`);
+      }else{
+        state.backup={owner:state.account,activities:clone(allActivities()),local:clone(state.local),docs:state.account?clone(scope()):null};
+        done("Demo backup prepared. No file was written.");
+      }
+    },"Use a demo passphrase. The prototype simulates the picker and outcome. It does not encrypt or write a file.");
+}
+function mergeBackupDocuments(into,from) {
+  for(const key of ["workouts","plans"]){
+    const existing=new Set(into[key].map(x=>x.id));
+    into[key].push(...clone(from[key].filter(x=>!existing.has(x.id))));
+  }
+  into.planId ||= from.planId;
+  into.goal ??= from.goal;
+  into.profile={...clone(from.profile),...into.profile};
+}
+function syncPage() {
+  const a=currentAccount();
+  const local=allActivities().filter(item=>!item.membership).length;
+  const docs=docCount(state.local);
+  return `<div class="stack">${pageLead(a?"Account and sync":"Sync is off",a?`${esc(a.email)} · ${esc(a.server)}`:"Recording and activity review work on this device. Sync is optional.")}
+    ${state.syncMessage?info("Sync status",state.syncMessage):""}
+    ${a?`<div class="panel stack-tight"><h2>Upload queue</h2><p class="small muted">${a.queue.length} waiting · ${a.failed.length} failed</p><p class="small muted">Only this account and server's queue is shown.</p></div>
+    ${a.busy?action("Syncing…","sync-now","primary","","disabled"):action("Sync now","sync-now","primary","download")}
+    ${a.failed.length?`<div class="pair">${action("Retry failed","retry-sync","tonal")}${action("Discard failed changes","discard-failed","border")}</div>`:""}
+    ${(local||docs)?row("Review local data for upload",`${local} activities · ${docs} training items`,"upload-consent","lock"):""}
+    ${block("Account",row("Switch account or server","The current session stays active until sign-in succeeds","switch-account","person")+row("Sign out","Keep activity history on this device by default","signout","lock"))}
+    ${block("Manage server data",row("Delete synchronized data","Password confirmation required","delete-sync","lock")+row("Delete account","Delete the account and its server data","delete-account","lock"))}`:
+    `${action("Set up sync","open-signin","primary","lock")}
+    ${state.sampleSet&&!state.recoveredLegacy?row("Review older device data","Recover unassigned data locally","legacy","history"):""}`}
+    <p class="small muted">No default server. Local activities and training data need separate upload consent. Use fictional sign-in details in this review.</p></div>`;
+}
+function docCount(d) { return d.workouts.length+d.plans.length+(d.goal?1:0)+(Object.values(d.profile).some(Boolean)?1:0); }
+function queueDocument(id,type="training item") {
+  const a=currentAccount();
+  if(!a)return;
+  a.failed=a.failed.filter(x=>x.id!==id);
+  a.queue=a.queue.filter(x=>x.id!==id);
+  a.queue.push({id,type});
+}
+function clearWorkoutSelection() {state.selectedWorkout=null;state.follow=false;state.workoutView=null;state.cursor=0;}
+function signIn(switching=false,creating=false) {
+  const active=currentAccount();
+  const custom=creating?"Create account":switching?"Switch account or server":"Sign in";
+  formSheet(custom,field("Server address (HTTPS)","sync-server",{type:"url",required:true,placeholder:"https://training.example"})+
+    field("Email","sync-email",{type:"email",required:true,placeholder:"maya@example.test"})+
+    field("Demo password","sync-pass",{type:"password",required:true,placeholder:"Use a fictional password"})+
+    (!creating&&!switching?action("Create account","create-account","plain"):""),creating?"Create demo account":"Sign in",()=>{
+      const server=getField("sync-server").replace(/\/+$/,""), email=getField("sync-email").toLowerCase();
+      if(!server.startsWith("https://")) return formError("Enter an HTTPS server address.");
+      const url=new URL(server);
+      if(url.username||url.password||url.search||url.hash||url.pathname!="/"&&url.pathname!=="")return formError("Enter the server origin without credentials, a path, query or fragment.");
+      if(controls.connection.value==="offline"||consumeSyncFailure())return formError(`The demo server could not be reached.${active?" You remain signed in as "+active.email+".":""}`);
+      const key=url.origin+"|"+email;
+      if(!state.accounts[key]) state.accounts[key]={server:url.origin,email,docs:blankScope(),queue:[],failed:[],uploaded:new Set(),serverDocs:null,busy:false};
+      state.account=key;clearWorkoutSelection();
+      state.syncMessage=switching?"Switched account. Previous account data stayed with that account.":"Signed in. Existing local data stays on this device until you approve upload.";
+      closeSheet();render();
+      if(allActivities().some(a=>!a.membership)||docCount(state.local))uploadConsent();
+    },"This form simulates sign-in. It makes no network request and stores no password.");
+}
+function consumeSyncFailure() {
+  if(controls["sync-test"].value!=="fail")return false;
+  controls["sync-test"].value="normal";return true;
+}
+function uploadConsent() {
+  const a=currentAccount(),owner=state.account;
+  if(!a)return;
+  const local=allActivities().filter(x=>!x.membership);
+  const n=docCount(state.local);
+  const withTrack=local.filter(x=>x.route).length,withHr=local.filter(x=>x.sensors?.heart).length,
+    withOther=local.filter(x=>x.sensors?.cadence||x.sensors?.power).length,withNotes=local.filter(x=>x.notes).length;
+  openSheet("Upload local data to this account?",`<p class="small muted">To ${esc(a.email)} at ${esc(a.server)}.</p><p class="small">${local.length} activities · ${withTrack} with GPS routes · ${withHr} with heart rate · ${withOther} with cadence or power · ${withNotes} with notes.</p>${n?toggle(`Also copy ${n} training items (workouts, plans, goal or profile)`,"consent-docs"):""}<p class="small muted">You can review this later. Choosing Not now uploads nothing.</p>`,[
+    ["Upload selected data",()=>{
+      if(owner!==state.account)return closeSheet();
+      const docs=!!byId("consent-docs")?.checked;
+      if(!local.length&&!docs)return;
+      local.forEach(item=>{item.membership=owner;a.queue.push({id:item.id,type:"activity"});});
+      if(docs)copyLocalDocuments(a);
+      state.syncMessage="Approved local data is queued for this account. Use Sync now to run the simulation.";
+      done("Upload consent recorded");
+    },"primary"],["Not now",()=>{state.syncMessage="Nothing was uploaded. Local data stays on this device.";closeSheet();render();},"border"]
+  ]);
+  const primary=sheet.querySelector("[data-sheet='0']");
+  primary.disabled=!local.length;
+  byId("consent-docs")?.addEventListener("change",event=>{primary.disabled=!local.length&&!event.target.checked;});
+}
+function copyLocalDocuments(account) {
+  const local=state.local, target=account.docs, ids=new Map();
+  for(const w of local.workouts) {
+    const id=target.workouts.some(x=>x.id===w.id)?nextId("workout"):w.id;
+    ids.set(w.id,id);target.workouts.push({...clone(w),id});queueDocument(id);
+  }
+  for(const p of local.plans) {
+    const id=target.plans.some(x=>x.id===p.id)?nextId("plan"):p.id;
+    const copy={...clone(p),id,entries:p.entries.map(e=>({...e,workout:ids.get(e.workout)||e.workout}))};
+    target.plans.push(copy);target.planId ||= copy.id;queueDocument(copy.id);
+  }
+  if(local.goal&&!target.goal){target.goal=local.goal;queueDocument("weekly-goal");}
+  if(Object.values(local.profile).some(Boolean)&&!Object.values(target.profile).some(Boolean)){target.profile=clone(local.profile);queueDocument("profile");}
+  if(local.seeded)target.seeded=true;
+  state.local=blankScope();
+}
+function syncNow(retry=false) {
+  const a=currentAccount();if(!a||a.busy)return;
+  if(retry){a.queue.push(...a.failed);a.failed=[];}
+  if(controls.connection.value==="offline"){state.syncMessage="You're offline. Waiting changes stay queued for this account.";render();return;}
+  if(!a.queue.length){state.syncMessage="No changes waiting for this account.";render();return;}
+  const failed=consumeSyncFailure();
+  a.busy=true;state.syncMessage="Sync is running for this account.";render();
+  setTimeout(()=>{
+    if(!Object.values(state.accounts).includes(a))return;
+    a.busy=false;
+    if(failed){
+      a.failed.push(...a.queue);a.queue=[];
+      if(currentAccount()===a)state.syncMessage="Sync failed. Your data is still on this device. Retry the failed changes.";
+    }else{
+      for(const q of a.queue) {
+        const item=allActivities().find(x=>x.id===q.id&&x.membership===Object.keys(state.accounts).find(k=>state.accounts[k]===a));
+        if(q.type==="activity"&&item){item.uploaded=true;a.uploaded.add(item.id);}
+        if(q.type==="deletion")a.uploaded.delete(q.id);
+      }
+      a.serverDocs=clone(a.docs);a.queue=[];
+      if(currentAccount()===a)state.syncMessage="Demo sync completed. Nothing was sent over the network.";
+    }
+    if(state.page==="sync"&&currentAccount()===a)render();
+  },500);
+}
+function signOut() {
+  const a=currentAccount(),owner=state.account;
+  if(!a)return;
+  openSheet("Sign out?",`<p class="small muted">Sync turns off. Activities stay visible and keep their account membership by default. Account training documents become available on sign-in.</p>${toggle("Remove this account's synced activities and training documents from this device","remove-data")}<p class="small muted">Unsent activities stay on this device.</p>`,[
+    ["Sign out",()=>{
+      if(byId("remove-data").checked)removeAccountCopies(owner,a);
+      state.account=null;clearWorkoutSelection();
+      state.syncMessage=controls.connection.value==="offline"?"Signed out on this device. The server could not be reached to end the session.":"Signed out. Sync is off.";
+      closeSheet();render();
+    },"primary"],["Cancel",null,"plain"]
+  ]);
+}
+function removeAccountCopies(owner,a) {
+  const keep=x=>x.membership!==owner||!x.uploaded;
+  state.history=state.history.filter(keep);state.sampleHistory=state.sampleHistory.filter(keep);
+  for(const x of allActivities())if(x.membership===owner&&!x.uploaded){x.membership=null;}
+  a.docs=a.serverDocs?clone(a.serverDocs):blankScope();
+  a.queue=[];a.failed=[];
+}
+function deleteRemote(accountToo) {
+  const a=currentAccount(),owner=state.account;if(!a)return;
+  formSheet(accountToo?"Delete account?":"Delete synchronized data?",field("Demo password to confirm","delete-pass",{type:"password",required:true})+
+    (accountToo?toggle("Also remove synced copies from this device","delete-copies"):""),
+    accountToo?"Delete account":"Delete server data",()=>{
+      if(controls.connection.value==="offline"||consumeSyncFailure())return formError("The demo server could not confirm deletion. Nothing was deleted.");
+      if(accountToo&&byId("delete-copies").checked) removeAccountCopies(owner,a);
+      for(const item of allActivities())if(item.membership===owner){item.uploaded=false;}
+      a.uploaded.clear();a.queue=[];a.failed=[];a.serverDocs=null;
+      if(accountToo){delete state.accounts[owner];state.account=null;clearWorkoutSelection();}
+      state.syncMessage=accountToo?"Demo account deleted. Sync is off.":"Demo server data deleted. Local data remains on this device.";
+      closeSheet();render();
+    },accountToo?"Deletes the selected account and the data on its server. Local data stays by default.":"Deletes data held by this account on its configured server. Local copies remain.");
+  sheet.querySelector("[data-sheet='0']").className="action danger";
+}
+function legacyRecovery(){
+  confirmAction("Recover older device data?","The example has one older activity and one workout without a verified owner. Recover only data you recognize. Copies stay on this device and stale server changes are not replayed.","Recover on this device",()=>{
+    state.recoveredLegacy=true;state.history.unshift({...clone(examples[0]),id:"legacy-activity",day:"2026-11-02",date:"Mon, 2 Nov",name:"Older park run",membership:null});
+    state.local.workouts.push({...clone(easyRun),id:"legacy-workout",name:"Older easy run"});
+    state.syncMessage="Older items recovered to device-only storage.";render();
+  });
+}
+Object.assign(pages,{profile:profilePage,devices:devicesPage,routes:routeList,route:routeDetail,health:healthPage,privacy:locationPrivacy,data:dataPage,sync:syncPage});
+Object.assign(dynamicCommands,{
+  route:id=>{state.currentRoute=id;openSub("route");},"privacy-zone":privacyZoneDetail,
+  disconnect:id=>{state.sensors=state.sensors.filter(s=>s.id!==id);render();setToast("Sensor disconnected");},
+});
+Object.assign(commands,{
+  profile:()=>openSub("profile"),"edit-profile":editProfile,devices:()=>openSub("devices"),sensors:()=>openSub("devices"),
+  "scan-sensors":scanSensors,maps:mapSettings,routes:()=>openSub("routes"),"health-hub":()=>openSub("health","you"),
+  "delete-route":()=>confirmAction("Delete saved route?","The original activity stays in your library.","Delete route",()=>{
+    state.routeBook=state.routeBook.filter(x=>x.id!==state.currentRoute);go("routes");setToast("Saved route deleted");
+  }),
+  "health-permissions":()=>openSheet("Health Connect permissions",'<p class="small muted">Android asks for exercise, distance and heart-rate write access for this export.</p>',[
+    ["Grant demo permissions",()=>{state.healthGranted=true;done("Demo permissions granted");},"primary"],["Cancel",null,"plain"]
+  ]),
+  "health-export":()=>{state.healthSent.push(state.activity.id);render();setToast("Export marked in simulation");},
+  "privacy-settings":()=>openSub("privacy"),"add-privacy-zone":privacyZone,trim:trimSettings,
+  data:()=>openSub("data"),"backup-create":()=>backupFlow(false),"backup-restore":()=>backupFlow(true),
+  "export-json":()=>openSheet("Export all data as JSON",'<p class="small muted">Android opens a destination picker and writes an unencrypted file. No file is written in this simulation.</p>'),
+  "delete-local":()=>confirmAction("Delete all activities on this device?","This permanently removes activity records and sensor readings. Routes, workouts and plans stay. Synced copies get deletion requests for their own account.","Delete all activities",()=>{
+    [...allActivities()].forEach(x=>removeActivity(x.id));render();setToast("Activities removed from this device");
+  }),
+  sync:()=>openSub("sync"),"open-signin":()=>signIn(),"switch-account":()=>signIn(true),"create-account":()=>signIn(false,true),
+  "upload-consent":uploadConsent,"sync-now":()=>syncNow(),"retry-sync":()=>syncNow(true),
+  "discard-failed":()=>confirmAction("Discard failed changes?","The failed queue is cleared for this account. Activities stay on this device.","Discard failed changes",()=>{currentAccount().failed=[];state.syncMessage="Failed changes cleared. Local data was kept.";render();}),
+  signout:signOut,"delete-sync":()=>deleteRemote(false),"delete-account":()=>deleteRemote(true),legacy:legacyRecovery
+});
+byId("stationary").addEventListener("click",()=>{
+  const session=state.session;
+  if(!session||!state.prefs.pause||session.phase!=="recording"||session.saving||session.gps==="unavailable")return;
+  setPause(session,"auto");render();announce("Automatically paused after simulated stationary time");
+});
+function simulateSensorSnapshot(session) {
+  if(!session || session.active<2)return {};
+  const sample={};
+  if(state.sensors.some(s=>s.id==="hr"))sample.heart=[139];
+  if(sportFamily(session.sport)==="ride"){
+    if(state.sensors.some(s=>s.id==="cadence"))sample.cadence=[82];
+    if(state.sensors.some(s=>s.id==="power"))sample.power=[155];
+  }else if(sportFamily(session.sport)==="run"&&state.sensors.some(s=>s.id==="rsc"))sample.cadence=[165];
+  return sample;
+}
+function liveSensorReadout() {
+  const samples=simulateSensorSnapshot(state.session);
+  const readings=Object.entries(samples).map(([metric,[value]])=>({
+    heart:`Heart rate ${value} bpm`,cadence:`Cadence ${value} rpm`,power:`Power ${value} W`
+  })[metric]);
+  return readings.length?readings.join(" · "):"";
+}
+
+const deviceObserver = new ResizeObserver(drawMaps);
+deviceObserver.observe(phone);
+const panel = byId("review-panel");
+const desktopQuery = window.matchMedia("(min-width:736px)");
+panel.open = desktopQuery.matches;
+desktopQuery.addEventListener("change",event => { panel.open = event.matches; });
+reset();
+setInterval(() => {
+  if (!state.session) return;
+  syncSession(state.session);
+  if (state.session.phase === "recording") Object.assign(state.session.sensorReadings ||= {},simulateSensorSnapshot(state.session));
+  updateLive();
+},200);
+
+</script>
+</body>
+</html>
