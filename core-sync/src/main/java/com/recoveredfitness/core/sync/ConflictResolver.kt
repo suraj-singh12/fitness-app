@@ -1,7 +1,7 @@
 package com.recoveredfitness.core.sync
 
 /** What the server currently stores for an entity, as seen by the resolver. */
-data class ServerEntityState(val version: Int, val deleted: Boolean, val contentHash: String, val metadata: MetadataDto)
+data class ServerEntityState(val version: Int, val deleted: Boolean, val contentHash: String, val metadata: MetadataDto, val training: ActivityTrainingDto? = null)
 
 sealed interface Resolution {
     /** First upload (or tombstone for an id the server never saw). New version is 1. */
@@ -9,7 +9,7 @@ sealed interface Resolution {
     /** The same change was already applied; respond with current state and do not bump the version. */
     object Duplicate : Resolution
     /** Apply the client's metadata. [conflict] is non-null when it overwrote a concurrent server edit. */
-    data class ApplyMetadata(val newVersion: Int, val conflict: ConflictDto?) : Resolution
+    data class ApplyMetadata(val newVersion: Int, val conflict: ConflictDto?, val training: ActivityTrainingDto? = null) : Resolution
     /** Keep the server's metadata, the client lost a last-writer-wins comparison. The conflict is returned to the client. */
     data class KeepServer(val conflict: ConflictDto) : Resolution
     data class ApplyDelete(val newVersion: Int, val concurrentEdit: Boolean) : Resolution
@@ -46,12 +46,13 @@ object ConflictResolver {
         if (change.baseVersion == 0) return Resolution.Duplicate
         if (change.baseVersion > server.version) return Resolution.Reject("baseVersion ${change.baseVersion} is newer than server version ${server.version}")
         val client = MetadataDto(activity.name, activity.notes, activity.editedAtMillis, change.deviceId)
-        if (client.name == server.metadata.name && client.notes == server.metadata.notes) return Resolution.Duplicate
-        if (change.baseVersion == server.version) return Resolution.ApplyMetadata(server.version + 1, null)
+        val training = activity.training?.copy(laps = server.training?.laps ?: activity.training.laps) ?: server.training
+        if (client.name == server.metadata.name && client.notes == server.metadata.notes && training == server.training) return Resolution.Duplicate
+        if (change.baseVersion == server.version) return Resolution.ApplyMetadata(server.version + 1, null, training)
         val byTime = client.editedAtMillis.compareTo(server.metadata.editedAtMillis)
         val clientWins = if (byTime != 0) byTime > 0 else client.deviceId > server.metadata.deviceId
         val winner = if (clientWins) ConflictWinner.CLIENT else ConflictWinner.SERVER
         val conflict = ConflictDto(winner, server.metadata, client)
-        return if (clientWins) Resolution.ApplyMetadata(server.version + 1, conflict) else Resolution.KeepServer(conflict)
+        return if (clientWins) Resolution.ApplyMetadata(server.version + 1, conflict, training) else Resolution.KeepServer(conflict)
     }
 }

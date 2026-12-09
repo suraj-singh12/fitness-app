@@ -79,3 +79,7 @@ Every statement below carries one of these labels.
 
 - The reference was used for orientation (what areas exist, how many top-level destinations, what a recording screen needs to say). No source text was used. Every design choice above is recorded as our own.
 - If the owner supplies further reference material, add findings here with an evidence label and a date, and keep unpacked files outside the repository.
+
+## Saved-workout persistence
+
+Static REA MCP evidence from the owner’s SHA-verified XAPK identified separate saved-workout repository, local storage and synchronization-state roles. This observation informed the decision to keep the independent app’s pending document retry state separate from its document content. The actual scope keys, retry policy and SQLite migration come from this app’s requirements and tests. See `reference-tool-availability.md` for the tool call and digest.

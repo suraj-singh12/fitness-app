@@ -12,6 +12,7 @@ object ServerAddress {
     fun validate(url: String, allowCleartext: Boolean): String? {
         val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return "Server address is not a valid URL"
         val host = uri.host ?: return "Server address needs a host name"
+        if (uri.rawQuery != null || uri.rawFragment != null) return "Server address must not contain a query or fragment"
         if (uri.userInfo != null) return "Server address must not contain a user name or password"
         return when {
             uri.scheme == "https" -> null

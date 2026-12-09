@@ -170,21 +170,26 @@ class SchemaMigrationTest {
     }
 
     @Test
-    fun `v13 adds sync state to goals and the profile of a real version 12 database and marks existing rows for upload`() {
+    fun `v15 preserves ambiguous documents from an actual older database without exposing them to an account`() {
         build { db ->
-            SchemaMigrations.migrate(db, 0, 12); db.version = 12
+            SchemaMigrations.migrate(db, 0, 14); db.version = 14
+            db.execSQL("INSERT INTO sync_state(scope,key,value) VALUES('a','doc_cursor','50')")
             db.execSQL("INSERT INTO goals(id,period,target_type,target_value,created_at) VALUES('weekly-distance','weekly','distance_m',30000.0,5)")
             db.execSQL("INSERT INTO athlete_profile(id,max_hr,updated_at) VALUES(1,188,7)")
             db.execSQL("INSERT INTO training_docs(kind,id,name,data,version,updated_at,deleted,dirty) VALUES('workout','w','Old','{}',3,1,0,0)")
         }
         val helper = RecoveredFitnessDatabase(context)
         assertEquals(SchemaMigrations.currentVersion, helper.readableDatabase.version)
-        assertTrue(SchemaMigrations.currentVersion >= 13)
-        assertEquals(30_000.0, GoalStore(helper).weeklyDistanceGoal()!!.targetValue, 0.0)
-        assertEquals(0 to true, GoalStore(helper).weeklyDistanceSync())
-        assertEquals(188, AthleteProfileStore(helper).load().maxHeartRate)
-        assertEquals(0 to true, AthleteProfileStore(helper).syncState())
-        assertEquals("already clean documents stay clean", false, TrainingStore(helper).isDirty("workout", "w"))
+        assertTrue(SchemaMigrations.currentVersion >= 15)
+        assertEquals(null, GoalStore(helper).weeklyDistanceGoal())
+        assertEquals(null, AthleteProfileStore(helper, owner = { "a" }).load().maxHeartRate)
+        assertEquals(null, TrainingStore(helper, owner = { "a" }).version("workout", "w"))
+        assertEquals(0, helper.readableDatabase.rawQuery("SELECT 1 FROM sync_state WHERE key='doc_cursor'", null).use { it.count })
+        assertEquals(30_000.0, GoalStore(helper) { "legacy" }.weeklyDistanceGoal()!!.targetValue, 0.0)
+        assertEquals(0 to true, GoalStore(helper) { "legacy" }.weeklyDistanceSync())
+        assertEquals(188, AthleteProfileStore(helper, owner = { "legacy" }).load().maxHeartRate)
+        assertEquals(0 to true, AthleteProfileStore(helper, owner = { "legacy" }).syncState())
+        assertEquals("already clean documents stay clean", false, TrainingStore(helper, owner = { "legacy" }).isDirty("workout", "w"))
         helper.readableDatabase.rawQuery("PRAGMA foreign_key_check", null).use { assertEquals(0, it.count) }
         helper.close()
     }
@@ -208,7 +213,7 @@ class SchemaMigrationTest {
         fun rows(sql: String): List<String> { val out = mutableListOf<String>(); db.rawQuery(sql, null).use { while (it.moveToNext()) out += (0 until it.columnCount).joinToString("|") { i -> it.getString(i) ?: "null" } }; return out }
         assertEquals(listOf("|a1|2|99|offline|PENDING", "|a2|0|0|null|FAILED"), rows("SELECT scope,activity_id,attempts,next_attempt_at,last_error,state FROM sync_outbox ORDER BY seq"))
         assertEquals(listOf("|a1|3", "|gone|1"), rows("SELECT scope,activity_id,version FROM sync_versions ORDER BY activity_id"))
-        assertEquals(listOf("|doc_cursor|7", "|pull_cursor|42"), rows("SELECT scope,key,value FROM sync_state ORDER BY key"))
+        assertEquals(listOf("|pull_cursor|42"), rows("SELECT scope,key,value FROM sync_state ORDER BY key"))
         assertEquals("only activities that still exist become legacy members", listOf("|a1|LEGACY"), rows("SELECT scope,activity_id,origin FROM sync_membership"))
         db.execSQL("INSERT INTO sync_versions(scope,activity_id,version) VALUES('s2','a1',1)") // the same activity can be known to a second account
         assertEquals(2, rows("SELECT * FROM sync_versions WHERE activity_id='a1'").size)

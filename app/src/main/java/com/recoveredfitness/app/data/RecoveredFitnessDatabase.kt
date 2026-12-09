@@ -217,12 +217,30 @@ class ActivityStore(private val database: RecoveredFitnessDatabase) {
         return out
     }
 
-    /** Sets or clears the session RPE (1 to 10). It is not part of the synced name and notes, so the edit time is left alone. Returns false for an unknown activity or an out-of-range value. */
-    fun setSessionRpe(id: String, rpe: Int?): Boolean {
+    /** Saves an athlete edit so it participates in the activity metadata conflict clock. */
+    fun setSessionRpe(id: String, rpe: Int?, atMillis: Long = System.currentTimeMillis()): Boolean {
         if (rpe != null && rpe !in 1..10) return false
-        return database.writableDatabase.update("activities", ContentValues().apply {
-            if (rpe == null) putNull("session_rpe") else put("session_rpe", rpe)
-        }, "id=?", arrayOf(id)) == 1
+        return database.writableDatabase.compileStatement(
+            "UPDATE activities SET session_rpe=?, edited_at=MAX(?, COALESCE(edited_at,ended_at)+1) WHERE id=?"
+        ).use {
+            if (rpe == null) it.bindNull(1) else it.bindLong(1, rpe.toLong())
+            it.bindLong(2, atMillis)
+            it.bindString(3, id)
+            it.executeUpdateDelete() == 1
+        }
+    }
+
+    fun applySynchronizedTraining(id: String, training: com.recoveredfitness.core.sync.ActivityTrainingDto, acceptRating: Boolean) {
+        val db = database.writableDatabase
+        db.beginTransaction()
+        try {
+            if (acceptRating) db.execSQL("UPDATE activities SET session_rpe=? WHERE id=?", arrayOf<Any?>(training.sessionRpe, id))
+            training.laps.orEmpty().forEach { lap ->
+                db.execSQL("INSERT OR IGNORE INTO activity_laps(activity_id,idx,active_ms,distance_m) VALUES(?,?,?,?)",
+                    arrayOf<Any>(id, lap.index, lap.activeMillis, lap.distanceMeters))
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     /** Monotonic anchors are process-local and deliberately not persisted for finished activities. */
@@ -310,32 +328,36 @@ class RouteStore(private val database: RecoveredFitnessDatabase) {
 
 data class Goal(val id: String, val period: String, val targetType: String, val targetValue: Double, val createdAtMillis: Long)
 
-class GoalStore(private val database: RecoveredFitnessDatabase) {
+class GoalStore(private val database: RecoveredFitnessDatabase, private val owner: () -> String = { "" }) {
     /** Keeps the synced version when the goal already exists, and marks it for the next sync. */
     fun saveWeeklyDistanceGoal(distanceMeters: Double) {
+        val key = owner()
         database.writableDatabase.execSQL(
-            "INSERT INTO goals(id,period,target_type,target_value,created_at,version,dirty) VALUES('weekly-distance','weekly','distance_m',?,?,0,1) " +
-                "ON CONFLICT(id) DO UPDATE SET target_value=excluded.target_value, dirty=1", arrayOf(distanceMeters, System.currentTimeMillis()))
+            "INSERT INTO goals(owner,id,period,target_type,target_value,created_at,version,dirty) " +
+                "VALUES(?,'weekly-distance','weekly','distance_m',?,?,COALESCE((SELECT CAST(value AS INTEGER) FROM sync_state WHERE scope=? AND key='goal_deleted_version'),0),1) " +
+                "ON CONFLICT(owner,id) DO UPDATE SET target_value=excluded.target_value, version=MAX(version,excluded.version), dirty=1",
+            arrayOf<Any>(key, distanceMeters, System.currentTimeMillis(), key))
+
     }
 
     /** Version and dirty flag of the weekly goal row, or null when none exists. */
     fun weeklyDistanceSync(): Pair<Int, Boolean>? =
-        database.readableDatabase.rawQuery("SELECT version,dirty FROM goals WHERE id='weekly-distance'", null).use { c -> if (c.moveToFirst()) c.getInt(0) to (c.getInt(1) == 1) else null }
+        database.readableDatabase.rawQuery("SELECT version,dirty FROM goals WHERE owner=? AND id='weekly-distance'", arrayOf(owner())).use { c -> if (c.moveToFirst()) c.getInt(0) to (c.getInt(1) == 1) else null }
 
     fun markWeeklySynced(version: Int, sentValue: Double) {
-        database.writableDatabase.execSQL("UPDATE goals SET version=?, dirty=CASE WHEN target_value=? THEN 0 ELSE 1 END WHERE id='weekly-distance'", arrayOf(version, sentValue))
+        database.writableDatabase.execSQL("UPDATE goals SET version=?, dirty=CASE WHEN target_value=? THEN 0 ELSE 1 END WHERE owner=? AND id='weekly-distance'", arrayOf(version, sentValue, owner()))
     }
 
     /** Takes the server's goal as it is and marks it clean. */
     fun applyRemoteWeekly(distanceMeters: Double, version: Int) {
         database.writableDatabase.execSQL(
-            "INSERT INTO goals(id,period,target_type,target_value,created_at,version,dirty) VALUES('weekly-distance','weekly','distance_m',?,?,?,0) " +
-                "ON CONFLICT(id) DO UPDATE SET target_value=excluded.target_value, version=excluded.version, dirty=0", arrayOf(distanceMeters, System.currentTimeMillis(), version))
+            "INSERT INTO goals(owner,id,period,target_type,target_value,created_at,version,dirty) VALUES(?,'weekly-distance','weekly','distance_m',?,?,?,0) " +
+                "ON CONFLICT(owner,id) DO UPDATE SET target_value=excluded.target_value, version=excluded.version, dirty=0", arrayOf(owner(), distanceMeters, System.currentTimeMillis(), version))
     }
 
-    fun removeWeekly() { database.writableDatabase.delete("goals", "id='weekly-distance'", null) }
+    fun removeWeekly() { database.writableDatabase.delete("goals", "owner=? AND id='weekly-distance'", arrayOf(owner())) }
     fun weeklyDistanceGoal(): Goal? =
-        database.readableDatabase.rawQuery("SELECT id,period,target_type,target_value,created_at FROM goals WHERE id='weekly-distance'", null).use { c ->
+        database.readableDatabase.rawQuery("SELECT id,period,target_type,target_value,created_at FROM goals WHERE owner=? AND id='weekly-distance'", arrayOf(owner())).use { c ->
             if (!c.moveToFirst()) null else Goal(c.getString(0), c.getString(1), c.getString(2), c.getDouble(3), c.getLong(4))
         }
 }

@@ -45,7 +45,7 @@ class TrainingStoreTest {
         val names = mutableSetOf<String>()
         db.readableDatabase.rawQuery("SELECT name FROM sqlite_master", null).use { while (it.moveToNext()) names += it.getString(0) }
         assertTrue(names.containsAll(listOf("training_docs", "athlete_profile", "training_docs_dirty")))
-        assertEquals(1000.0, GoalStore(db).weeklyDistanceGoal()!!.targetValue, 0.0)
+        assertEquals(1000.0, GoalStore(db) { "legacy" }.weeklyDistanceGoal()!!.targetValue, 0.0)
         assertEquals(SchemaMigrations.currentVersion, db.readableDatabase.version)
     }
 
@@ -74,7 +74,7 @@ class TrainingStoreTest {
         assertTrue(store.workouts().isEmpty())
         val tomb = store.pending().single()
         assertTrue(tomb.deleted); assertEquals("w1", tomb.id); assertEquals(3, tomb.serverVersion)
-        store.markSynced("workout", "w1", 4)
+        store.markSynced("workout", "w1", 4, sentDeleted = true)
         assertTrue(store.pending().isEmpty())
     }
 

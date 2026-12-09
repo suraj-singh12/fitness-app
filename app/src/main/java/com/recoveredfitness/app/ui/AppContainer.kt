@@ -30,17 +30,18 @@ class AppContainer(
     val io: CoroutineDispatcher = Dispatchers.IO,
     val health: HealthGateway = RealHealthGateway(context)
 ) {
+    val syncSettings = SyncSettings(context)
+    val sync = SyncCoordinator(database, syncSettings, tokens, scheduler)
+    private val documentOwner = syncSettings::documentOwner
     val activities = ActivityStore(database)
     val sensors = SensorSampleStore(database)
-    val goals = GoalStore(database)
+    val goals = GoalStore(database, documentOwner)
     val routes = RouteStore(database)
-    val training = TrainingStore(database)
-    val profile = AthleteProfileStore(database)
-    val exporter = AppDataExporter(database)
+    val training = TrainingStore(database, owner = documentOwner)
+    val profile = AthleteProfileStore(database, owner = documentOwner)
+    val exporter = AppDataExporter(database, owner = documentOwner)
     val diagnostics = com.recoveredfitness.app.data.RecoveryDiagnosticsStore(database)
     val integrations = com.recoveredfitness.app.data.IntegrationExportStore(database)
     val healthExports = com.recoveredfitness.app.health.HealthExportCoordinator(integrations)
     val insights by lazy { InsightsRepository(this) }
-    val syncSettings = SyncSettings(context)
-    val sync = SyncCoordinator(database, syncSettings, tokens, scheduler)
 }

@@ -31,6 +31,9 @@ import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.time.Clock
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -46,6 +49,7 @@ class BackendServer(private val config: AppConfig, private val clock: Clock = Cl
     private val authLimiter = RateLimiter(clock = { clock.millis() })
     private val apiLimiter = RateLimiter(clock = { clock.millis() })
     private val invalidTokenLimiter = RateLimiter(clock = { clock.millis() })
+    private var maintenance: ScheduledExecutorService? = null
     private var engine: NettyApplicationEngine? = null
     val port: Int get() = runBlocking { engine!!.resolvedConnectors().first().port }
 
@@ -53,11 +57,29 @@ class BackendServer(private val config: AppConfig, private val clock: Clock = Cl
         val applied = db.migrate()
         JsonLog.info("migrations", "applied" to applied)
         engine = embeddedServer(Netty, port = config.port, host = config.host) { module() }.also { it.start(wait = false) }
+        maintenance = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "fitness-maintenance").apply { isDaemon = true } }.also { executor ->
+            executor.scheduleWithFixedDelay({
+                try {
+                    val counts = BackendMaintenance(db, clock).runBatch()
+                    if (counts.activities + counts.documents + counts.sessions > 0) {
+                        JsonLog.info("maintenance", "activities" to counts.activities, "documents" to counts.documents, "sessions" to counts.sessions)
+                    }
+                } catch (e: Exception) {
+                    JsonLog.error("maintenance_failed", "type" to e.javaClass.simpleName)
+                }
+            }, 60, 3_600, TimeUnit.SECONDS)
+        }
         JsonLog.info("started", "port" to port)
         return this
     }
 
-    fun stop() { engine?.stop(100, 2000); engine = null }
+    fun stop() {
+        maintenance?.shutdownNow()
+        maintenance?.awaitTermination(2, TimeUnit.SECONDS)
+        maintenance = null
+        engine?.stop(100, 2000)
+        engine = null
+    }
     override fun close() { stop(); db.close() }
 
     private suspend fun <T> blocking(block: () -> T): T = withContext(Dispatchers.IO) { block() }

@@ -60,8 +60,6 @@ interface RecordActions {
     fun stop()
     fun discardConfirmed()
     fun gpsStatus(): String
-    /** Plays an audio tone and a short vibration for a workout cue. The host decides how. */
-    fun cue(cue: com.recoveredfitness.core.domain.Cue)
 }
 
 data class LiveHr(val bpm: Int, val timestampMillis: Long)
@@ -87,7 +85,8 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
     val idle = snapshot.state == RecordingState.IDLE || snapshot.state == RecordingState.STOPPED
     val mono = SystemClock.elapsedRealtime().also { tick }
     val activeMs = snapshot.activeMillisAt(mono)
-    val guide = if (idle) vm.guidance(null, null, 0.0, 0.0) else vm.guidance(snapshot.sessionId ?: snapshot.startedAtMillis?.toString(), workoutId, activeMs / 1000.0, live.metrics.distanceMeters)
+    val workout by RecordingStateCenter.workout.collectAsState()
+    val guide = workout?.takeIf { !idle && it.owner == vm.documentOwner() }?.guidance
     val autoPause by vm.autoPause.collectAsState()
     val keepOn by vm.keepScreenOn.collectAsState()
     val cuesOn by vm.cues.collectAsState()
@@ -96,15 +95,8 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
     // The screen stays on only while a recording is visible and the user allows it.
     DisposableEffect(keepOn, idle) { view.keepScreenOn = keepOn && !idle; onDispose { view.keepScreenOn = false } }
     vm.clearLapsIfNewSession(if (idle) null else snapshot.sessionId)
-    val wall = System.currentTimeMillis().also { tick }
-    val currentSpeed = snapshot.points.lastOrNull()?.sensorSpeedMetersPerSecond?.takeIf { it > 0.3f && wall - snapshot.points.last().timestampMillis < 10_000 }
-    val liveValues = LiveValues(
-        heartRate?.takeIf { wall - it.timestampMillis <= 10_000 }?.bpm,
-        currentSpeed?.let { 1000.0 / it } ?: live.metrics.averagePaceSecondsPerKilometer?.takeIf { live.sampleCount >= 2 && it > 0 },
-        sensors?.powerNow(wall)
-    )
-    val targetStatus = WorkoutTargetCheck.evaluate(guide?.step, liveValues)
-    LaunchedEffect(tick) { vm.cueFor(guide, targetStatus, activeMs / 1000.0)?.let { actions.cue(it) } }
+    val targetStatus = workout?.target ?: TargetStatus.NO_TARGET
+    val spoken by vm.spokenCues.collectAsState()
     val map = remember { TrackMaps.create(context) }
     LaunchedEffect(snapshot.points.size) { if (snapshot.points.isNotEmpty()) map.setTrack(snapshot.points, livePosition = true) }
 
@@ -129,6 +121,7 @@ fun RecordScreen(vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?
                 ToggleRow("Keep screen on while recording", keepOn, vm::setKeepScreenOn)
                 ToggleRow("Auto-pause when stationary", autoPause, vm::setAutoPause)
                 ToggleRow("Sound and vibration cues for workout steps", cuesOn, vm::setCues)
+                if (cuesOn) ToggleRow("Speak workout cues", spoken, vm::setSpokenCues)
             }
         } else {
             Text(when (snapshot.state) { RecordingState.RECORDING -> "Recording " + Fmt.sportLabel((snapshot.activityType ?: type).name); RecordingState.PAUSED -> if (snapshot.pauses.lastOrNull()?.type == com.recoveredfitness.core.domain.PauseType.AUTO) "Auto-paused (stationary)" else "Paused"; else -> "" },

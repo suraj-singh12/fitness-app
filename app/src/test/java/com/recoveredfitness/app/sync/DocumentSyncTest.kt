@@ -209,17 +209,55 @@ class DocumentSyncTest {
         val server = DocServer()
         var scheduled = 0
         val coordinator = SyncCoordinator(db, SyncSettings(context), Tokens(), { scheduled++ }, nowMillis = { now })
-        coordinator.enable("http://127.0.0.1:1")
-        training.saveWorkout(workout("11111111-1111-4111-8111-111111111111"))
+        coordinator.enable("http://127.0.0.1:1", "account")
+        TrainingStore(db, owner = { "account" }).saveWorkout(workout("11111111-1111-4111-8111-111111111111"))
         coordinator.onDocumentsChanged(); assertTrue(scheduled >= 2)
         val r = coordinator.runOnce(server)
         assertEquals(SyncOutcome.OK, r.outcome); assertEquals(1, r.docs!!.pushed)
         assertTrue(SyncSettings(context).lastReport!!.contains("documents: sent=1"))
-        server.offline = true; goals.saveWeeklyDistanceGoal(5_000.0)
+        server.offline = true; GoalStore(db) { "account" }.saveWeeklyDistanceGoal(5_000.0)
         assertEquals("a document failure makes the worker retry", SyncOutcome.OFFLINE_RETRY, coordinator.runOnce(server).outcome)
         val plain = object : SyncTransport { override fun push(request: PushRequest) = TransportResult.Ok(PushResponse(results = emptyList())); override fun changes(sinceRevision: Long, limit: Int) = TransportResult.Ok(ChangesResponse(changes = emptyList(), nextRevision = sinceRevision, hasMore = false)); override fun refreshSession() = false }
         assertNull(coordinator.runOnce(plain).docs)
         coordinator.disable(); scheduled = 0; coordinator.onDocumentsChanged(); assertEquals(0, scheduled)
+    }
+
+    @Test fun `retry budget and server deadline survive reopening and stay scoped to the pending payload`() {
+        val id = "11111111-1111-4111-8111-111111111111"
+        val owner = "account-a"
+        var calls = 0
+        val broken = object : DocumentTransport by DocServer() {
+            override fun createDocument(kind: String, id: String, name: String, data: String): DocResult<Int> {
+                calls++
+                return DocResult.Retry("gateway unavailable", 90_000, com.recoveredfitness.core.sync.FailureKind.FORBIDDEN)
+            }
+        }
+        fun run(): com.recoveredfitness.core.sync.DocSyncReport = RecoveredFitnessDatabase(context).use { reopened ->
+            val policy = com.recoveredfitness.core.sync.RetryPolicy(jitterFraction = 0.0)
+            DocumentSyncEngine(AppDocumentStore(reopened) { owner }, broken,
+                retries = SqliteDocumentRetries(reopened, owner), nowMillis = { now }, policy = policy).runOnce()
+        }
+        val ownedTraining = TrainingStore(db, owner = { owner })
+        ownedTraining.saveWorkout(workout(id))
+        val until = now + 90_000
+        assertEquals(until, run().nextAttemptAtMillis)
+        assertEquals(until, run().nextAttemptAtMillis)
+        assertEquals(1, calls)
+        val pending = AppDocumentStore(db) { owner }.dirty().single()
+        assertNull(SqliteDocumentRetries(db, "account-b").get(pending))
+        now = until
+        assertEquals(SyncOutcome.OFFLINE_RETRY, run().outcome)
+        now += 90_000
+        assertEquals(SyncOutcome.FAILED_PERMANENTLY_SOME, run().outcome)
+        assertEquals(SyncOutcome.FAILED_PERMANENTLY_SOME, run().outcome)
+        assertEquals(3, calls)
+        val retries = SqliteDocumentRetries(db, owner)
+        assertEquals(1, retries.retryFailed(listOf(pending)))
+        assertEquals(SyncOutcome.OFFLINE_RETRY, run().outcome)
+        assertEquals(4, calls)
+        ownedTraining.saveWorkout(workout(id, "edited before the old deadline"))
+        assertEquals(SyncOutcome.OFFLINE_RETRY, run().outcome)
+        assertEquals(5, calls)
     }
 
     @Test fun `the document cursor survives reopening the database`() {

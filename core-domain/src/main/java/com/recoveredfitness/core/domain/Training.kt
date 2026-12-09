@@ -45,7 +45,8 @@ data class Workout(val id: String, val name: String, val sport: ActivityType, va
 data class PlanEntry(val id: String, val date: LocalDate, val workoutId: String, val skipped: Boolean = false)
 
 /** [recoveryWeekStarts] holds the Monday of each week the athlete marked as a recovery week. */
-data class TrainingPlan(val id: String, val name: String, val entries: List<PlanEntry>, val startDate: LocalDate? = null, val recoveryWeekStarts: Set<LocalDate> = emptySet()) {
+data class TrainingPlan(val id: String, val name: String, val entries: List<PlanEntry>, val startDate: LocalDate? = null, val recoveryWeekStarts: Set<LocalDate> = emptySet(),
+                        val recoveryThresholds: RecoveryThresholds? = null) {
     init {
         require(name.isNotBlank() && name.length <= 200) { "name must be 1 to 200 characters" }
         require(recoveryWeekStarts.all { it.dayOfWeek == java.time.DayOfWeek.MONDAY }) { "a recovery week is identified by its Monday" }

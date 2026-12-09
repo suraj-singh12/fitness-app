@@ -96,6 +96,28 @@ object SchemaMigrations {
             db.execSQL("CREATE INDEX sync_membership_activity ON sync_membership(activity_id)")
             db.execSQL("INSERT INTO sync_membership(scope, activity_id, origin, at) SELECT '', activity_id, 'LEGACY', 0 FROM sync_versions WHERE scope = '' AND activity_id IN (SELECT id FROM activities)")
             db.execSQL("CREATE TABLE sync_consent_log(id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, at INTEGER NOT NULL, activities INTEGER NOT NULL, documents INTEGER NOT NULL, categories TEXT NOT NULL)")
+        },
+        Migration(15, "account and server ownership of training documents") { db, _ ->
+            // v14 sign-in could reset any document to version zero. Neither version nor the last
+            // signed-in account identifies its owner. Preserve the rows in a separate review scope.
+            db.execSQL("CREATE TABLE training_docs_v15(owner TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('workout','plan')), id TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(owner,kind,id))")
+            db.execSQL("INSERT INTO training_docs_v15 SELECT 'legacy',* FROM training_docs")
+            db.execSQL("DROP TABLE training_docs")
+            db.execSQL("ALTER TABLE training_docs_v15 RENAME TO training_docs")
+            db.execSQL("CREATE INDEX training_docs_dirty ON training_docs(owner,dirty,kind)")
+            db.execSQL("CREATE TABLE goals_v15(owner TEXT NOT NULL, id TEXT NOT NULL, period TEXT NOT NULL, target_type TEXT NOT NULL, target_value REAL NOT NULL, created_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(owner,id))")
+            db.execSQL("INSERT INTO goals_v15 SELECT 'legacy',* FROM goals")
+            db.execSQL("DROP TABLE goals")
+            db.execSQL("ALTER TABLE goals_v15 RENAME TO goals")
+            db.execSQL("CREATE TABLE athlete_profile_v15(owner TEXT NOT NULL PRIMARY KEY, max_hr INTEGER, rest_hr INTEGER, ftp_watts INTEGER, threshold_pace_s_per_km INTEGER, sex TEXT CHECK(sex IS NULL OR sex IN ('MALE','FEMALE')), birth_year INTEGER, updated_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 1)")
+            db.execSQL("INSERT INTO athlete_profile_v15 SELECT 'legacy',max_hr,rest_hr,ftp_watts,threshold_pace_s_per_km,sex,birth_year,updated_at,version,dirty FROM athlete_profile")
+            db.execSQL("DROP TABLE athlete_profile")
+            db.execSQL("ALTER TABLE athlete_profile_v15 RENAME TO athlete_profile")
+            db.execSQL("DELETE FROM sync_state WHERE key='doc_cursor'")
+            db.execSQL("INSERT OR IGNORE INTO sync_membership(scope,activity_id,origin,at) SELECT '',a.id,'LEGACY',0 FROM activities a JOIN sync_outbox o ON o.activity_id=a.id WHERE o.scope=''")
+        },
+        Migration(16, "persistent document retry attempts and terminal state") { db, _ ->
+            db.execSQL("CREATE TABLE document_retries(owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL, attempts INTEGER NOT NULL, due_at INTEGER NOT NULL, reason TEXT NOT NULL, failed INTEGER NOT NULL CHECK(failed IN (0,1)), PRIMARY KEY(owner,kind,id))")
         }
     )
 

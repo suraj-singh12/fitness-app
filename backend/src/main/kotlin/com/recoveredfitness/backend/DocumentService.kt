@@ -40,15 +40,22 @@ class DocumentService(private val db: Db, private val config: AppConfig, private
         val (name, data) = parse(body)
         val id = body.optString("id", "").takeIf { it.isNotEmpty() }?.let { try { UUID.fromString(it) } catch (e: IllegalArgumentException) { throw badRequest("id must be a UUID") } } ?: UUID.randomUUID()
         return db.tx { c ->
-            val count = c.prepareStatement("SELECT count(*) FROM user_documents WHERE user_id = ? AND kind = ? AND NOT deleted").use { it.setObject(1, userId); it.setString(2, kind); it.executeQuery().use { rs -> rs.next(); rs.getInt(1) } }
+            val revision = nextRevision(c, userId)
+            val existing = c.prepareStatement("SELECT deleted FROM document_sync_history WHERE user_id=? AND kind=? AND id=?").use {
+                it.setObject(1, userId); it.setString(2, kind); it.setObject(3, id)
+                it.executeQuery().use { rows -> if (rows.next()) rows.getBoolean(1) else null }
+            }
+            if (existing == true) throw ApiException(409, "deleted", "this document id has been deleted")
+            if (existing == false) throw ApiException(409, "exists", "a $kind with this id already exists")
+            val count = c.prepareStatement("SELECT count(*) FROM user_documents WHERE user_id = ? AND kind = ? AND NOT deleted").use {
+                it.setObject(1, userId); it.setString(2, kind); it.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+            }
             if (count >= config.maxDocumentsPerKind) throw ApiException(409, "quota_exceeded", "limit of ${config.maxDocumentsPerKind} ${kind}s reached")
             val t = now()
-            // An id whose document was deleted can be created again: the tombstone is revived with the next version, so no device sees the version go backwards.
-            val inserted = c.prepareStatement("INSERT INTO user_documents (user_id, kind, id, name, data, version, revision, created_at, updated_at) VALUES (?,?,?,?,?::jsonb,1,?,?,?) " +
-                "ON CONFLICT (user_id, kind, id) DO UPDATE SET name = EXCLUDED.name, data = EXCLUDED.data, deleted = false, version = user_documents.version + 1, revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at WHERE user_documents.deleted").use {
-                it.setObject(1, userId); it.setString(2, kind); it.setObject(3, id); it.setString(4, name); it.setString(5, data.toString()); it.setLong(6, nextRevision(c, userId)); it.setObject(7, t); it.setObject(8, t); it.executeUpdate()
+            c.prepareStatement("INSERT INTO user_documents (user_id, kind, id, name, data, version, revision, created_at, updated_at) VALUES (?,?,?,?,?::jsonb,1,?,?,?)").use {
+                it.setObject(1, userId); it.setString(2, kind); it.setObject(3, id); it.setString(4, name); it.setString(5, data.toString())
+                it.setLong(6, revision); it.setObject(7, t); it.setObject(8, t); it.executeUpdate()
             }
-            if (inserted == 0) throw ApiException(409, "exists", "a $kind with this id already exists")
             fetch(c, userId, kind, id)!!
         }
     }
@@ -67,12 +74,37 @@ class DocumentService(private val db: Db, private val config: AppConfig, private
         return db.tx { c ->
             // The revision is taken first. It locks the user's counter row, which serialises writers, and a rejected write rolls the number back.
             val revision = nextRevision(c, userId)
-            val current = fetch(c, userId, kind, id) ?: throw notFound("$kind not found")
+            val current = fetch(c, userId, kind, id)
+            if (current == null) {
+                // The weekly goal has a stable id. The client must have seen the exact deletion before it can set it again.
+                if (kind == "goal" && ifVersion != null && restoreGoal(c, userId, id, ifVersion, name, data, revision)) {
+                    return@tx fetch(c, userId, kind, id)!!
+                }
+                throw notFound("$kind not found")
+            }
             if (ifVersion != null && current.getInt("version") != ifVersion) throw ApiException(409, "version_conflict", "ifVersion does not match the stored version")
             c.prepareStatement("UPDATE user_documents SET name = ?, data = ?::jsonb, version = version + 1, revision = ?, updated_at = ? WHERE user_id = ? AND kind = ? AND id = ?").use {
                 it.setString(1, name); it.setString(2, data.toString()); it.setLong(3, revision); it.setObject(4, now()); it.setObject(5, userId); it.setString(6, kind); it.setObject(7, id); it.executeUpdate()
             }
             fetch(c, userId, kind, id)!!
+        }
+    }
+
+    private fun restoreGoal(c: java.sql.Connection, userId: UUID, id: UUID, version: Int, name: String, data: JSONObject, revision: Long): Boolean {
+        val t = now()
+        val changed = c.prepareStatement(
+            "UPDATE user_documents SET deleted=false,name=?,data=?::jsonb,version=version+1,revision=?,updated_at=? WHERE user_id=? AND kind='goal' AND id=? AND deleted AND version=?"
+        ).use {
+            it.setString(1, name); it.setString(2, data.toString()); it.setLong(3, revision); it.setObject(4, t)
+            it.setObject(5, userId); it.setObject(6, id); it.setInt(7, version); it.executeUpdate()
+        }
+        if (changed > 0) return true
+        return c.prepareStatement(
+            "WITH removed AS (DELETE FROM document_deletions WHERE user_id=? AND kind='goal' AND id=? AND version=? RETURNING user_id,kind,id,version) " +
+                "INSERT INTO user_documents(user_id,kind,id,name,data,version,revision,created_at,updated_at) SELECT user_id,kind,id,?,?::jsonb,version+1,?,?,? FROM removed"
+        ).use {
+            it.setObject(1, userId); it.setObject(2, id); it.setInt(3, version); it.setString(4, name); it.setString(5, data.toString())
+            it.setLong(6, revision); it.setObject(7, t); it.setObject(8, t); it.executeUpdate() > 0
         }
     }
 
@@ -157,7 +189,7 @@ class DocumentService(private val db: Db, private val config: AppConfig, private
         if (limit !in 1..200) throw badRequest("limit must be between 1 and 200")
         return db.tx { c ->
             val rows = ArrayList<JSONObject>()
-            c.prepareStatement("SELECT revision, kind, id::text AS id, version, deleted, name, data, updated_at FROM user_documents WHERE user_id = ? AND revision > ? " +
+            c.prepareStatement("SELECT revision, kind, id::text AS id, version, deleted, name, data, updated_at FROM document_sync_history WHERE user_id = ? AND revision > ? " +
                 "UNION ALL SELECT revision, 'profile', 'profile', version, false, 'Profile', data, updated_at FROM profiles WHERE user_id = ? AND revision > ? ORDER BY revision LIMIT ?").use { ps ->
                 ps.setObject(1, userId); ps.setLong(2, since); ps.setObject(3, userId); ps.setLong(4, since); ps.setInt(5, limit + 1)
                 ps.executeQuery().use { rs ->

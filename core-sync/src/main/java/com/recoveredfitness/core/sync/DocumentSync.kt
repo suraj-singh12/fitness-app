@@ -16,7 +16,7 @@ sealed interface DocResult<out T> {
     data class Conflict(val code: String) : DocResult<Nothing>
     object NotFound : DocResult<Nothing>
     object Unauthorized : DocResult<Nothing>
-    data class Retry(val reason: String, val retryAfterMillis: Long? = null) : DocResult<Nothing>
+    data class Retry(val reason: String, val retryAfterMillis: Long? = null, val kind: FailureKind = FailureKind.NETWORK) : DocResult<Nothing>
     data class Fatal(val reason: String) : DocResult<Nothing>
 }
 
@@ -33,6 +33,21 @@ interface DocumentTransport {
 /** A document as the device holds it. [version] is the last server version seen, 0 when the server has never accepted it. */
 data class LocalDoc(val kind: String, val id: String, val name: String, val data: String, val version: Int, val deleted: Boolean)
 
+data class DocumentRetry(val attempts: Int, val nextAttemptAtMillis: Long, val reason: String, val failed: Boolean)
+
+interface DocumentRetries {
+    fun get(document: LocalDoc): DocumentRetry?
+    fun save(document: LocalDoc, state: DocumentRetry)
+    fun clear(document: LocalDoc)
+}
+
+private class InMemoryDocumentRetries : DocumentRetries {
+    private val entries = mutableMapOf<LocalDoc, DocumentRetry>()
+    override fun get(document: LocalDoc) = entries[document]
+    override fun save(document: LocalDoc, state: DocumentRetry) { entries[document] = state }
+    override fun clear(document: LocalDoc) { entries.remove(document) }
+}
+
 /** What the document sync needs from local storage. Implementations must make each call atomic and durable. */
 interface DocumentSyncStore {
     /** Documents with local changes the server has not accepted, tombstones included, oldest first. */
@@ -46,6 +61,7 @@ interface DocumentSyncStore {
     fun markSynced(sent: LocalDoc, version: Int)
     /** Replaces the local document with the server's and marks it clean. Returns false when this device does not keep that document (an unknown goal). */
     fun applyRemote(kind: String, id: String, name: String, data: String, version: Int): Boolean
+    fun recordRemoteDeletion(kind: String, id: String, version: Int) {}
     fun applyRemoteDelete(kind: String, id: String)
     /** Saves a losing local edit as a new document so it is not lost. Returns the new id, or null when the kind has no copies (profile, goal). */
     fun keepAsConflictCopy(local: LocalDoc): String?
@@ -54,7 +70,7 @@ interface DocumentSyncStore {
 
 data class DocSyncReport(
     val outcome: SyncOutcome = SyncOutcome.OK, val pushed: Int = 0, val deleted: Int = 0, val conflicts: Int = 0, val copies: Int = 0, val pulled: Int = 0,
-    val rejected: Int = 0, val notes: List<String> = emptyList(), val detail: String? = null
+    val rejected: Int = 0, val notes: List<String> = emptyList(), val detail: String? = null, val nextAttemptAtMillis: Long? = null
 )
 
 /**
@@ -62,7 +78,14 @@ data class DocSyncReport(
  * When another device changed the same document, the server's version wins and the local edit is kept as a copy (workouts, plans) or reported (goal, profile),
  * so no edit is dropped without a trace. Network failure leaves everything dirty for the next run.
  */
-class DocumentSyncEngine(private val store: DocumentSyncStore, private val transport: DocumentTransport, private val pageSize: Int = 100) {
+class DocumentSyncEngine(
+    private val store: DocumentSyncStore,
+    private val transport: DocumentTransport,
+    private val pageSize: Int = 100,
+    private val retries: DocumentRetries = InMemoryDocumentRetries(),
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val policy: RetryPolicy = RetryPolicy()
+) {
     private var refreshed = false
     private val notes = ArrayList<String>()
 
@@ -70,15 +93,59 @@ class DocumentSyncEngine(private val store: DocumentSyncStore, private val trans
         refreshed = false; notes.clear()
         var report = DocSyncReport()
         for (doc in store.dirty()) {
-            when (val r = pushOne(doc, report)) {
-                is Step.Next -> report = r.report
-                is Step.Halt -> return r.report.copy(notes = notes.toList())
+            val previous = retries.get(doc)
+            if (previous != null) {
+                if (previous.failed) {
+                    report = reject(report, previous.reason)
+                    continue
+                }
+                if (previous.nextAttemptAtMillis > nowMillis()) {
+                    report = waitUntil(report, previous.nextAttemptAtMillis, previous.reason)
+                    continue
+                }
+            }
+            when (val step = pushOne(doc, report)) {
+                is Step.Next -> {
+                    retries.clear(doc)
+                    report = step.report
+                }
+                is Step.Halt -> when (val failure = step.failure) {
+                    null, DocResult.Unauthorized -> return step.report.copy(notes = notes.toList())
+                    is DocResult.Retry -> {
+                        val attempts = (previous?.attempts ?: 0) + 1
+                        val terminal = if (failure.kind == FailureKind.FORBIDDEN || failure.kind == FailureKind.NOT_FOUND)
+                            policy.refusalExhausted(attempts) else policy.exhausted(attempts)
+                        val due = if (terminal) 0 else nowMillis() + policy.delayMillis(attempts, failure.retryAfterMillis)
+                        val reason = "[${failure.kind}] ${failure.reason}"
+                        retries.save(doc, DocumentRetry(attempts, due, reason, terminal))
+                        if (terminal) report = reject(report, reason)
+                        else return waitUntil(report, due, reason).copy(notes = notes.toList())
+                    }
+                    else -> {
+                        val reason = step.report.detail ?: "unexpected document response"
+                        retries.save(doc, DocumentRetry((previous?.attempts ?: 0) + 1, 0, reason, true))
+                        report = reject(report, reason)
+                    }
+                }
             }
         }
-        return pull(report).let { it.copy(notes = notes.toList()) }
+        if (report.nextAttemptAtMillis != null) return report.copy(notes = notes.toList())
+        return pull(report).copy(notes = notes.toList())
     }
 
-    private sealed interface Step { data class Next(val report: DocSyncReport) : Step; data class Halt(val report: DocSyncReport) : Step }
+    private sealed interface Step {
+        data class Next(val report: DocSyncReport) : Step
+        data class Halt(val report: DocSyncReport, val failure: DocResult<*>?) : Step
+    }
+
+    private fun reject(report: DocSyncReport, reason: String) = report.copy(
+        outcome = if (report.nextAttemptAtMillis == null) SyncOutcome.FAILED_PERMANENTLY_SOME else SyncOutcome.OFFLINE_RETRY,
+        rejected = report.rejected + 1, detail = reason
+    )
+
+    private fun waitUntil(report: DocSyncReport, due: Long, reason: String) = report.copy(
+        outcome = SyncOutcome.OFFLINE_RETRY, nextAttemptAtMillis = minOf(report.nextAttemptAtMillis ?: due, due), detail = reason
+    )
 
     /** Runs [call], refreshing the session once on 401. Returns null when the user has to sign in again. */
     private fun <T> authed(call: () -> DocResult<T>): DocResult<T>? {
@@ -91,12 +158,15 @@ class DocumentSyncEngine(private val store: DocumentSyncStore, private val trans
         return r
     }
 
-    private fun halt(report: DocSyncReport, r: DocResult<*>?): Step.Halt = when (r) {
-        null, is DocResult.Unauthorized -> Step.Halt(report.copy(outcome = SyncOutcome.AUTH_REQUIRED, detail = "sign in required"))
-        is DocResult.Retry -> Step.Halt(report.copy(outcome = SyncOutcome.OFFLINE_RETRY, detail = r.reason))
-        is DocResult.Fatal -> Step.Halt(report.copy(outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = r.reason, rejected = report.rejected + 1))
-        else -> Step.Halt(report.copy(outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = "unexpected response"))
-    }
+    private fun halt(report: DocSyncReport, result: DocResult<*>?): Step.Halt = Step.Halt(
+        when (result) {
+            null, DocResult.Unauthorized -> report.copy(outcome = SyncOutcome.AUTH_REQUIRED, detail = "sign in required")
+            is DocResult.Retry -> waitUntil(report, nowMillis() + policy.delayMillis(1, result.retryAfterMillis), result.reason)
+            is DocResult.Fatal -> reject(report, result.reason)
+            else -> reject(report, "unexpected document response")
+        },
+        result
+    )
 
     private fun pushOne(d: LocalDoc, report: DocSyncReport): Step {
         if (d.deleted) {
@@ -111,15 +181,11 @@ class DocumentSyncEngine(private val store: DocumentSyncStore, private val trans
             is DocResult.Ok -> { store.markSynced(d, r.value); Step.Next(report.copy(pushed = report.pushed + 1)) }
             is DocResult.Conflict -> when (r.code) {
                 "version_conflict", "exists" -> resolveWithServer(d, report)
-                // The server refuses more documents of this kind. The document stays dirty so it is retried after the user deletes some.
-                "quota_exceeded" -> { notes += "${d.kind} \"${d.name}\" was not uploaded: the server's limit for this kind is reached"; Step.Next(report.copy(rejected = report.rejected + 1, outcome = SyncOutcome.FAILED_PERMANENTLY_SOME, detail = "server limit reached for ${d.kind}")) }
+                // Keep the document dirty and park it until the user frees space and requests a retry.
+                "quota_exceeded" -> { notes += "${d.kind} \"${d.name}\" was not uploaded: the server's limit for this kind is reached"; halt(report, DocResult.Fatal("server limit reached for ${d.kind}")) }
                 else -> halt(report, DocResult.Fatal("server conflict: ${r.code}"))
             }
-            // The document was deleted on the server by another device while this one edited it: the edit wins and the document is created again.
-            DocResult.NotFound -> when (val c = authed { transport.createDocument(d.kind, d.id, d.name, d.data) }) {
-                is DocResult.Ok -> { store.markSynced(d, c.value); notes += "${d.kind} \"${d.name}\" had been deleted elsewhere and was restored from this device"; Step.Next(report.copy(pushed = report.pushed + 1)) }
-                else -> halt(report, c)
-            }
+            DocResult.NotFound -> halt(report, DocResult.Fatal("server document was deleted; local changes were kept"))
             else -> halt(report, r)
         }
     }
@@ -128,7 +194,7 @@ class DocumentSyncEngine(private val store: DocumentSyncStore, private val trans
         val server = when (val g = authed { transport.getDocument(d.kind, d.id) }) {
             is DocResult.Ok -> g.value
             // Nothing there after all (the profile has no server copy yet): the next run creates it.
-            DocResult.NotFound -> return Step.Next(report)
+            DocResult.NotFound -> return halt(report, DocResult.Retry("document changed during reconciliation", kind = FailureKind.SERVER))
             else -> return halt(report, g)
         }
         if (server.name == d.name && sameJson(server.data, d.data)) { store.markSynced(d, server.version); return Step.Next(report) }
@@ -146,8 +212,9 @@ class DocumentSyncEngine(private val store: DocumentSyncStore, private val trans
         var rounds = 0
         while (rounds++ < 10_000) {
             val r = authed { transport.documentChanges(store.cursor, pageSize) }
-            val page = (r as? DocResult.Ok)?.value ?: return (halt(report, r) as Step.Halt).report
+            val page = (r as? DocResult.Ok)?.value ?: return halt(report, r).report.copy(nextAttemptAtMillis = null)
             for (c in page.changes) {
+                if (c.deleted) store.recordRemoteDeletion(c.kind, c.id, c.version)
                 if (store.isDirty(c.kind, c.id)) continue // handled when this device's edit is pushed
                 val applied = when {
                     c.deleted -> { if (store.version(c.kind, c.id) != null) { store.applyRemoteDelete(c.kind, c.id); true } else false }

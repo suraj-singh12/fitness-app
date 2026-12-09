@@ -170,7 +170,7 @@ object TcxExchange {
                 s.timestampMillis >= lap.startedAtMillis && (s.timestampMillis < end || (index == laps.lastIndex && s.timestampMillis <= end))
             }
             out.append("    <Lap StartTime=\"").append(Instant.ofEpochMilli(lap.startedAtMillis).toString()).append("\">")
-            out.append("<TotalTimeSeconds>").append((lap.elapsedMillis / 1000.0).toString()).append("</TotalTimeSeconds>")
+            out.append("<TotalTimeSeconds>").append((lap.timerMillis / 1000.0).toString()).append("</TotalTimeSeconds>")
             out.append("<DistanceMeters>").append((lap.distanceMeters ?: 0.0).toString()).append("</DistanceMeters>")
             out.append("<Calories>").append((lap.calories ?: 0).toString()).append("</Calories>")
             val hrs = inLap.mapNotNull { it.heartRateBpm }

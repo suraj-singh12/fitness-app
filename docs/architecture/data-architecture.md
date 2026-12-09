@@ -106,3 +106,9 @@ Schema v14 scopes the sync bookkeeping (ADR 0015, `docs/architecture/synchroniza
 ## Backend PostgreSQL schema
 
 Backend migrations are Flyway files in `backend/src/main/resources/db/migration` (V1 baseline, V2 document change feed, V3 partial index `sessions_previous_refresh_idx` on `sessions(previous_refresh_hash)` for refresh reuse detection). The V3 index comes from a query plan review (`evidence/backend-db/explain.md`, Q10 went from a sequential scan of 30000 sessions to an index scan). The Android SQLite schema stays at v14; this does not change it.
+
+## Schema versions 15 and 16
+
+Workouts and plans now use `(owner,kind,id)`, goals use `(owner,id)` and profile uses `owner` as its key. The empty owner is device-only. New account documents use the current account and server scope. Existing documents from v14 go to a separate legacy namespace since historical sign-in could reset a document’s server metadata without proving ownership. The migration resets document cursors so returning accounts can pull their own server documents. An explicit signed-out recovery can move live legacy data into device-only storage while retaining conflicting rows for review. It discards ambiguous activity queues rather than replaying them.
+
+Version 16 adds `document_retries(owner,kind,id,fingerprint,attempts,due_at,reason,failed)`. The fingerprint identifies the pending document payload and base version. Account erasure and scoped removal clear retry state. This table has no document payload.

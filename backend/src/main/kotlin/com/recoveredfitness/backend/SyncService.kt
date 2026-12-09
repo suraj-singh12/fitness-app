@@ -13,6 +13,7 @@ import com.recoveredfitness.core.sync.PushResponse
 import com.recoveredfitness.core.sync.Resolution
 import com.recoveredfitness.core.sync.ServerEntityState
 import com.recoveredfitness.core.sync.SyncContractJson
+import com.recoveredfitness.core.sync.ActivityTrainingDto
 import java.sql.Connection
 import java.sql.ResultSet
 import java.time.Clock
@@ -36,7 +37,7 @@ class SyncService(private val db: Db, private val clock: Clock, private val conf
 
     private fun now(): OffsetDateTime = OffsetDateTime.now(clock)
 
-    private data class Stored(val version: Int, val revision: Long, val deleted: Boolean, val hash: String, val meta: MetadataDto)
+    private data class Stored(val version: Int, val revision: Long, val deleted: Boolean, val hash: String, val meta: MetadataDto, val training: ActivityTrainingDto?)
 
     fun push(userId: UUID, request: PushRequest): PushResponse {
         if (request.changes.size > MAX_CHANGES) throw badRequest("at most $MAX_CHANGES changes per push")
@@ -70,7 +71,7 @@ class SyncService(private val db: Db, private val clock: Clock, private val conf
         if (change.deviceId != requestDevice) return reject("change deviceId differs from request deviceId")
         change.activity?.let { validate(it)?.let(::reject) }?.let { return it }
         val stored = load(c, userId, change.id)
-        val state = stored?.let { ServerEntityState(it.version, it.deleted, it.hash, it.meta) }
+        val state = stored?.let { ServerEntityState(it.version, it.deleted, it.hash, it.meta, it.training) }
         return when (val r = ConflictResolver.resolve(state, change)) {
             is Resolution.Reject -> reject(r.reason)
             Resolution.Duplicate -> ChangeResult(change.id, ChangeStatus.DUPLICATE, stored!!.version, stored.revision)
@@ -88,9 +89,11 @@ class SyncService(private val db: Db, private val clock: Clock, private val conf
             }
             is Resolution.ApplyMetadata -> {
                 val rev = nextRevision(c, userId); val a = change.activity!!
-                c.prepareStatement("UPDATE activities SET name = ?, notes = ?, edited_at_millis = ?, edited_device_id = ?, version = ?, revision = ?, updated_at = ? WHERE user_id = ? AND id = ?").use {
+                c.prepareStatement("UPDATE activities SET name = ?, notes = ?, edited_at_millis = ?, edited_device_id = ?, version = ?, revision = ?, updated_at = ?, doc = CASE WHEN ?::jsonb IS NULL THEN doc ELSE jsonb_set(doc,'{training}',?::jsonb) END WHERE user_id = ? AND id = ?").use {
                     it.setString(1, a.name); it.setString(2, a.notes); it.setLong(3, a.editedAtMillis); it.setString(4, change.deviceId); it.setInt(5, r.newVersion); it.setLong(6, rev)
-                    it.setObject(7, now()); it.setObject(8, userId); it.setString(9, change.id); it.executeUpdate()
+                    val training = r.training?.let(SyncContractJson::trainingJson)?.toString()
+                    it.setObject(7, now()); it.setString(8, training); it.setString(9, training)
+                    it.setObject(10, userId); it.setString(11, change.id); it.executeUpdate()
                 }
                 ChangeResult(change.id, if (r.conflict != null) ChangeStatus.CONFLICT_RESOLVED else ChangeStatus.ACCEPTED, r.newVersion, rev, null, r.conflict)
             }
@@ -114,9 +117,9 @@ class SyncService(private val db: Db, private val clock: Clock, private val conf
     }
 
     private fun load(c: Connection, userId: UUID, id: String): Stored? =
-        c.prepareStatement("SELECT version, revision, deleted, content_hash, name, notes, edited_at_millis, edited_device_id FROM activities WHERE user_id = ? AND id = ?").use { ps ->
+        c.prepareStatement("SELECT version, revision, deleted, content_hash, name, notes, edited_at_millis, edited_device_id, doc->'training' AS training FROM activity_sync_history WHERE user_id = ? AND id = ?").use { ps ->
             ps.setObject(1, userId); ps.setString(2, id)
-            ps.executeQuery().use { rs -> if (rs.next()) Stored(rs.getInt(1), rs.getLong(2), rs.getBoolean(3), rs.getString(4), MetadataDto(rs.getString(5), rs.getString(6), rs.getLong(7), rs.getString(8))) else null }
+            ps.executeQuery().use { rs -> if (rs.next()) Stored(rs.getInt(1), rs.getLong(2), rs.getBoolean(3), rs.getString(4), MetadataDto(rs.getString(5), rs.getString(6), rs.getLong(7), rs.getString(8)), rs.getString(9)?.let { SyncContractJson.trainingFromJson(JSONObject(it)) }) else null }
         }
 
     private fun nextRevision(c: Connection, userId: UUID): Long =
@@ -164,7 +167,7 @@ class SyncService(private val db: Db, private val clock: Clock, private val conf
         if (since < 0) throw badRequest("since must be >= 0")
         if (limit !in 1..200) throw badRequest("limit must be between 1 and 200")
         return db.tx { c ->
-            val rows = c.prepareStatement("SELECT id, version, revision, deleted, deleted_at_millis, name, notes, edited_at_millis, doc FROM activities WHERE user_id = ? AND revision > ? ORDER BY revision LIMIT ?").use { ps ->
+            val rows = c.prepareStatement("SELECT id, version, revision, deleted, deleted_at_millis, name, notes, edited_at_millis, doc FROM activity_sync_history WHERE user_id = ? AND revision > ? ORDER BY revision LIMIT ?").use { ps ->
                 ps.setObject(1, userId); ps.setLong(2, since); ps.setInt(3, limit + 1)
                 ps.executeQuery().use { rs -> val l = ArrayList<JSONObject>(); while (rs.next()) l.add(entry(rs)); l }
             }

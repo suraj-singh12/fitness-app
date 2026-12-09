@@ -12,8 +12,17 @@ import android.location.LocationManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import com.recoveredfitness.app.ui.AppActivity
+import com.recoveredfitness.app.RecoveredFitnessApplication
+import com.recoveredfitness.app.sync.SyncSettings
+import com.recoveredfitness.app.data.TrainingStore
+import com.recoveredfitness.core.domain.LiveValues
+import com.recoveredfitness.core.domain.Workout
+import com.recoveredfitness.core.domain.WorkoutCueEngine
+import com.recoveredfitness.core.domain.WorkoutGuidance
+import com.recoveredfitness.core.domain.WorkoutTargetCheck
 import com.recoveredfitness.app.R
 import com.recoveredfitness.app.RecordingChannels
 import com.recoveredfitness.app.data.ActivityStore
@@ -54,6 +63,64 @@ class RecordingService : Service(), LocationListener {
     private var autoPause: AutoPauseDetector? = null // worker thread only
     @Volatile private var autoPausedNow = false
     private val prefs by lazy { RecordingPrefs(this) }
+
+    private val cuePlayback = WorkoutCuePlayback(this)
+    private val syncSettings by lazy { SyncSettings(this) }
+    private var guidedWorkout: WorkoutGuidance? = null
+    private var guidedOwner = ""
+    private var cueEngine = WorkoutCueEngine()
+    private val cueTick = object : Runnable {
+        override fun run() {
+            updateWorkout()
+            if (guidedWorkout != null && !finished) main.postDelayed(this, 1_000)
+        }
+    }
+
+    private fun beginWorkout(workout: Workout, owner: String) {
+        guidedWorkout = WorkoutGuidance(workout.expandedSteps())
+        guidedOwner = owner
+        cueEngine = WorkoutCueEngine(describe = { step ->
+            step.kind.name.lowercase().replace('_', ' ') +
+                (step.durationSeconds?.let { ", $it seconds" } ?: step.distanceMeters?.let { ", ${it.toInt()} metres" }).orEmpty()
+        })
+        if (prefs.cues && prefs.spokenCues) cuePlayback.prepareSpeech()
+        main.removeCallbacks(cueTick)
+        main.post(cueTick)
+    }
+
+    private fun updateWorkout() {
+        val guided = guidedWorkout ?: return
+        if (guidedOwner != syncSettings.documentOwner()) {
+            cuePlayback.pause()
+            RecordingStateCenter.publishWorkout(null)
+            return
+        }
+        val snapshot = RecordingStateCenter.snapshot.value
+        if (snapshot.state != RecordingState.RECORDING) {
+            cuePlayback.pause()
+            return
+        }
+        val live = RecordingStateCenter.live.value
+        val clock = System.currentTimeMillis()
+        val client = (application as? RecoveredFitnessApplication)?.sensorClient
+        val hr = client?.measurement?.value?.takeIf { clock - it.timestampMillis in 0..10_000L }?.measurement?.heartRateBpm
+        val power = client?.live?.value?.takeIf { clock - it.timestampMillis in 0..10_000L }?.powerWatts?.toInt()
+        val pace = snapshot.points.lastOrNull()?.takeIf { clock - it.timestampMillis in 0..10_000L }
+            ?.sensorSpeedMetersPerSecond?.takeIf { it > 0.3f }?.let { 1000.0 / it }
+        val seconds = snapshot.activeMillisAt(SystemClock.elapsedRealtime()) / 1000.0
+        val guide = guided.update(seconds, live.metrics.distanceMeters)
+        val target = WorkoutTargetCheck.evaluate(guide.step, LiveValues(hr, pace, power))
+        RecordingStateCenter.publishWorkout(LiveWorkout(guidedOwner, guide, target))
+        val cue = cueEngine.onUpdate(guide, target, seconds)
+        if (cue != null && prefs.cues) cuePlayback.play(cue.message, prefs.spokenCues)
+    }
+
+    private fun endWorkout() {
+        main.removeCallbacks(cueTick)
+        guidedWorkout = null
+        cuePlayback.close()
+        RecordingStateCenter.publishWorkout(null)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -98,11 +165,19 @@ class RecordingService : Service(), LocationListener {
         }
         val type = ActivityType.parse(intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "RUN").takeIf { it.recordable } ?: ActivityType.RUN
         enterForegroundNow("Starting recording")
+        val owner = intent.getStringExtra(EXTRA_WORKOUT_OWNER).orEmpty()
+        val workoutId = intent.getStringExtra(EXTRA_WORKOUT_ID)
         worker.command {
-            val ok = runCatching { controller.isActive || controller.start(type) }.getOrElse { reportFailure(it); false }
+            val wasActive = runCatching { controller.isActive }.getOrElse { reportFailure(it); false }
+            val ok = wasActive || runCatching { controller.start(type) }.getOrElse { reportFailure(it); false }
+            val workout = if (ok && !wasActive && workoutId != null && owner == syncSettings.documentOwner()) {
+                runCatching { TrainingStore(database, owner = { owner }).workout(workoutId) }
+                    .getOrNull()?.takeIf { it.sport == type }
+            } else null
             main.post {
                 if (!ok) { finish(); return@post }
                 finished = false
+                workout?.let { beginWorkout(it, owner) }
                 startForeground(1, notification(statusText()))
                 if (RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING && !beginLocationUpdates()) {
                     RecordingStateCenter.postNotice("Recording not started: no location provider is enabled")
@@ -147,6 +222,7 @@ class RecordingService : Service(), LocationListener {
     /** Main thread. Ends location updates, removes the notification and stops the service. */
     private fun finish() {
         finished = true
+        endWorkout()
         endLocationUpdates()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -256,6 +332,7 @@ class RecordingService : Service(), LocationListener {
     }
 
     override fun onDestroy() {
+        endWorkout()
         endLocationUpdates()
         worker.shutdown()
         super.onDestroy()
@@ -266,6 +343,8 @@ class RecordingService : Service(), LocationListener {
         const val ACTION_PAUSE = "com.recoveredfitness.app.recording.PAUSE"
         const val ACTION_RESUME = "com.recoveredfitness.app.recording.RESUME"
         const val ACTION_STOP = "com.recoveredfitness.app.recording.STOP"
+        const val EXTRA_WORKOUT_ID = "workout_id"
+        const val EXTRA_WORKOUT_OWNER = "workout_owner"
         const val EXTRA_ACTIVITY_TYPE = "com.recoveredfitness.app.recording.EXTRA_ACTIVITY_TYPE"
         const val ACTION_DISCARD = "com.recoveredfitness.app.recording.DISCARD"
         const val EXTRA_CONFIRMED = "com.recoveredfitness.app.recording.EXTRA_CONFIRMED"

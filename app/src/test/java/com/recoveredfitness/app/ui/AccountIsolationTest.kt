@@ -361,6 +361,59 @@ class AccountIsolationTest {
         assertEquals(1, container.sync.documents.dirty().size)
     }
 
+    @Test fun `training identity is isolated by account and server across edits deletes and sign-out`() {
+        val local = com.recoveredfitness.app.data.GoalStore(container.database)
+        local.saveWeeklyDistanceGoal(5_000.0)
+        signIn("a@example.org")
+        val a = container.sync.documents
+        val workout = """{"sport":"RUN","blocks":[{"repeats":1,"steps":[{"kind":"WORK","durationSeconds":90}]}]}"""
+        val plan = """{"entries":[{"id":"e","date":"2026-09-07","workoutId":"w"}]}"""
+        assertTrue(a.applyRemote("workout", "w", "Account A workout", workout, 2))
+        assertTrue(a.applyRemote("plan", "p", "Account A plan", plan, 3))
+        container.goals.saveWeeklyDistanceGoal(10_000.0)
+        container.profile.save(com.recoveredfitness.app.data.AthleteProfile(maxHeartRate = 185))
+        signIn("b@example.org")
+        assertTrue(container.training.workouts().isEmpty())
+        assertTrue(container.training.plans().isEmpty())
+        assertNull(container.goals.weeklyDistanceGoal())
+        assertNull(container.profile.load().maxHeartRate)
+        val b = container.sync.documents
+        b.applyRemoteDelete("workout", "w")
+        assertTrue(b.applyRemote("workout", "w", "Account B workout", workout, 1))
+        signIn("a@example.org")
+        assertEquals("Account A workout", container.training.workout("w")?.name)
+        assertEquals("Account A plan", container.training.plans().single().name)
+        assertEquals(10_000.0, container.goals.weeklyDistanceGoal()?.targetValue)
+        assertEquals(185, container.profile.load().maxHeartRate)
+        signOut(remove = true)
+        assertEquals(5_000.0, container.goals.weeklyDistanceGoal()?.targetValue)
+        assertNull(a.version("workout", "w"))
+        assertNull(a.version("plan", "p"))
+        assertEquals(1, b.version("workout", "w"))
+        assertFalse(container.sync.accountKeyFor("https://localhost/Server", "a@example.org") ==
+            container.sync.accountKeyFor("https://localhost/server", "a@example.org"))
+    }
+
+    @Test fun `legacy recovery stays device only and never replays historical queue or versions`() {
+        save("old")
+        val db = container.database.writableDatabase
+        db.execSQL("INSERT INTO sync_membership(scope,activity_id,origin,at) VALUES('','old','LEGACY',0)")
+        db.execSQL("INSERT INTO sync_outbox(scope,activity_id,change_json,created_at) VALUES('','old','{}',0)")
+        db.execSQL("INSERT INTO goals(owner,id,period,target_type,target_value,created_at,version,dirty) VALUES('legacy','weekly-distance','weekly','distance_m',8000,0,4,0)")
+        signIn("a@example.org")
+        assertNull(vm.state.value.sync.offer)
+        assertTrue(runCatching { container.sync.recoverLegacyLocally() }.isFailure)
+        signOut()
+        assertEquals(1 to 1, container.sync.recoverLegacyLocally())
+        assertEquals(8_000.0, container.goals.weeklyDistanceGoal()?.targetValue)
+        signIn("a@example.org")
+        assertTrue(container.sync.documents.dirty().isEmpty())
+        assertNull(container.sync.outbox.latestVersion("old"))
+        assertTrue(container.sync.runOnce(Fake()).let { it.accepted == 0 })
+        assertEquals(1, vm.state.value.sync.offer?.activities)
+        assertTrue(vm.state.value.sync.offer?.hasGoal == true)
+    }
+
     @Test fun `the worker retries a limited number of times and then stops`() {
         assertEquals(ListenableWorker.Result.retry(), SyncWorker.resultFor(SyncOutcome.OFFLINE_RETRY, 0))
         assertEquals(ListenableWorker.Result.retry(), SyncWorker.resultFor(SyncOutcome.OFFLINE_RETRY, SyncWorker.MAX_WORKER_ATTEMPTS - 2))

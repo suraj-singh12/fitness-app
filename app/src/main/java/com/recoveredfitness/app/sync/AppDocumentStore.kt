@@ -17,9 +17,17 @@ import org.json.JSONObject
  * on a device, so they travel as documents with fixed ids: every device derives the same goal id, which makes two devices edit the same server document
  * instead of creating two goals.
  */
-class AppDocumentStore(private val database: RecoveredFitnessDatabase, private val training: TrainingStore = TrainingStore(database),
-                       private val goals: GoalStore = GoalStore(database), private val profile: AthleteProfileStore = AthleteProfileStore(database),
-                       private val scope: () -> String = { "" }) : DocumentSyncStore {
+class AppDocumentStore(
+    private val database: RecoveredFitnessDatabase,
+    private val training: TrainingStore,
+    private val goals: GoalStore,
+    private val profile: AthleteProfileStore,
+    private val scope: () -> String = { "" }
+) : DocumentSyncStore {
+    constructor(database: RecoveredFitnessDatabase, scope: () -> String = { "" }) : this(
+        database, TrainingStore(database, owner = scope), GoalStore(database, owner = scope),
+        AthleteProfileStore(database, owner = scope), scope
+    )
     companion object {
         val GOAL_ID: String = UUID.nameUUIDFromBytes("recovered-fitness:goal:weekly-distance".toByteArray()).toString()
         const val PROFILE_ID = "profile"
@@ -50,13 +58,13 @@ class AppDocumentStore(private val database: RecoveredFitnessDatabase, private v
 
     override fun isDirty(kind: String, id: String): Boolean = when (kind) {
         DocKinds.GOAL -> id == GOAL_ID && goals.weeklyDistanceSync()?.second == true
-        DocKinds.PROFILE -> profile.syncState()?.second == true
+        DocKinds.PROFILE -> if (id == PROFILE_ID) profile.syncState()?.second == true else false
         else -> training.isDirty(kind, id)
     }
 
     override fun version(kind: String, id: String): Int? = when (kind) {
         DocKinds.GOAL -> if (id == GOAL_ID) goals.weeklyDistanceSync()?.first else null
-        DocKinds.PROFILE -> profile.syncState()?.first
+        DocKinds.PROFILE -> if (id == PROFILE_ID) profile.syncState()?.first else null
         else -> training.version(kind, id)
     }
 
@@ -64,21 +72,30 @@ class AppDocumentStore(private val database: RecoveredFitnessDatabase, private v
         when (sent.kind) {
             DocKinds.GOAL -> goalMeters(sent.data)?.let { goals.markWeeklySynced(version, it) }
             DocKinds.PROFILE -> profileFrom(sent.data)?.let { profile.markSynced(version, it) }
-            else -> if (sent.deleted) training.markSynced(sent.kind, sent.id, version) else training.markSynced(sent.kind, sent.id, version, sent.name, sent.data)
+            else -> if (sent.deleted) training.markSynced(sent.kind, sent.id, version, sentDeleted = true) else training.markSynced(sent.kind, sent.id, version, sent.name, sent.data)
         }
     }
 
     override fun applyRemote(kind: String, id: String, name: String, data: String, version: Int): Boolean = when (kind) {
         DocKinds.GOAL -> if (id != GOAL_ID) false else goalMeters(data)?.let { goals.applyRemoteWeekly(it, version); true } ?: false
-        DocKinds.PROFILE -> profileFrom(data)?.let { profile.applyRemote(it, version); true } ?: false
+        DocKinds.PROFILE -> if (id != PROFILE_ID) false else profileFrom(data)?.let { profile.applyRemote(it, version); true } ?: false
         DocKinds.WORKOUT, DocKinds.PLAN -> training.applyRemote(kind, id, name, data, version)
         else -> false
+    }
+
+    override fun recordRemoteDeletion(kind: String, id: String, version: Int) {
+        if (kind != DocKinds.GOAL || id != GOAL_ID) return
+        database.writableDatabase.execSQL(
+            "INSERT INTO sync_state(scope,key,value) VALUES(?,'goal_deleted_version',?) " +
+                "ON CONFLICT(scope,key) DO UPDATE SET value=MAX(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))",
+            arrayOf<Any>(scope(), version)
+        )
     }
 
     override fun applyRemoteDelete(kind: String, id: String) {
         when (kind) {
             DocKinds.GOAL -> if (id == GOAL_ID) goals.removeWeekly()
-            DocKinds.PROFILE -> {}
+            DocKinds.PROFILE -> if (id == PROFILE_ID) profile.remove()
             else -> training.applyRemoteDelete(kind, id)
         }
     }

@@ -47,8 +47,10 @@ class SyncClientIntegrationTest {
             val transportA = HttpSyncTransport(base, tokensA)
             assertNull(transportA.login("sync@example.com", "correct horse battery", "device A"))
             val (act, hr) = recorded("11111111-1111-4111-8111-111111111111")
+            val lap = com.recoveredfitness.core.domain.ActivityLap(1, 10_000, 33.0)
+            val withTraining = act.copy(summary = act.summary.copy(sessionRpe = 7), laps = listOf(lap))
             val offline = SyncEngine(outboxA, HttpSyncTransport("http://127.0.0.1:1", tokensA, 500, 500), clock, "device-a")
-            offline.enqueueCreate(ActivityDtoMapper.toDto(act, hr, "device-a"))
+            offline.enqueueCreate(ActivityDtoMapper.toDto(withTraining, hr, "device-a"))
             val r1 = offline.runOnce()
             assertEquals(SyncOutcome.OFFLINE_RETRY, r1.outcome); assertEquals(1, outboxA.counts().pending)
 
@@ -74,6 +76,20 @@ class SyncClientIntegrationTest {
             assertEquals(1, rb.pulled); assertEquals(act.summary.id, seen.single().id)
             assertEquals(act.summary.metrics.distanceMeters, seen.single().activity!!.summary!!.distanceMeters, 0.0)
             assertTrue(seen.single().activity!!.streams!!.any { it.kind.name == "HEART_RATE" })
+
+            val downloaded = ActivityDtoMapper.fromDto(seen.single().activity!!)!!.first
+            assertEquals(7, downloaded.summary.sessionRpe)
+            assertEquals(listOf(lap), downloaded.laps)
+            val legacy = seen.single().activity!!.copy(name = "Legacy client rename", training = null, editedAtMillis = clock.now)
+            engineB.enqueueEdit(legacy)
+            assertEquals(1, engineB.runOnce().accepted)
+            assertEquals(7, seen.last().activity!!.training?.sessionRpe)
+            val clear = seen.last().activity!!.let { it.copy(training = it.training!!.copy(sessionRpe = null), editedAtMillis = clock.now + 1) }
+            engineB.enqueueEdit(clear)
+            assertEquals(1, engineB.runOnce().accepted)
+            assertNull(seen.last().activity!!.training!!.sessionRpe)
+            assertEquals(1, seen.last().activity!!.training!!.laps!!.size)
+            seen.subList(0, seen.lastIndex).clear()
 
             // Device B renames, device A deletes: both reach the server, tombstone wins and propagates back.
             val renamed = seen.single().activity!!.copy(name = "Renamed on B", editedAtMillis = clock.now)

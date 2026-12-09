@@ -19,4 +19,4 @@ sequenceDiagram
   B-->>W: remote changes and tombstones
   W->>A: apply changes, store cursor
   W->>B: GET and POST /api/v1/sync/documents (workouts, plans, goal, profile)
-  Note over W,B: Activity sync refreshes on 401. Temporary errors retry with a budget. 409 is terminal. Document retries differ (OI-160).
+  Note over W,B: Activity and document sync use scoped durable retry budgets. Both feeds retain compact deletion history.

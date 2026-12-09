@@ -38,7 +38,7 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 | Security and privacy | automated only (static audit and scans) | `docs/security/security-assessment.md`, `docs/security/dependency-scan.md` (OSV rescan 2026-12-08: no issues) | device tests, owner decisions (ADR 0016, privacy policy) | #10 |
 | Release signing and distribution | awaiting owner | R8 minified unsigned release APKs, `scripts/check-release-r8.sh` passes | key custody, run the minified build on a device | #8 |
 | Documentation accuracy | automated only (self-review) | 2026-12-08 refresh: `traceability-matrix.md`, `evidence-index.md`, `final-verification.md` | independent review | #11 |
-| Account-owned training documents | not built | workouts, plans, goal and profile are device-wide (OI-154) | add owner scope (schema v15) | #15 |
+| Account-owned training documents | implemented, device acceptance pending | v15 owner migration, legacy review, scoped retention and removal | verify sign-in, switch, deletion and backup on device | #15, #16 |
 
 ## Reference investigation
 

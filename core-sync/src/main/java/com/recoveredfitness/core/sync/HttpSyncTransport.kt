@@ -143,16 +143,21 @@ class HttpSyncTransport(baseUrl: String, private val tokens: TokenStore, private
             if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
             val code = connection.responseCode
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)?.use { it.readBytes() }?.toString(Charsets.UTF_8).orEmpty()
+            val error = runCatching { JSONObject(text).optJSONObject("error") }.getOrNull()
+            val kind = FailureClassifier.fromHttp(code)
+            val retryAfter = FailureClassifier.retryAfterMillis(connection.getHeaderField("Retry-After"), System.currentTimeMillis())
             when {
                 code in 200..299 -> try { DocResult.Ok(parse(JSONObject(text))) } catch (e: JSONException) { DocResult.Fatal("unreadable server response") }
                 code == 401 -> DocResult.Unauthorized
-                code == 404 -> DocResult.NotFound
-                code == 409 -> DocResult.Conflict(try { JSONObject(text).optJSONObject("error")?.optString("code") ?: JSONObject(text).optString("code", "conflict") } catch (e: JSONException) { "conflict" })
-                code == 429 -> DocResult.Retry("rate limited", FailureClassifier.retryAfterMillis(connection.getHeaderField("Retry-After"), System.currentTimeMillis()))
-                code == 408 || code >= 500 -> DocResult.Retry("server error HTTP $code")
+                code == 404 && error?.optString("code") == "not_found" &&
+                    error.optString("message") in setOf("workout not found", "plan not found", "goal not found", "route not found", "profile not found") -> DocResult.NotFound
+                code == 409 -> DocResult.Conflict(error?.optString("code") ?: runCatching { JSONObject(text).optString("code", "conflict") }.getOrDefault("conflict"))
+                kind.retryable || code == 403 || code == 404 -> DocResult.Retry("server answered HTTP $code", retryAfter, kind)
                 else -> DocResult.Fatal("server rejected request with HTTP $code")
             }
-        } catch (e: IOException) { DocResult.Retry("network unavailable: ${e.javaClass.simpleName}") } finally { connection.disconnect() }
+        } catch (e: IOException) {
+            DocResult.Retry("network unavailable: ${e.javaClass.simpleName}", kind = FailureClassifier.fromException(e))
+        } finally { connection.disconnect() }
     }
 
     private fun <T> call(method: String, path: String, body: String?, authorized: Boolean, parse: (String) -> T): TransportResult<T> {

@@ -83,12 +83,14 @@ fun AppShell(
         val record: RecordViewModel = viewModel(factory = factory { RecordViewModel(container) })
         val training: TrainingViewModel = viewModel(factory = factory { TrainingViewModel(container) })
         val you: YouViewModel = viewModel(factory = factory { YouViewModel(container) })
+        val youState by you.state.collectAsState()
+        val owner = youState.sync.documentOwner
         val insights: InsightsViewModel = viewModel(factory = factory { InsightsViewModel(container) })
         val routes: RoutesViewModel = viewModel(factory = factory { RoutesViewModel(container) })
         val import: ImportViewModel = viewModel(factory = factory { ImportViewModel(container) })
         val manual: ManualEntryViewModel = viewModel(factory = factory { ManualEntryViewModel(container) })
         // Lists reload when the tab changes and when a recording finishes, so a new activity is visible without a restart.
-        LaunchedEffect(tab, recording.state, openActivity) { today.refresh(); activities.refresh(); record.refresh(); training.refresh(); you.refresh() }
+        LaunchedEffect(tab, recording.state, openActivity, owner) { today.refresh(); activities.refresh(); record.refresh(); training.refresh(); you.refresh() }
         val discardRequested by discardRequests.collectAsState()
         val resumes by resumeTick.collectAsState()
         LaunchedEffect(discardRequested) { if (discardRequested) { tab = Tab.RECORD; openActivity = null; tool = null; manualEntry = false; insightsOpen = false; record.discardPrompt.value = true; onDiscardHandled() } }
@@ -127,13 +129,16 @@ fun AppShell(
                     LaunchedEffect(Unit) { insights.refresh() }
                     InsightsScreen(insights.state.collectAsState().value, { insightsOpen = false }) { openActivity = it }
                 } else when (tab) {
-                    Tab.TODAY -> TodayScreen(today.state.collectAsState().value, recording, { tab = Tab.RECORD }, { openActivity = it; }, { tab = Tab.TRAINING }, today::moveMissed, today::skipMissed)
+                    Tab.TODAY -> TodayScreen(today.state.collectAsState().value.takeIf { it.documentOwner == owner } ?: TodayUi(), recording, { tab = Tab.RECORD }, { openActivity = it; }, { tab = Tab.TRAINING }, today::moveMissed, today::skipMissed)
                     Tab.ACTIVITIES -> ActivitiesScreen(activities.state.collectAsState().value, activities::setFilter, activities::setQuery, activities::setSort, { openActivity = it }, { manual.clear(); manualEntry = true })
                     Tab.RECORD -> RecordScreen(record, host, heartRate, ticking, sensors)
-                    Tab.TRAINING -> TrainingScreen(training.state.collectAsState().value, LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
+                    Tab.TRAINING -> androidx.compose.runtime.key(owner) { TrainingScreen(training.state.collectAsState().value.takeIf { it.documentOwner == owner } ?: TrainingUi(), LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
                         { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, { w -> record.selectWorkout(w.id); tab = Tab.RECORD }, { insightsOpen = true },
-                        training::reschedule, training::skip, training::setRecoveryWeek, { openActivity = it }, training::setThresholds)
-                    Tab.YOU -> YouScreen(you.state.collectAsState().value, host, you::saveProfile, you::setOnlineTiles, SyncActions(you::signIn, you::syncNow, you::signOut, you::retryFailed, you::discardFailed, you::confirmMigration, you::declineMigration, you::showMigrationOffer, you::deleteSyncedData, you::deleteAccount), { tool = it }, you::deleteAllActivities, com.recoveredfitness.app.ui.screens.PrivacyActions(you::addPrivacyZone, you::removePrivacyZone, you::setTrimMeters))
+                        training::reschedule, training::skip, onOpenActivity = { openActivity = it },
+                        onPlanRecovery = { plan, date, recovery -> training.setRecoveryWeek(date, recovery, plan) },
+                        onPlanThresholds = { plan, rules -> training.setThresholds(rules, plan) },
+                        onScheduleInPlan = { plan, workout, date -> training.schedule(workout, date, plan) }, onCreatePlan = training::createPlan) }
+                    Tab.YOU -> YouScreen(youState, host, you::saveProfile, you::setOnlineTiles, SyncActions(you::signIn, you::syncNow, you::signOut, you::retryFailed, you::discardFailed, you::confirmMigration, you::declineMigration, you::showMigrationOffer, you::deleteSyncedData, you::deleteAccount, you::recoverLegacy), { tool = it }, you::deleteAllActivities, com.recoveredfitness.app.ui.screens.PrivacyActions(you::addPrivacyZone, you::removePrivacyZone, you::setTrimMeters))
                 }
             }
         }

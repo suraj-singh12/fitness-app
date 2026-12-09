@@ -25,6 +25,7 @@ import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -67,6 +68,32 @@ class AppBackupTest {
         val again = AppDataExporter(target).restoreBackup(ByteArrayInputStream(backup), pass)
         assertEquals(RestoreReport(0, 2, 0, 1), again) // restore is idempotent and never overwrites
         target.close()
+    }
+
+    @Test fun `encrypted training documents keep ownership and restore without upload or overwrite`() {
+        val ownerA = "a".repeat(64)
+        val ownerB = "b".repeat(64)
+        val source = fresh()
+        com.recoveredfitness.app.data.GoalStore(source).saveWeeklyDistanceGoal(5_000.0)
+        com.recoveredfitness.app.data.GoalStore(source) { ownerA }.saveWeeklyDistanceGoal(12_000.0)
+        com.recoveredfitness.app.data.AthleteProfileStore(source, owner = { ownerB })
+            .save(com.recoveredfitness.app.data.AthleteProfile(maxHeartRate = 180))
+        val exporter = AppDataExporter(source, owner = { ownerA })
+        val backup = ByteArrayOutputStream().also { exporter.writeBackup(it, pass, 2_000) }.toByteArray()
+        assertTrue(exporter.collect().trainingDocuments.isEmpty())
+        val target = fresh()
+        val other = AppDataExporter(target, owner = { ownerB }).restoreBackup(ByteArrayInputStream(backup), pass)
+        assertEquals(1, other.documentsRestored)
+        assertEquals(1, other.documentsSkipped)
+        assertEquals(null, com.recoveredfitness.app.data.GoalStore(target) { ownerA }.weeklyDistanceGoal())
+        val matching = AppDataExporter(target, owner = { ownerA }).restoreBackup(ByteArrayInputStream(backup), pass)
+        assertEquals(1, matching.documentsRestored)
+        assertEquals(1, matching.documentsSkipped)
+        assertEquals(12_000.0, com.recoveredfitness.app.data.GoalStore(target) { ownerA }.weeklyDistanceGoal()?.targetValue)
+        assertEquals(null, com.recoveredfitness.app.data.AthleteProfileStore(target, owner = { ownerB }).load().maxHeartRate)
+        assertTrue(com.recoveredfitness.app.sync.AppDocumentStore(target) { ownerA }.dirty().isEmpty())
+        target.close()
+        source.close()
     }
 
     @Test fun `wrong passphrase and damaged files change nothing`() {

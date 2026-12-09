@@ -72,7 +72,11 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
                    onUnschedule: (String, String) -> Unit, onGoal: (Double?) -> Unit, onStartWorkout: (Workout) -> Unit, onInsights: (() -> Unit)? = null,
                    onReschedule: (String, String, LocalDate) -> Unit = { _, _, _ -> }, onSkip: (String, String, Boolean) -> Unit = { _, _, _ -> },
                    onRecoveryWeek: (LocalDate, Boolean) -> Unit = { _, _ -> }, onOpenActivity: (String) -> Unit = {},
-                   onThresholds: (com.recoveredfitness.core.domain.RecoveryThresholds) -> Unit = {}) {
+                   onThresholds: (com.recoveredfitness.core.domain.RecoveryThresholds) -> Unit = {},
+                   onPlanRecovery: (String?, LocalDate, Boolean) -> Unit = { _, date, value -> onRecoveryWeek(date, value) },
+                   onPlanThresholds: (String?, com.recoveredfitness.core.domain.RecoveryThresholds) -> Unit = { _, value -> onThresholds(value) },
+                   onScheduleInPlan: (String?, String, LocalDate) -> Unit = { _, workout, date -> onSchedule(workout, date) },
+                   onCreatePlan: (String, String) -> Unit = { _, _ -> }) {
     var monthView by rememberSaveable { mutableStateOf(false) }
     var building by rememberSaveable { mutableStateOf(false) }
     var scheduling by remember { mutableStateOf<Workout?>(null) }
@@ -98,7 +102,8 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
             FilterChip(monthView, { monthView = true }, label = { Text("Month") }, modifier = Modifier.testTag("plan-month-toggle"))
         }
         val entries = ui.adherence?.entries.orEmpty()
-        if (monthView) PlanCalendarSection(ui, today, onSchedule = onSchedule, onReschedule = onReschedule, onSkip = onSkip, onRecoveryWeek = onRecoveryWeek, onOpenActivity = onOpenActivity, onThresholds = onThresholds)
+        if (monthView) PlanCalendarSection(ui, today, onSchedule = onScheduleInPlan, onReschedule = onReschedule, onSkip = onSkip, onRecoveryWeek = onPlanRecovery,
+            onOpenActivity = onOpenActivity, onThresholds = onPlanThresholds, onCreatePlan = onCreatePlan)
         else if (entries.isEmpty()) EmptyState("Nothing scheduled", "Create a workout below, then schedule it on a day.")
         else {
             ui.adherence?.adherenceFraction?.let { Text("Adherence: %.0f%% of due sessions completed (%d completed, %d partial, %d missed)".format(it * 100, ui.adherence.completed, ui.adherence.partial, ui.adherence.missed) + if (ui.adherence.skipped > 0) ", ${ui.adherence.skipped} skipped" else "") }

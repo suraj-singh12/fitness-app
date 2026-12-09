@@ -26,6 +26,18 @@ data class SegmentDto(val index: Int, val startedAtMillis: Long, val endedAtMill
 data class PauseDto(val index: Int, val type: String, val startedAtMillis: Long, val endedAtMillis: Long?, val durationMillis: Long?)
 data class DiscontinuityDto(val atMillis: Long, val kind: String, val gapMillis: Long, val detail: String)
 data class TimingDto(val segments: List<SegmentDto> = emptyList(), val pauses: List<PauseDto> = emptyList(), val discontinuities: List<DiscontinuityDto> = emptyList())
+data class LapDto(val index: Int, val activeMillis: Long, val distanceMeters: Double)
+
+/** Absent training means a legacy sender. An explicit null RPE in a training object clears the rating. */
+data class ActivityTrainingDto(val sessionRpe: Int?, val laps: List<LapDto>? = null) {
+    init {
+        require(sessionRpe == null || sessionRpe in 1..10)
+        require(laps == null || laps.size <= 10_000 && laps.all {
+            it.index > 0 && it.activeMillis >= 0 && it.distanceMeters.isFinite() && it.distanceMeters >= 0
+        } && laps.zipWithNext().all { (a, b) -> a.index < b.index })
+    }
+}
+
 data class ProvenanceDto(val methodVersion: String, val parameters: Map<String, String>, val inputHash: String)
 
 data class SummaryDto(
@@ -51,7 +63,8 @@ data class ActivityDto(
     val summary: SummaryDto? = null,
     val timing: TimingDto = TimingDto(),
     val provenance: ProvenanceDto? = null,
-    val streams: List<StreamDto>? = null
+    val streams: List<StreamDto>? = null,
+    val training: ActivityTrainingDto? = null
 )
 
 /** A client change. [version] is the entity version the client is proposing, [baseVersion] the server version it last saw (0 for creation). */
@@ -112,6 +125,22 @@ object SyncContractJson {
         j.optLongOrNull("serverRevision"), j.optStringOrNull("reason"),
         j.optJSONObject("conflict")?.let { ConflictDto(ConflictWinner.valueOf(it.getString("winner")), md(it.getJSONObject("server")), md(it.getJSONObject("client"))) })
 
+    fun trainingJson(training: ActivityTrainingDto): JSONObject = JSONObject()
+        .put("sessionRpe", training.sessionRpe ?: JSONObject.NULL)
+        .putOpt("laps", training.laps?.let { laps -> JSONArray(laps.map {
+            JSONObject().put("index", it.index).put("activeMillis", it.activeMillis).put("distanceMeters", it.distanceMeters)
+        }) })
+
+    fun trainingFromJson(value: JSONObject): ActivityTrainingDto {
+        require(value.has("sessionRpe")) { "sessionRpe must be present in training" }
+        val rating = value.opt("sessionRpe")
+        require(rating == JSONObject.NULL || rating is Number && rating.toDouble() == rating.toInt().toDouble()) { "sessionRpe must be an integer or null" }
+        val laps = if (value.has("laps")) value.getJSONArray("laps").objects().map {
+            LapDto(it.getInt("index"), it.getLong("activeMillis"), it.getDouble("distanceMeters"))
+        } else null
+        return ActivityTrainingDto(if (rating is Number) rating.toInt() else null, laps)
+    }
+
     private fun activity(a: ActivityDto): JSONObject {
         val o = JSONObject().put("id", a.id).put("deviceId", a.deviceId).put("type", a.type).put("startedAtMillis", a.startedAtMillis).put("endedAtMillis", a.endedAtMillis)
             .putOpt("zoneOffsetSeconds", a.zoneOffsetSeconds).put("name", a.name ?: JSONObject.NULL).put("notes", a.notes ?: JSONObject.NULL)
@@ -127,6 +156,7 @@ object SyncContractJson {
             JSONObject().put("kind", s.kind.name).put("unit", s.unit).putOpt("source", s.source).put("tMillis", JSONArray(s.tMillis))
                 .put("values", JSONArray(s.values.map { it ?: JSONObject.NULL }))
         })) }
+        o.putOpt("training", a.training?.let(::trainingJson))
         return o
     }
 
@@ -146,7 +176,8 @@ object SyncContractJson {
             j.optJSONArray("streams")?.objects()?.map { s ->
                 val tm = s.getJSONArray("tMillis"); val vs = s.getJSONArray("values")
                 StreamDto(StreamKind.valueOf(s.getString("kind")), (0 until tm.length()).map { tm.getLong(it) }, (0 until vs.length()).map { if (vs.isNull(it)) null else vs.getDouble(it) }, s.optStringOrNull("source"), s.getString("unit"))
-            }
+            },
+            if (j.has("training")) trainingFromJson(j.getJSONObject("training")) else null
         )
     }
 }
