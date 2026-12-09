@@ -69,6 +69,21 @@ class PlanEditingViewModelTest {
         assertEquals("My plan", plan.name); assertEquals(setOf(LocalDate.of(2025, 6, 16)), plan.recoveryWeekStarts)
     }
 
+    @Test fun `marking and changing rules in one plan leaves the other intact`() {
+        val (c, vm) = seeded()
+        val second = TrainingPlan("p2", "Second plan", emptyList())
+        c.training.savePlan(second)
+        vm.refresh(); idle()
+        val rules = com.recoveredfitness.core.domain.RecoveryThresholds(4, 0.65, 0.85, 90)
+        vm.setThresholds(rules, "p2"); idle()
+        vm.setRecoveryWeek(today, true, "p2"); idle()
+        val plans = c.training.plans().associateBy { it.id }
+        assertEquals(rules, plans["p2"]?.recoveryThresholds)
+        assertEquals(setOf(LocalDate.of(2025, 6, 16)), plans["p2"]?.recoveryWeekStarts)
+        assertEquals(null, plans["p1"]?.recoveryThresholds)
+        assertTrue(plans["p1"]!!.recoveryWeekStarts.isEmpty())
+    }
+
     @Test fun `today finds the sessions missed in the last week and moving one removes it from the list`() {
         val (c, _) = seeded()
         val vm = TodayViewModel(c, { today }, zone, nowMillis)

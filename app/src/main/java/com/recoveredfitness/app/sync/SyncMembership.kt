@@ -44,9 +44,9 @@ class SyncMembership(private val database: RecoveredFitnessDatabase, private val
             withLocation = count("SELECT COUNT(*) $local AND EXISTS (SELECT 1 FROM activity_points p WHERE p.activity_id=a.id)"),
             withHeartRate = sensor("'heart_rate'"), withPowerOrCadence = sensor("'power','cadence'"),
             withNotes = count("SELECT COUNT(*) $local AND (a.notes IS NOT NULL AND a.notes<>'')"),
-            workouts = count("SELECT COUNT(*) FROM training_docs WHERE kind='workout' AND deleted=0 AND version=0"),
-            plans = count("SELECT COUNT(*) FROM training_docs WHERE kind='plan' AND deleted=0 AND version=0"),
-            hasGoal = count("SELECT COUNT(*) FROM goals WHERE version=0") > 0, hasProfile = count("SELECT COUNT(*) FROM athlete_profile WHERE version=0") > 0
+            workouts = count("SELECT COUNT(*) FROM training_docs WHERE owner='' AND kind='workout' AND deleted=0"),
+            plans = count("SELECT COUNT(*) FROM training_docs WHERE owner='' AND kind='plan' AND deleted=0"),
+            hasGoal = count("SELECT COUNT(*) FROM goals WHERE owner=''") > 0, hasProfile = count("SELECT COUNT(*) FROM athlete_profile WHERE owner=''") > 0
         )
     }
 

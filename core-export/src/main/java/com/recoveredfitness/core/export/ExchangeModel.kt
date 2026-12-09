@@ -52,7 +52,7 @@ data class ExchangeSample(
     val hasPosition: Boolean get() = latitudeDegrees != null
 }
 
-data class ExchangeLap(val startedAtMillis: Long, val elapsedMillis: Long, val distanceMeters: Double?, val calories: Int? = null)
+data class ExchangeLap(val startedAtMillis: Long, val elapsedMillis: Long, val distanceMeters: Double?, val calories: Int? = null, val timerMillis: Long = elapsedMillis)
 
 data class ExchangeActivity(
     val type: ActivityType,
@@ -101,15 +101,48 @@ object ExchangeMapper {
         }
         val s = activity.summary
         val laps = if (activity.laps.isNotEmpty()) {
-            // Laps marked by the athlete are measured in active time, so their start times ignore pauses: they are laid end to end from the start.
-            var start = s.startedAtMillis
-            activity.laps.sortedBy { it.index }.map { l -> ExchangeLap(start, l.activeMillis, l.distanceMeters).also { start += l.activeMillis } }
+            recordedLaps(activity)
         } else if (s.splits.isEmpty()) listOf(ExchangeLap(s.startedAtMillis, s.metrics.elapsedMillis, s.metrics.distanceMeters))
         else {
             var start = s.startedAtMillis
             s.splits.map { sp -> ExchangeLap(start, sp.durationMillis, sp.distanceMeters).also { start += sp.durationMillis } }
         }
         return ExchangeActivity(s.type, s.startedAtMillis, samples, laps, s.name)
+    }
+
+    private fun recordedLaps(activity: RecordedActivity): List<ExchangeLap> {
+        val summary = activity.summary
+        val pauses = activity.timing.pauses.mapNotNull { pause ->
+            val from = pause.startedAtMillis.coerceIn(summary.startedAtMillis, summary.endedAtMillis)
+            val to = (pause.endedAtMillis ?: summary.endedAtMillis).coerceIn(from, summary.endedAtMillis)
+            if (to > from) from to to else null
+        }.sortedBy { it.first }
+        var active = 0L
+        var start = summary.startedAtMillis
+        var pauseIndex = 0
+        var distance = 0.0
+        return buildList {
+            val ordered = activity.laps.sortedBy { it.index }
+            for ((index, lap) in ordered.withIndex()) {
+                val duration = lap.activeMillis.coerceIn(0, (summary.metrics.activeMillis - active).coerceAtLeast(0))
+                active += duration
+                var end = start + duration
+                while (pauseIndex < pauses.size && pauses[pauseIndex].first < end) {
+                    val (pausedAt, resumedAt) = pauses[pauseIndex++]
+                    end += (resumedAt - maxOf(pausedAt, start)).coerceAtLeast(0)
+                }
+                val last = index == ordered.lastIndex && active >= summary.metrics.activeMillis
+                end = if (last) summary.endedAtMillis else end.coerceIn(start, summary.endedAtMillis)
+                add(ExchangeLap(start, end - start, lap.distanceMeters, timerMillis = duration.coerceAtMost(end - start)))
+                start = end
+                distance += lap.distanceMeters
+            }
+            if (start < summary.endedAtMillis) {
+                val elapsed = summary.endedAtMillis - start
+                val activeTail = (summary.metrics.activeMillis - active).coerceIn(0, elapsed)
+                add(ExchangeLap(start, elapsed, (summary.metrics.distanceMeters - distance).coerceAtLeast(0.0), timerMillis = activeTail))
+            }
+        }
     }
 
     /** Heart rate, cadence and power of [samples] as stored sensor samples (one per non-null reading). */

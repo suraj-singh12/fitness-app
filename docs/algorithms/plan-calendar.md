@@ -14,15 +14,15 @@ A planned session is missed when its date has passed and no activity of the work
 
 ## Recovery weeks
 
-A week is a recovery week when its Monday is in `TrainingPlan.recoveryWeekStarts`. The athlete marks and unmarks weeks in the day detail. Marks are stored on the plan named "My plan", created when needed, and are removed from every plan when unmarked. The calendar labels the week with its planned minutes.
+Choose a plan in the month calendar. Its marks use Monday dates, and all four rule settings are saved on that plan. Existing plans without saved rules use the earlier device settings or the documented defaults. The calendar shows the selected plan’s sessions alongside all recorded activities.
 
-`RecoveryWeeks.suggest` offers an easier week for the current week when each of the three weeks before it had at least 60 recorded minutes and none was a recovery week. The suggestion states the average of those weeks and a target of 70% of it. `RecoveryWeeks.warning` reports a marked recovery week that still plans more than 85% of the average of the three build weeks before it. Accepting a suggestion only marks the week. The athlete changes the plan.
+The default suggestion uses the three consecutive prior weeks, each with at least 60 recorded moving minutes, and excludes marked recovery weeks. It suggests considering 70% of their average. The warning compares time planned on this plan with recent recorded moving time, using an 85% threshold. Workouts defined only by distance and activities tracked elsewhere can make the comparison incomplete. A blank history week supplies no evidence of training volume. Marking a recovery week does not rewrite the sessions.
 
-The three-weeks-then-an-easier-week pattern, the 70% target and the 85% warning limit are conventions of coaching practice and are engineering defaults, not results of a study. The rule does not know the athlete's age, fitness, illness or stress, and a week with no recording counts as untrained, not as rest by choice. Both are suggestions to be judged by the athlete.
+A meta-analysis of competitive tapering found that reducing training volume before a competition can improve performance while maintaining intensity and frequency. It does not validate a three-plus-one schedule, the 70% and 85% defaults, or moving minutes as an individualized measure of readiness. The defaults are editable planning heuristics. Independent coach review remains open. [Bosquet et al., 2007, PMID 17762369](https://pubmed.ncbi.nlm.nih.gov/17762369/)
 
 ## Storage and sync
 
-The plan document keeps its earlier shape. `skipped` is written on an entry only when true, and `recoveryWeeks` (a list of Monday dates) only when not empty, so plans written by older builds read unchanged and older builds ignore the new fields. They sync with the plan document (ADR 0014).
+The plan document keeps its earlier shape. `skipped` is written on an entry only when true, and `recoveryWeeks` (a list of Monday dates) only when not empty, so plans written by older builds read unchanged and older builds ignore the new fields. Optional `recoveryRules` carries the four thresholds. All three additions travel with the plan document (ADR 0014).
 
 ## Evidence
 

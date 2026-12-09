@@ -43,7 +43,10 @@ class ShellComposeTest {
     @get:Rule val rule = createComposeRule()
     private val host = FakeHost()
 
-    @After fun tearDown() { RecordingStateCenter.publish(RecordingSnapshot(RecordingState.IDLE), UiTestSupport.idleLive) }
+    @After fun tearDown() {
+        RecordingStateCenter.publishWorkout(null)
+        RecordingStateCenter.publish(RecordingSnapshot(RecordingState.IDLE), UiTestSupport.idleLive)
+    }
 
     private fun show(container: AppContainer = UiTestSupport.freshContainer(), dark: Boolean = false, tab: Tab = Tab.TODAY, sensors: com.recoveredfitness.app.ui.screens.LiveCadencePower? = null): AppContainer {
         rule.setContent { AppShell(container, host, null, dark, tab, ticking = false, sensors = sensors) }
@@ -259,8 +262,10 @@ class ShellComposeTest {
         rule.onNodeWithText("Record this").performScrollTo().performClick()
         rule.onNodeWithTag("record").assertIsDisplayed()
         rule.onNodeWithText("Start").performScrollTo().performClick()
-        assertTrue(host.calls.single().startsWith("start:RUN:"))
+        assertEquals("start:RUN:w1", host.calls.single())
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "s9"), UiTestSupport.idleLive)
+        val guide = com.recoveredfitness.core.domain.WorkoutGuidance(c.training.workout("w1")!!.expandedSteps()).update(0.0, 0.0)
+        RecordingStateCenter.publishWorkout(com.recoveredfitness.app.recording.LiveWorkout("", guide, com.recoveredfitness.core.domain.TargetStatus.NO_TARGET))
         rule.waitForIdle()
         rule.onNodeWithText("Workout guidance").assertIsDisplayed()
         rule.onNodeWithText("Warm-up 10:00").assertIsDisplayed()

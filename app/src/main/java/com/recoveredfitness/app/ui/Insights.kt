@@ -6,6 +6,8 @@ import com.recoveredfitness.core.analytics.ActivityInsight
 import com.recoveredfitness.core.analytics.CriticalSpeedInsight
 import com.recoveredfitness.core.analytics.InsightInput
 import com.recoveredfitness.core.analytics.Insights
+import com.recoveredfitness.core.analytics.LoadSource
+import com.recoveredfitness.core.analytics.Sex
 import com.recoveredfitness.core.analytics.CriticalPowerInsight
 import com.recoveredfitness.core.analytics.Metric
 import com.recoveredfitness.core.analytics.NormalizedPowerResult
@@ -55,8 +57,7 @@ class InsightsRepository(private val c: AppContainer) {
 }
 
 data class InsightsUi(
-    val loaded: Boolean = false, val load: TrainingLoadInsight? = null, val board: PersonalBestBoard? = null, val critical: CriticalSpeedInsight? = null,
-    val hrMaxKnown: Boolean = false,
+    val loaded: Boolean = false, val loads: Map<LoadSource, TrainingLoadInsight> = emptyMap(), val board: PersonalBestBoard? = null, val critical: CriticalSpeedInsight? = null,
     val powerBoard: PowerBestBoard? = null, val criticalPower: CriticalPowerInsight? = null, val races: RacePredictions? = null,
     val totals: com.recoveredfitness.core.recording.HistoryStatistics? = null,
     val weekly: List<com.recoveredfitness.core.recording.PeriodProgress> = emptyList(),
@@ -70,11 +71,18 @@ class InsightsViewModel(private val c: AppContainer, private val today: () -> Lo
 
     fun refresh() = viewModelScope.launch {
         val ui = withContext(c.io) {
-            val all = c.insights.inputs(); val hrMax = c.insights.hrMax()
+            val all = c.insights.inputs()
+            val profile = c.profile.load()
+            val sex = Sex.entries.firstOrNull { it.name == profile.sex }
+            val date = today()
+            val loads = LoadSource.entries.associateWith { source ->
+                Insights.trainingLoad(all, date, zone, profile.maxHeartRate?.toDouble(), source = source,
+                    hrRest = profile.restingHeartRate?.toDouble(), sex = sex)
+            }
             val board = c.insights.board(all)
             val summaries = c.activities.listActivities()
             val powerBoard = Insights.powerBests(all)
-            InsightsUi(true, Insights.trainingLoad(all, today(), zone, hrMax), board, Insights.criticalSpeed(board), hrMax != null,
+            InsightsUi(true, loads, board, Insights.criticalSpeed(board),
                 powerBoard, Insights.criticalPower(powerBoard), Insights.racePredictions(board),
                 com.recoveredfitness.core.recording.TrainingAnalytics.history(summaries),
                 com.recoveredfitness.core.recording.TrainingAnalytics.weekly(summaries, zone).takeLast(4),
@@ -88,5 +96,6 @@ class InsightsViewModel(private val c: AppContainer, private val today: () -> Lo
 /** What the detail screen shows for one activity beyond its summary. */
 data class AnalysisUi(
     val insight: ActivityInsight, val records: List<PersonalRecord>? = null,
-    val hrZones: Metric<ZoneBreakdown>? = null, val powerZones: Metric<ZoneBreakdown>? = null, val normalizedPower: Metric<NormalizedPowerResult>? = null
+    val hrZones: Metric<ZoneBreakdown>? = null, val powerZones: Metric<ZoneBreakdown>? = null, val normalizedPower: Metric<NormalizedPowerResult>? = null,
+    val gradeAdjustedPace: Metric<Double>? = null
 )

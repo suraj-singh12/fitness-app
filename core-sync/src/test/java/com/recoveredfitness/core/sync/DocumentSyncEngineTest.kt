@@ -152,13 +152,15 @@ class DocumentSyncEngineTest {
         assertTrue(r.notes.single().contains("""{"maxHeartRate":190}"""))
     }
 
-    @Test fun `an edit of a document deleted on another device restores it`() {
+    @Test fun `an edit of a document deleted on another device is kept for explicit recovery`() {
         store.put(DocKinds.PLAN, "p1", "Base"); run()
         server.deleteDocument(DocKinds.PLAN, "p1")
         store.rows[DocKinds.PLAN to "p1"]!!.apply { name = "Base edited"; dirty = true }
         val r = run()
-        assertEquals(1, r.pushed); assertFalse(server.docs[DocKinds.PLAN to "p1"]!!.deleted); assertEquals("Base edited", server.docs[DocKinds.PLAN to "p1"]!!.name)
-        assertTrue(r.notes.single().contains("restored"))
+        assertEquals(0, r.pushed)
+        assertTrue(server.docs[DocKinds.PLAN to "p1"]!!.deleted)
+        assertTrue(store.isDirty(DocKinds.PLAN, "p1"))
+        assertEquals(SyncOutcome.FAILED_PERMANENTLY_SOME, r.outcome)
     }
 
     @Test fun `a dirty local document is not overwritten by pull`() {

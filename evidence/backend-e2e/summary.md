@@ -1,6 +1,6 @@
 # Backend end to end run
 
-Date: 2026-12-08 02:17Z. Revision: 64fa4b6 (working tree). Host: Linux-6.1.190-237.442.amzn2023.x86_64-x86_64-with-glibc2.34, 8 CPUs. postgres (PostgreSQL) 16.2.
+Date: 2026-12-09 02:02Z. Revision: e6ba266 (working tree). Host: Linux-6.18.64-x86_64-with-glibc2.41, 5 CPUs. postgres (PostgreSQL) 16.2.
 Method: `scripts/backend-e2e.sh` starts a real PostgreSQL (fsync on), runs the `:backend:installDist` distribution against it and drives it over HTTP with `scripts/backend_e2e.py`.
 
 Result: **114 passed, 0 failed** of 114 checks.

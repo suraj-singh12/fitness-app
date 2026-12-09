@@ -55,18 +55,22 @@ object TrainingLoad {
         }
     }
 
-    /** Banister TRIMP (Banister 1991): sum of minutes * HRr * 0.64 * exp(b * HRr), b = 1.92 (male) or 1.67 (female). */
+    const val BANISTER_VERSION = "banister-segment/2"
+
+    /** Segment-weighted adaptation of Banister TRIMP, with the published coefficient pairs. */
     fun banisterTrimp(hr: List<Seg>, windowSec: Double, hrRest: Double?, hrMax: Double?, sex: Sex?, minCoverage: Double = 0.8): Metric<Double> {
-        val missing = listOfNotNull("hrRest".takeIf { hrRest == null }, "hrMax".takeIf { hrMax == null }, "sex".takeIf { sex == null })
+        val missing = listOfNotNull("resting heart rate".takeIf { hrRest == null }, "maximum heart rate".takeIf { hrMax == null }, "profile coefficient selection".takeIf { sex == null })
         if (missing.isNotEmpty()) return Metric.Insufficient("Banister TRIMP needs athlete parameters", missing)
-        if (hrMax!! <= hrRest!!) return insufficient("hrMax must exceed hrRest", "valid hrMax")
+        if (!hrMax!!.isFinite() || !hrRest!!.isFinite() || hrRest <= 0.0 || hrMax <= hrRest)
+            return insufficient("maximum heart rate must exceed a positive resting heart rate", "valid heart rates")
         val b = if (sex == Sex.MALE) 1.92 else 1.67
+        val multiplier = if (sex == Sex.MALE) 0.64 else 0.86
         return gated(hr, windowSec, minCoverage, "heart rate") { cov ->
             val v = hr.sumOf { s ->
                 val r = ((s.a - hrRest) / (hrMax - hrRest)).coerceIn(0.0, 1.0)
-                s.length / 60.0 * r * 0.64 * exp(b * r)
+                s.length / 60.0 * r * multiplier * exp(b * r)
             }
-            Metric.Value(v, Quality(cov, confidenceFromCoverage(cov), VERSION, listOf("sex-specific coefficient b=$b")))
+            Metric.Value(v, Quality(cov, confidenceFromCoverage(cov), BANISTER_VERSION, listOf("Segment-weighted heart-rate reserve using the current athlete profile.")))
         }
     }
 

@@ -14,13 +14,16 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.recoveredfitness.app.ui.AppActivity
+import com.recoveredfitness.app.RecoveredFitnessApplication
+import com.recoveredfitness.app.sync.SyncSettings
+import com.recoveredfitness.app.data.TrainingStore
+import com.recoveredfitness.core.domain.LiveValues
 import com.recoveredfitness.app.R
 import com.recoveredfitness.app.RecordingChannels
 import com.recoveredfitness.app.data.ActivityStore
 import com.recoveredfitness.app.data.RecordingCheckpointStore
 import com.recoveredfitness.app.data.RecoveredFitnessDatabase
 import com.recoveredfitness.app.data.RecoveryDiagnosticsStore
-import com.recoveredfitness.app.data.RecoveryResult
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.LocationQuality
@@ -39,25 +42,78 @@ import com.recoveredfitness.core.recording.RecordingState
  * back to the main thread through [main]. The service stays in the foreground until finalization has finished.
  */
 class RecordingService : Service(), LocationListener {
-    private val database by lazy { RecoveredFitnessDatabase(this) }
+    private val databaseDelegate = lazy { RecoveredFitnessDatabase(this) }
+    private val database by databaseDelegate
     private val controller by lazy {
         RecordingController(RecordingCheckpointStore(database), ActivityStore(database), RecoveryDiagnosticsStore(database), SystemRecordingClock(this),
             onActivitySaved = { id -> com.recoveredfitness.app.sync.SyncCoordinator.from(this, database).onActivitySaved(id) })
     }
-    private val worker = RecordingWorker(onTaskFailure = { RecordingStateCenter.postNotice("Recording storage error: ${it.message}") })
     private val main = Handler(Looper.getMainLooper())
     private var locationManager: LocationManager? = null
-    @Volatile private var recoveryResult: RecoveryResult = RecoveryResult.None
     private var tracking = false
+    private var destroyed = false
     private var finished = false // main thread only: no notification refresh once the service is finishing
     private var droppedNotified = false // main thread only
     private var autoPause: AutoPauseDetector? = null // worker thread only
-    @Volatile private var autoPausedNow = false
     private val prefs by lazy { RecordingPrefs(this) }
+
+    private val cuePlayback = WorkoutCuePlayback(this)
+    private val syncSettings by lazy { SyncSettings(this) }
+    private var guidanceGeneration = 0
+
+    // Schedule the next tick only after the worker returns, so a storage stall cannot pile up timer commands.
+    private val cueTick = object : Runnable {
+        override fun run() {
+            val generation = guidanceGeneration
+            worker.command {
+                val update = runCatching { controller.updateWorkout(workoutValues()) }.getOrElse {
+                    reportFailure(it)
+                    null
+                }
+                val scheduled = controller.isActive && controller.hasWorkout
+                main.post { if (generation == guidanceGeneration) publishWorkout(update, scheduled) }
+            }
+        }
+    }
+
+    private fun workoutValues(): LiveValues {
+        val clock = System.currentTimeMillis()
+        val client = (application as? RecoveredFitnessApplication)?.sensorClient
+        val hr = client?.measurement?.value?.takeIf { clock - it.timestampMillis in 0..10_000L }?.measurement?.heartRateBpm
+        val power = client?.live?.value?.takeIf { clock - it.timestampMillis in 0..10_000L }?.powerWatts
+        val pace = controller.snapshot.points.lastOrNull()?.takeIf { clock - it.timestampMillis in 0..10_000L }
+            ?.sensorSpeedMetersPerSecond?.takeIf { it > 0.3f }?.let { 1000.0 / it }
+        return LiveValues(hr, pace, power)
+    }
+
+    private fun publishWorkout(update: WorkoutUpdate?, scheduled: Boolean) {
+        if (finished) return
+        val visible = update?.takeIf { it.live.owner == syncSettings.documentOwner() }
+        RecordingStateCenter.publishWorkout(visible?.live)
+        val cue = visible?.cue
+        if (cue != null && prefs.cues && RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING) {
+            cuePlayback.play(cue.message, prefs.spokenCues)
+        }
+        if (scheduled) main.postDelayed(cueTick, 1_000)
+    }
+
+    private fun startWorkoutTicks() {
+        guidanceGeneration++
+        if (prefs.cues && prefs.spokenCues) cuePlayback.prepareSpeech()
+        main.removeCallbacks(cueTick)
+        main.post(cueTick)
+    }
+
+    private fun endWorkout() {
+        guidanceGeneration++
+        main.removeCallbacks(cueTick)
+        cuePlayback.close()
+        RecordingStateCenter.publishWorkout(null)
+    }
 
     override fun onCreate() {
         super.onCreate()
-        worker.command { recoveryResult = controller.recover() }
+        worker.command { controller.recover() }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -65,13 +121,30 @@ class RecordingService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> startRecording(intent)
-            ACTION_PAUSE -> worker.command { if (controller.pause()) { autoPause?.onManualStateChange(); autoPausedNow = false; updateNotification() } }
-            ACTION_RESUME -> worker.command { if (controller.resume()) { autoPause?.onManualStateChange(); autoPausedNow = false; updateNotification() } }
+            ACTION_PAUSE -> setPaused(true)
+            ACTION_RESUME -> setPaused(false)
             ACTION_STOP -> stopRecording()
             ACTION_DISCARD -> discardRecording(intent.getBooleanExtra(EXTRA_CONFIRMED, false))
             null -> resumeAfterRestart()
         }
         return START_STICKY
+    }
+
+    private fun setPaused(paused: Boolean) {
+        worker.command {
+            val changed = if (paused) controller.pause() else controller.resume()
+            if (changed) autoPause = null
+            val active = controller.isActive
+            val guided = active && controller.hasWorkout
+            main.post {
+                if (destroyed || finished) return@post
+                if (!active) { finish(); return@post }
+                if (changed && paused) cuePlayback.pause()
+                startForeground(1, notification(statusText()))
+                if (guided && guidanceGeneration == 0) startWorkoutTicks()
+                restoreLocationUpdates()
+            }
+        }
     }
 
     /** Sticky restart delivers a null intent: re-enter the foreground and resume location updates for the restored recording. */
@@ -80,13 +153,14 @@ class RecordingService : Service(), LocationListener {
         worker.command {
             // Recovery was queued first in onCreate, so the controller already holds the restored recording here.
             val active = runCatching { controller.isActive }.getOrElse { reportFailure(it); false }
+            val guided = active && controller.hasWorkout
             if (!active) main.post { finish() }
             else main.post {
+                if (destroyed) return@post
                 finished = false
                 startForeground(1, notification(statusText()))
-                if (RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING && !beginLocationUpdates()) {
-                    RecordingStateCenter.postNotice("Location updates could not be resumed after the restart. Open the app to stop or resume the recording.")
-                }
+                if (guided) startWorkoutTicks()
+                restoreLocationUpdates()
             }
         }
     }
@@ -98,13 +172,28 @@ class RecordingService : Service(), LocationListener {
         }
         val type = ActivityType.parse(intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "RUN").takeIf { it.recordable } ?: ActivityType.RUN
         enterForegroundNow("Starting recording")
+        val owner = intent.getStringExtra(EXTRA_WORKOUT_OWNER).orEmpty()
+        val workoutId = intent.getStringExtra(EXTRA_WORKOUT_ID)
         worker.command {
-            val ok = runCatching { controller.isActive || controller.start(type) }.getOrElse { reportFailure(it); false }
+            val wasActive = controller.isActive
+            val ok = wasActive || runCatching {
+                val workout = if (workoutId != null && owner == syncSettings.documentOwner()) {
+                    TrainingStore(database, owner = { owner }).workout(workoutId)?.takeIf { it.sport == type }
+                } else null
+                if (workoutId != null && workout == null) {
+                    RecordingStateCenter.postNotice("The selected workout is unavailable. Recording started without guidance.")
+                }
+                controller.start(type, workout?.let { RecordingWorkout(it, owner) })
+            }.getOrElse { reportFailure(it); false }
+            val guided = ok && controller.hasWorkout
             main.post {
+                if (destroyed) return@post
                 if (!ok) { finish(); return@post }
                 finished = false
+                if (guided) startWorkoutTicks()
                 startForeground(1, notification(statusText()))
-                if (RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING && !beginLocationUpdates()) {
+                if (wasActive) restoreLocationUpdates()
+                else if (!beginLocationUpdates()) {
                     RecordingStateCenter.postNotice("Recording not started: no location provider is enabled")
                     worker.command { controller.discard(confirmed = true); main.post { finish() } }
                 }
@@ -122,6 +211,14 @@ class RecordingService : Service(), LocationListener {
     }
 
     private fun reportFailure(t: Throwable) = RecordingStateCenter.postNotice("Recording storage error: ${t.message}")
+
+    private fun restoreLocationUpdates() {
+        val restored = RecordingStateCenter.snapshot.value
+        val needsLocation = restored.state == RecordingState.RECORDING || (prefs.autoPause && restored.pausedByAuto())
+        if (needsLocation && !beginLocationUpdates()) {
+            RecordingStateCenter.postNotice("Location updates could not be resumed. Open the app to stop or resume the recording.")
+        }
+    }
 
     private fun beginLocationUpdates(): Boolean {
         if (tracking) return true
@@ -146,7 +243,9 @@ class RecordingService : Service(), LocationListener {
 
     /** Main thread. Ends location updates, removes the notification and stops the service. */
     private fun finish() {
+        if (destroyed) return
         finished = true
+        endWorkout()
         endLocationUpdates()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -194,11 +293,13 @@ class RecordingService : Service(), LocationListener {
 
     /** Worker thread. */
     private fun processLocation(point: GeoPoint, receivedAtMillis: Long, speed: Double?) {
-        handleAutoPause(point, speed)
-        // Paused, idle and stopped recordings never persist samples; the controller enforces it as well.
-        if (controller.snapshot.state != RecordingState.RECORDING) return
         val assessment = LocationQualityGate.assess(point.timestampMillis, receivedAtMillis, point.horizontalAccuracyMeters)
-        if (assessment.quality == LocationQuality.REJECTED) return
+        if (assessment.quality == LocationQuality.REJECTED) {
+            autoPause = null
+            return
+        }
+        handleAutoPause(point, speed)
+        if (controller.snapshot.state != RecordingState.RECORDING) return
         controller.onSample(point)
         updateNotification()
     }
@@ -208,20 +309,37 @@ class RecordingService : Service(), LocationListener {
         if (!prefs.autoPause) { autoPause = null; return }
         val state = controller.snapshot.state
         if (state != RecordingState.RECORDING && state != RecordingState.PAUSED) return
-        val detector = autoPause ?: AutoPauseDetector(AutoPauseConfig.forActivity(controller.snapshot.activityType ?: ActivityType.OTHER)).also { autoPause = it }
+        val snapshot = controller.snapshot
+        if (state == RecordingState.PAUSED && !snapshot.pausedByAuto()) {
+            autoPause = null
+            return
+        }
+        val detector = autoPause ?: AutoPauseDetector(
+            AutoPauseConfig.forActivity(snapshot.activityType ?: ActivityType.OTHER), snapshot.pausedByAuto()
+        ).also { autoPause = it }
         val decision = detector.onSample(point.timestampMillis, speed, point.horizontalAccuracyMeters, state == RecordingState.RECORDING)
-        autoPausedNow = detector.isAutoPaused
-        when (decision) {
-            AutoPauseDecision.PAUSE -> if (controller.pause(PauseType.AUTO)) updateNotification()
-            AutoPauseDecision.RESUME -> if (controller.resume()) updateNotification()
-            AutoPauseDecision.NONE -> Unit
+        try {
+            when (decision) {
+                AutoPauseDecision.PAUSE -> if (controller.pause(PauseType.AUTO)) {
+                    main.post { cuePlayback.pause() }
+                    updateNotification()
+                }
+                AutoPauseDecision.RESUME -> if (controller.resume()) updateNotification()
+                AutoPauseDecision.NONE -> Unit
+            }
+        } catch (error: Exception) {
+            autoPause = null
+            throw error
         }
     }
+
+    private fun com.recoveredfitness.core.recording.RecordingSnapshot.pausedByAuto(): Boolean =
+        state == RecordingState.PAUSED && pauses.lastOrNull()?.let { it.type == PauseType.AUTO && it.durationMillis == null } == true
 
     /** Main thread only: reads the published state, never the controller. */
     private fun statusText(): String {
         val snapshot = RecordingStateCenter.snapshot.value
-        return (if (snapshot.state == RecordingState.PAUSED) (if (autoPausedNow) "Auto-paused" else "Recording paused") else "Recording active") + " • ${snapshot.points.size} samples"
+        return (if (snapshot.state == RecordingState.PAUSED) (if (snapshot.pausedByAuto()) "Auto-paused" else "Recording paused") else "Recording active") + " • ${snapshot.points.size} samples"
     }
 
     /** Callable from any thread; the notification is built and posted on the main thread. */
@@ -256,16 +374,23 @@ class RecordingService : Service(), LocationListener {
     }
 
     override fun onDestroy() {
+        destroyed = true
+        finished = true
+        endWorkout()
         endLocationUpdates()
-        worker.shutdown()
+        worker.command { if (databaseDelegate.isInitialized()) database.close() }
         super.onDestroy()
     }
 
     companion object {
+        // Drain an instance's pending writes before the replacement instance reads the same database.
+        private val worker = RecordingWorker(onTaskFailure = { RecordingStateCenter.postNotice("Recording storage error: ${it.message}") })
         const val ACTION_START = "com.recoveredfitness.app.recording.START"
         const val ACTION_PAUSE = "com.recoveredfitness.app.recording.PAUSE"
         const val ACTION_RESUME = "com.recoveredfitness.app.recording.RESUME"
         const val ACTION_STOP = "com.recoveredfitness.app.recording.STOP"
+        const val EXTRA_WORKOUT_ID = "workout_id"
+        const val EXTRA_WORKOUT_OWNER = "workout_owner"
         const val EXTRA_ACTIVITY_TYPE = "com.recoveredfitness.app.recording.EXTRA_ACTIVITY_TYPE"
         const val ACTION_DISCARD = "com.recoveredfitness.app.recording.DISCARD"
         const val EXTRA_CONFIRMED = "com.recoveredfitness.app.recording.EXTRA_CONFIRMED"

@@ -88,7 +88,7 @@ object FitExchange {
         laps.forEachIndexed { i, lap ->
             val hrs = activity.lapSamples(lap).mapNotNull { it.heartRateBpm }
             w.header(2); w.u32(fitTime(lap.startedAtMillis + lap.elapsedMillis)); w.u32(fitTime(lap.startedAtMillis))
-            w.u32(lap.elapsedMillis); w.u32(lap.elapsedMillis) // total_elapsed_time and total_timer_time, scale 1000 (milliseconds)
+            w.u32(lap.elapsedMillis); w.u32(lap.timerMillis) // total_elapsed_time and total_timer_time, scale 1000 (milliseconds)
             w.u32(lap.distanceMeters?.let { Math.round(it * 100.0).coerceIn(0L, INVALID_U32 - 1) } ?: INVALID_U32)
             w.u16(lap.calories ?: INVALID_U16)
             w.u8(if (hrs.isEmpty()) INVALID_U8 else Math.round(hrs.average()).toInt()); w.u8(if (hrs.isEmpty()) INVALID_U8 else hrs.max())
@@ -96,16 +96,17 @@ object FitExchange {
         }
         // session
         val totalMillis = (endMillis - activity.startedAtMillis).coerceAtLeast(0)
+        val timerMillis = laps.sumOf { it.timerMillis }.coerceAtMost(totalMillis)
         val distance = laps.mapNotNull { it.distanceMeters }.takeIf { it.isNotEmpty() }?.sum()
         w.definition(3, MSG_SESSION, listOf(Field(253, 4, BT_UINT32), Field(2, 4, BT_UINT32), Field(7, 4, BT_UINT32), Field(8, 4, BT_UINT32), Field(9, 4, BT_UINT32),
             Field(5, 1, BT_ENUM), Field(6, 1, BT_ENUM), Field(25, 2, BT_UINT16), Field(26, 2, BT_UINT16), Field(254, 2, BT_UINT16)))
-        w.header(3); w.u32(endFit); w.u32(startFit); w.u32(totalMillis); w.u32(totalMillis)
+        w.header(3); w.u32(endFit); w.u32(startFit); w.u32(totalMillis); w.u32(timerMillis)
         w.u32(distance?.let { Math.round(it * 100.0).coerceIn(0L, INVALID_U32 - 1) } ?: INVALID_U32)
         val (fitSport, fitSubSport) = SportMapping.toFit(activity.type)
         w.u8(fitSport); w.u8(fitSubSport); w.u16(0); w.u16(laps.size); w.u16(0)
         // activity
         w.definition(4, MSG_ACTIVITY, listOf(Field(253, 4, BT_UINT32), Field(0, 4, BT_UINT32), Field(1, 2, BT_UINT16), Field(2, 1, BT_ENUM)))
-        w.header(4); w.u32(endFit); w.u32(totalMillis); w.u16(1); w.u8(0)
+        w.header(4); w.u32(endFit); w.u32(timerMillis); w.u16(1); w.u8(0)
 
         val body = w.data.toByteArray()
         val header = ByteBuffer.allocate(14).order(ByteOrder.LITTLE_ENDIAN).apply {
@@ -184,7 +185,7 @@ object FitExchange {
                         if (pos) (lat!! / SEMICIRCLES_PER_DEGREE).coerceIn(-90.0, 90.0) else null, if (pos) (lon!! / SEMICIRCLES_PER_DEGREE).coerceIn(-180.0, 180.0) else null,
                         values[2]?.let { it / 5.0 - 500.0 }, values[3]?.toInt(), values[4]?.toInt(), values[7]?.toInt(), values[5]?.let { it / 100.0 })
                 }
-                MSG_LAP -> { val s = values[2]; val e = values[7]; if (s != null && e != null) laps += ExchangeLap(unixMillis(s), e, values[9]?.let { it / 100.0 }, values[11]?.toInt()?.takeIf { it > 0 }) }
+                MSG_LAP -> { val s = values[2]; val e = values[7]; if (s != null && e != null) laps += ExchangeLap(unixMillis(s), e, values[9]?.let { it / 100.0 }, values[11]?.toInt()?.takeIf { it > 0 }, values[8] ?: e) }
                 MSG_SESSION -> { if (sport == null) { sport = values[5]?.toInt(); subSport = values[6]?.toInt() }; values[2]?.let { startedFit = it } }
             }
         }

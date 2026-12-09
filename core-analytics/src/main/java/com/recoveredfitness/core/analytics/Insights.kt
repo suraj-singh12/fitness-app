@@ -42,7 +42,7 @@ class InsightInput(
 }
 
 /** Which input a day's load came from, so the screen can say how the number was produced. */
-enum class LoadSource { SESSION_RPE, EDWARDS_TRIMP }
+enum class LoadSource { SESSION_RPE, EDWARDS_TRIMP, BANISTER_TRIMP }
 
 data class ActivityLoad(val activityId: String, val date: LocalDate, val value: Double, val source: LoadSource)
 
@@ -99,53 +99,59 @@ data class RacePredictions(val predictions: List<RacePrediction>, val note: Stri
  * reason is returned for the screen to show. Nothing is estimated from absent inputs (docs/algorithms/training-analytics.md).
  */
 object Insights {
-    const val VERSION = "insights/2"
+    const val VERSION = "insights/3"
     const val STREAM_MAX_GAP_SEC = 5.0
     /** Distance efforts are searched for sports that move on foot. A ride's best distance times are not offered here. */
     val EFFORT_FAMILIES = setOf(ActivityType.RUN, ActivityType.WALK, ActivityType.HIKE)
     val CRITICAL_SPEED_DISTANCES = listOf(1000.0, 1609.344, 3000.0, 5000.0)
 
     private fun hrSegments(a: InsightInput): List<Seg> {
-        val samples = a.heartRates().sortedBy { it.timestampMillis }.map { Sample((it.timestampMillis - a.startedAtMillis) / 1000.0, it.value) }
+        val samples = a.heartRates().sortedBy { it.timestampMillis }
+            .map { Sample((it.timestampMillis - a.startedAtMillis) / 1000.0, it.value.takeIf { bpm -> bpm.isFinite() && bpm > 0.0 }) }
             .distinctBy { it.tSec }.filter { it.tSec >= 0 }
         if (samples.isEmpty()) return emptyList()
         return Streams.subtract(Streams.segments(samples, STREAM_MAX_GAP_SEC, a.elapsedSec), a.pauseRanges())
     }
 
-    /** Load of one activity: the athlete's session RPE when given, otherwise Edwards TRIMP from heart rate, otherwise insufficient with the reasons. */
-    fun activityLoad(a: InsightInput, hrMax: Double?): Metric<Pair<Double, LoadSource>> {
-        TrainingLoad.sessionRpe(a.sessionRpe?.toDouble(), a.activeSec).let { if (it is Metric.Value) return Metric.Value(it.value to LoadSource.SESSION_RPE, it.quality) }
-        if (hrMax == null) return Metric.Insufficient("no session RPE and no maximum heart rate set in your profile", listOf("rpe or hrMax"))
-        val hr = hrSegments(a)
-        if (hr.isEmpty()) return Metric.Insufficient("no session RPE and no heart rate recorded", listOf("rpe or heart rate"))
-        return when (val t = TrainingLoad.edwardsTrimp(hr, a.activeSec, hrMax)) {
-            is Metric.Value -> Metric.Value(t.value to LoadSource.EDWARDS_TRIMP, t.quality)
-            is Metric.Insufficient -> Metric.Insufficient("no session RPE and " + t.reason, t.missing)
+    /** All activity loads in one trend use the same model. */
+    fun activityLoad(a: InsightInput, source: LoadSource, hrMax: Double?, hrRest: Double? = null, sex: Sex? = null): Metric<Double> =
+        when (source) {
+            LoadSource.SESSION_RPE -> TrainingLoad.sessionRpe(a.sessionRpe?.toDouble(), a.activeSec)
+            LoadSource.EDWARDS_TRIMP -> TrainingLoad.edwardsTrimp(
+                if (hrMax == null) emptyList() else hrSegments(a), a.activeSec, hrMax
+            )
+            LoadSource.BANISTER_TRIMP -> TrainingLoad.banisterTrimp(
+                if (hrMax == null || hrRest == null || sex == null) emptyList() else hrSegments(a),
+                a.activeSec, hrRest, hrMax, sex
+            )
         }
-    }
 
     /**
      * ATL (tau 7 d), CTL (tau 42 d), monotony and strain over the last [windowDays] days ending [today].
      *
-     * A day is Load when it has an activity with a known load, Rest when it falls after the first tracked day and has no activity at all,
-     * and unknown otherwise: days before tracking began, and days whose only activities have no usable load. The rest-day rule assumes
+     * A day is Load when every activity has known load, Rest when it falls after the first tracked day and has no activity at all,
+     * and unknown otherwise. The rest-day rule assumes
      * that an activity done without recording does not exist, which the screen states.
      */
-    fun trainingLoad(activities: List<InsightInput>, today: LocalDate, zone: ZoneId, hrMax: Double?, windowDays: Int = 120): TrainingLoadInsight {
+    fun trainingLoad(
+        activities: List<InsightInput>, today: LocalDate, zone: ZoneId, hrMax: Double?, windowDays: Int = 120,
+        source: LoadSource = LoadSource.SESSION_RPE, hrRest: Double? = null, sex: Sex? = null
+    ): TrainingLoadInsight {
         val from = today.minusDays(windowDays - 1L)
         fun dayOf(a: InsightInput) = Instant.ofEpochMilli(a.startedAtMillis).atZone(zone).toLocalDate()
         val inWindow = activities.filter { dayOf(it) in from..today }
         val loads = ArrayList<ActivityLoad>(); val without = ArrayList<InsightInput>()
         inWindow.forEach { a ->
-            when (val l = activityLoad(a, hrMax)) {
-                is Metric.Value -> loads += ActivityLoad(a.id, dayOf(a), l.value.first, l.value.second)
+            when (val l = activityLoad(a, source, hrMax, hrRest, sex)) {
+                is Metric.Value -> loads += ActivityLoad(a.id, dayOf(a), l.value, source)
                 is Metric.Insufficient -> without += a
             }
         }
         val activityDays = inWindow.map(::dayOf).toSet()
         val firstActivity = activities.minOfOrNull(::dayOf)
         val firstTracked: LocalDate? = firstActivity?.let { if (it.isBefore(from)) from else it }
-        val byDay = loads.groupBy { it.date }.mapValues { (_, l) -> l.sumOf { it.value } }
+        val incompleteDays = without.mapTo(HashSet(), ::dayOf)
+        val byDay = loads.filter { it.date !in incompleteDays }.groupBy { it.date }.mapValues { (_, l) -> l.sumOf { it.value } }
         val history = HashMap<LocalDate, DayLoad>()
         if (firstTracked != null) {
             var d: LocalDate = firstTracked
@@ -157,14 +163,14 @@ object Insights {
             }
         }
         if (byDay.isEmpty()) {
-            val why = if (inWindow.isEmpty()) "no activities in the last $windowDays days" else "none of the ${inWindow.size} activities has a session RPE or usable heart rate"
-            val none = Metric.Insufficient(why, listOf("rpe or heart rate"))
+            val why = if (inWindow.isEmpty()) "no activities in the last $windowDays days" else "no complete training day for this load method"
+            val none = Metric.Insufficient(why, emptyList())
             return TrainingLoadInsight(none, none, null, null, null, none, loads, without, firstTracked, windowDays)
         }
         val acute = LoadTrends.ewma(history, from, today, LoadTrends.ACUTE_TAU_DAYS)
         val chronic = LoadTrends.ewma(history, from, today, LoadTrends.CHRONIC_TAU_DAYS)
-        val a = (acute as? Metric.Value)?.value?.points?.lastOrNull()?.value
-        val c = (chronic as? Metric.Value)?.value?.points?.lastOrNull()?.value
+        val a = (acute as? Metric.Value)?.value?.points?.lastOrNull()?.takeUnless { it.status == DayStatus.UNKNOWN }?.value
+        val c = (chronic as? Metric.Value)?.value?.points?.lastOrNull()?.takeUnless { it.status == DayStatus.UNKNOWN }?.value
         return TrainingLoadInsight(acute, chronic, a, c, if (a != null && c != null) c - a else null, LoadTrends.monotonyStrain(history, today), loads, without, firstTracked, windowDays)
     }
 

@@ -11,7 +11,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <table>
 <tr><td>Capability</td><td>Implementation</td><td>Screen</td><td>Test</td><td>Gap</td></tr>
 <tr><td>Session RPE</td><td>`TrainingLoad.sessionRpe`, `RpeScale`</td><td>Finish dialog, activity detail chips `detail-rpe-N`, manual entry</td><td>`ShellComposeTest`, `InsightsComposeTest` rated run</td><td>none</td></tr>
-<tr><td>Heart rate load (Edwards TRIMP)</td><td>`TrainingLoad.edwardsTrimp`</td><td>Insights &quot;Recent loads&quot; with source</td><td>`InsightsTest`, `TrainingIntelligenceComposeTest` load chart test</td><td>Banister TRIMP is implemented but not used by any screen (OI-137)</td></tr>
+<tr><td>Heart-rate load</td><td>`TrainingLoad.edwardsTrimp`, `TrainingLoad.banisterTrimp`</td><td>Insights method chips and selected trend</td><td>`InsightsTest`, `InsightsComposeTest`</td><td>Requires valid profile inputs and sufficient samples</td></tr>
 <tr><td>Heart rate zones</td><td>`ZoneModel`, `Insights.heartRateZones`</td><td>You (zone table), activity detail &quot;Time in heart rate zones&quot; (`hr-zones`)</td><td>`TrainingIntelligenceComposeTest` zone tests, `TrainingIntelligenceTest`</td><td>zone fractions are the Edwards scheme, not individualised</td></tr>
 <tr><td>Power zones and normalized power</td><td>`Insights.powerZones`, `PowerMetrics.normalizedPower`</td><td>Activity detail (`power-zones`, `normalized-power`)</td><td>`TrainingIntelligenceComposeTest` power ride test</td><td>needs FTP for zones</td></tr>
 <tr><td>Acute and chronic load, fitness and fatigue trend</td><td>`LoadTrends.ewma`, `Insights.trainingLoad`</td><td>Insights load cards and interactive chart (`load-chart`)</td><td>`InsightsComposeTest`, `TrainingIntelligenceComposeTest`</td><td>descriptive trend only, not a readiness score</td></tr>
@@ -28,7 +28,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Goals</td><td>`GoalStore`</td><td>Training &quot;Weekly distance goal&quot;</td><td>`ShellComposeTest`</td><td>one goal type only</td></tr>
 <tr><td>Historical comparison</td><td>`TrainingAnalytics.weekly/monthly`, `weekComparison`</td><td>Insights totals (`weekly-comparison`)</td><td>`TrainingIntelligenceComposeTest`</td><td>compares the two most recent weeks with activities, no custom ranges</td></tr>
 <tr><td>Time in zones per activity</td><td>`Insights.heartRateZones/powerZones`</td><td>Activity detail zone bars</td><td>`TrainingIntelligenceComposeTest`</td><td>uses the profile&#x27;s current maximum and FTP, not the values at the time</td></tr>
-<tr><td>Grade-adjusted pace</td><td>not implemented</td><td>none</td><td>none</td><td>see `docs/algorithms/training-analytics.md`</td></tr>
+<tr><td>Grade-adjusted pace</td><td>`GradeAdjustedPace.estimate`</td><td>Outdoor run detail, Analysis</td><td>`GradeAdjustedPaceTest`</td><td>Terrain and elevation field calibration pending</td></tr>
 </table>
 <h2>Phone-only users (no strap, no power meter)</h2>
 <table>
@@ -54,7 +54,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 </table>
 <h2>Open gaps found by this audit</h2>
 <ul>
-<li>Banister TRIMP is not used by any screen. It needs resting heart rate and sex from the profile and an owner decision on which load source wins when both exist.</li>
+<li>Insights lets the athlete select one load model at a time. Banister needs resting and maximum heart rate and the profile coefficient choice.</li>
 <li>The week start is Monday everywhere (<code>PlanEdits.mondayOf</code>), and stored recovery weeks are keyed by Monday. A locale setting would need a migration of stored recovery weeks. Disclosed on screen, tracked in OI-141.</li>
 <li>Time in zones uses the current profile values, so changing the maximum heart rate changes past activities&#x27; zones.</li>
 <li>The personal best and power board read every track or power stream once per set of activities, in memory only.</li>

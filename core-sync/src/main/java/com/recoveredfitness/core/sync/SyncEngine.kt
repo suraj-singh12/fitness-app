@@ -202,30 +202,23 @@ object ActivityDtoMapper {
             activity.timing.discontinuities.map { DiscontinuityDto(it.atMillis, it.kind.name, it.gapMillis, it.detail) })
         val dto = ActivityDto(s.id, deviceId, s.type.name, s.startedAtMillis, s.endedAtMillis, zoneOffsetSeconds, s.name, s.notes, s.editedAtMillis ?: s.endedAtMillis, "",
             SummaryDto(m.elapsedMillis, m.movingMillis, m.activeMillis, m.distanceMeters, m.elevationGainMeters, m.elevationLossMeters), timing,
-            activity.provenance?.let { ProvenanceDto(it.methodVersion, it.parameters, it.inputHash) }, streams)
+            activity.provenance?.let { ProvenanceDto(it.methodVersion, it.parameters, it.inputHash) }, streams,
+            ActivityTrainingDto(s.sessionRpe, activity.laps.sortedBy { it.index }.takeIf { it.isNotEmpty() }?.map { LapDto(it.index, it.activeMillis, it.distanceMeters) }))
         return dto.copy(contentHash = SyncContractJson.contentHash(dto))
     }
 
-    /** An activity entered by hand has no position streams. It is rebuilt from its summary, and only when its provenance says it was manual. */
-    private fun manualFromDto(dto: ActivityDto): Pair<RecordedActivity, List<ExportedSensorSample>>? {
-        if (dto.provenance?.methodVersion?.startsWith("manual-entry/") != true) return null
-        val sum = dto.summary ?: return null
-        val elapsed = dto.endedAtMillis - dto.startedAtMillis
-        val speed = if (sum.movingMillis > 0) sum.distanceMeters / (sum.movingMillis / 1000.0) else 0.0
-        val metrics = com.recoveredfitness.core.domain.ActivityMetrics(elapsed, sum.movingMillis, sum.distanceMeters, sum.elevationGainMeters, sum.elevationLossMeters, speed, speed, speed, sum.activeMillis)
-        val type = com.recoveredfitness.core.domain.ActivityType.parse(dto.type)
-        val summary = com.recoveredfitness.core.domain.ActivitySummary(dto.id, type, dto.startedAtMillis, dto.endedAtMillis, metrics, emptyList(), dto.name, dto.notes, dto.editedAtMillis, manual = true)
-        return RecordedActivity(summary, emptyList(), provenance = dto.provenance?.let { com.recoveredfitness.core.domain.CalculationProvenance(it.methodVersion, it.parameters, it.inputHash) }) to emptyList()
-    }
-
-    /**
-     * Rebuilds a stored activity from a canonical DTO that carries streams. Splits are not part of the contract and come back empty;
-     * average speeds are derived from the summary. Returns null when the DTO has no position streams.
-     */
+    /** Rebuilds an activity, including recordings with a summary and no position stream. */
     fun fromDto(dto: ActivityDto): Pair<RecordedActivity, List<ExportedSensorSample>>? {
         val streams = dto.streams ?: return null
-        val lat = streams.firstOrNull { it.kind == StreamKind.LATITUDE } ?: return manualFromDto(dto)
-        val lon = streams.firstOrNull { it.kind == StreamKind.LONGITUDE } ?: return manualFromDto(dto)
+        val latitude = streams.firstOrNull { it.kind == StreamKind.LATITUDE }
+        val longitude = streams.firstOrNull { it.kind == StreamKind.LONGITUDE }
+        if ((latitude == null) != (longitude == null)) return null
+        if (latitude == null) {
+            val source = dto.provenance?.methodVersion.orEmpty()
+            if (dto.summary == null || !(source.startsWith("manual-entry/") || source.startsWith("activity-calc/"))) return null
+        }
+        val lat = latitude ?: StreamDto(StreamKind.LATITUDE, emptyList(), emptyList())
+        val lon = longitude ?: StreamDto(StreamKind.LONGITUDE, emptyList(), emptyList())
         fun byTime(kind: StreamKind): Map<Long, Double?> = streams.firstOrNull { it.kind == kind }?.let { st -> st.tMillis.indices.associate { st.tMillis[it] to st.values[it] } }.orEmpty()
         val lonAt = byTime(StreamKind.LONGITUDE); val alt = byTime(StreamKind.ALTITUDE); val acc = byTime(StreamKind.HORIZONTAL_ACCURACY); val spd = byTime(StreamKind.SPEED)
         val points = lat.tMillis.indices.mapNotNull { i ->
@@ -248,11 +241,15 @@ object ActivityDtoMapper {
             st.tMillis.indices.mapNotNull { i -> st.values[i]?.let { ExportedSensorSample(st.tMillis[i], type, it, unit) } }
         }.orEmpty()
         val samples = sensors(StreamKind.HEART_RATE, SensorTypes.HEART_RATE, "bpm") + sensors(StreamKind.CADENCE, SensorTypes.CADENCE, "rpm") + sensors(StreamKind.POWER, SensorTypes.POWER, "W")
-        return RecordedActivity(summary, points, timing, dto.provenance?.let { com.recoveredfitness.core.domain.CalculationProvenance(it.methodVersion, it.parameters, it.inputHash) }) to samples
+        return RecordedActivity(summary, points, timing, dto.provenance?.let { com.recoveredfitness.core.domain.CalculationProvenance(it.methodVersion, it.parameters, it.inputHash) }, laps(dto)) to samples
+    }
+    private fun laps(dto: ActivityDto) = dto.training?.laps.orEmpty().map {
+        com.recoveredfitness.core.domain.ActivityLap(it.index, it.activeMillis, it.distanceMeters)
     }
 }
 
 private object ActivitySummaryFactory {
     fun create(dto: ActivityDto, type: com.recoveredfitness.core.domain.ActivityType, metrics: com.recoveredfitness.core.domain.ActivityMetrics) =
-        com.recoveredfitness.core.domain.ActivitySummary(dto.id, type, dto.startedAtMillis, dto.endedAtMillis, metrics, emptyList(), dto.name, dto.notes, dto.editedAtMillis)
+        com.recoveredfitness.core.domain.ActivitySummary(dto.id, type, dto.startedAtMillis, dto.endedAtMillis, metrics, emptyList(), dto.name, dto.notes, dto.editedAtMillis, sessionRpe = dto.training?.sessionRpe,
+            manual = dto.provenance?.methodVersion?.startsWith("manual-entry/") == true)
 }

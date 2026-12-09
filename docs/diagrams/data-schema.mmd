@@ -15,3 +15,7 @@ erDiagram
   RECORDING_SESSIONS ||--o{ RECORDING_LAPS : marks
   RECORDING_SESSIONS ||--o{ SENSOR_SAMPLES : optionally-links
   ROUTES ||--o{ ROUTE_POINTS : contains
+  SYNC_STATE ||--o{ TRAINING_DOCS : owner-scope
+  SYNC_STATE ||--o{ GOALS : owner-scope
+  SYNC_STATE ||--o{ ATHLETE_PROFILE : owner-scope
+  TRAINING_DOCS ||--o{ DOCUMENT_RETRIES : pending-payload

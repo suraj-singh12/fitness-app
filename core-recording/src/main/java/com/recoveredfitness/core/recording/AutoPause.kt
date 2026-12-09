@@ -25,28 +25,39 @@ data class AutoPauseConfig(
  * does nothing, so GPS jitter at a standstill cannot create pauses or resumes. It only resumes a pause it started,
  * so a manual pause is never ended by movement. The caller owns the clock; time comes from sample timestamps.
  */
-class AutoPauseDetector(private val config: AutoPauseConfig) {
+class AutoPauseDetector(private val config: AutoPauseConfig, initiallyAutoPaused: Boolean = false) {
     private var slowSince: Long? = null
     private var fastSince: Long? = null
-    private var autoPaused = false
+    private var autoPaused = initiallyAutoPaused
+    private var lastObservation: Long? = null
 
     val isAutoPaused: Boolean get() = autoPaused
 
     /** Call with the state the recorder is really in, so a manual pause or resume resets the detector. */
-    fun onManualStateChange() { slowSince = null; fastSince = null; autoPaused = false }
+    fun onManualStateChange() { slowSince = null; fastSince = null; lastObservation = null; autoPaused = false }
 
     fun onSample(timestampMillis: Long, speedMetersPerSecond: Double?, accuracyMeters: Float?, recording: Boolean): AutoPauseDecision {
-        if (speedMetersPerSecond == null || speedMetersPerSecond < 0 || accuracyMeters == null || accuracyMeters > config.maxAccuracyMeters) return AutoPauseDecision.NONE
+        val prior = lastObservation
+        if (prior != null && timestampMillis <= prior) return AutoPauseDecision.NONE
+        lastObservation = timestampMillis
+        val reliable = speedMetersPerSecond != null && speedMetersPerSecond.isFinite() && speedMetersPerSecond >= 0 &&
+            accuracyMeters != null && accuracyMeters.isFinite() && accuracyMeters in 0f..config.maxAccuracyMeters
+        if (!reliable || (prior != null && timestampMillis - prior > 3_000L)) {
+            slowSince = null
+            fastSince = null
+        }
+        if (!reliable) return AutoPauseDecision.NONE
+        val speed = checkNotNull(speedMetersPerSecond)
         if (recording) {
             fastSince = null
-            if (speedMetersPerSecond >= config.stopBelowSpeed) { slowSince = null; return AutoPauseDecision.NONE }
+            if (speed >= config.stopBelowSpeed) { slowSince = null; return AutoPauseDecision.NONE }
             val since = slowSince ?: timestampMillis.also { slowSince = it }
             if (timestampMillis - since >= config.stopAfterMillis) { slowSince = null; autoPaused = true; return AutoPauseDecision.PAUSE }
             return AutoPauseDecision.NONE
         }
         slowSince = null
         if (!autoPaused) return AutoPauseDecision.NONE
-        if (speedMetersPerSecond < config.moveAboveSpeed) { fastSince = null; return AutoPauseDecision.NONE }
+        if (speed < config.moveAboveSpeed) { fastSince = null; return AutoPauseDecision.NONE }
         val since = fastSince ?: timestampMillis.also { fastSince = it }
         if (timestampMillis - since >= config.moveAfterMillis) { fastSince = null; autoPaused = false; return AutoPauseDecision.RESUME }
         return AutoPauseDecision.NONE

@@ -66,5 +66,9 @@ class SqliteSyncOutbox(private val database: RecoveredFitnessDatabase, private v
 
     /** Drops the failed entries the user chose to discard. */
     fun clearFailed() { database.writableDatabase.delete("sync_outbox", "scope=? AND state='FAILED'", arrayOf(scope())) }
+    fun hasPendingChange(id: String): Boolean = database.readableDatabase.rawQuery(
+        "SELECT 1 FROM sync_outbox WHERE scope=? AND activity_id=? LIMIT 1", arrayOf(scope(), id)
+    ).use { it.moveToFirst() }
+
     fun hasEntryOrVersion(activityId: String): Boolean = latestVersion(activityId) != null
 }

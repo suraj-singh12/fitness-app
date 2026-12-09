@@ -1,5 +1,48 @@
 # APK artifact checksums
 
+## Bounded pre-acceptance candidate
+
+Source revision `1b5e912e2e7679e674f2821ba65175969d208f7b`, built with the existing Gradle cache. The universal debug APK uses the debug signing key. The pre-acceptance packages are staged in the private Cloud workspace at `/workspace/fitness-delivery/1b5e912/`.
+
+| Artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `recovered-fitness-1b5e912-debug.apk` | 85,886,585 | `dea5416c0eec38e9fff5efdbced7b27eba5c8341cb7afe4c1d59b3e8137ec267` |
+| `recovered-fitness-1b5e912-instrumentation.apk` | 2,269,626 | `2db9b0841469b9f8bf090d3966a8664c68dc55c87fdeb8d16c46be2798f0fdf1` |
+| `recovered-fitness-1b5e912-backend.zip` | 18,763,789 | `fd0985b341fb717c244b24f14b9cb17c9fd7646f78bc5ceddfabf44fe66defa8` |
+
+The current session has no workspace output download bridge. GitHub repository reads and branch publication work. The authenticated release endpoint still returned HTTP 401 on a checksum-only retry, so the existing draft release remains empty and points to the prior candidate. GitHub returned HTTP 403 for Actions permissions, runner settings and billing allowance reads. There is no verified APK download URL.
+
+To deliver through GitHub without paid usage, a repository maintainer needs to take these steps.
+
+1. Add [only the manual acceptance workflow](https://github.com/suraj-singh12/fitness-app/blob/codex/product-continuation/.github/workflows/pre-acceptance.yml) to the default branch `main` and make sure Actions permits the three pinned official actions. This can be done separately from both open PRs.
+2. Verify that a standard Linux hosted run fits within the included runner minutes and that paid overage is disabled.
+3. Dispatch `Private pre-acceptance` once with candidate `1b5e912e2e7679e674f2821ba65175969d208f7b` and select `included_minutes_confirmed`. The run checks KVM acceleration at runtime.
+4. Download the private artifact from the run summary within seven days. The artifact contains the workflow-built debug and instrumentation APKs, the backend ZIP, the candidate SHA and the workflow build’s checksums. Successful Android smoke also adds instrumentation output and five actual screenshots.
+
+## Previous continuation candidate
+
+Source revision `58f863f40db864a94af3e907953c7b1b876a24e3`. The [existing private draft release](https://github.com/suraj-singh12/fitness-app/releases/tag/untagged-b22445b781cd8dbaff7d) targets this revision. GitHub returned HTTP 401 on the asset upload endpoint, including a checksum-only request with the authorized credential. The verified files are staged in the private Cloud workspace at `/workspace/fitness-delivery/58f863f/`. The debug APK is installable. Production release signing remains an owner decision.
+
+| Artifact | Bytes | SHA-256 | Availability |
+|---|---:|---|---|
+| `recovered-fitness-58f863f-debug.apk` | 84,916,883 | `c813f6bed192eb2420be458654aba97dd9d987f531d29087236e2e5a0046978a` | Staged in private Cloud workspace |
+| `recovered-fitness-58f863f-instrumentation.apk` | 2,260,745 | `819fdab56b922b616035ef4c438f41c5bd05f2889ae7cd4956d56b7d887140da` | Staged in private Cloud workspace |
+| `recovered-fitness-58f863f-release-unsigned.apk` | 53,636,613 | `5cfd4626c2eecb2321a5b87b6b52a4a1d244a621968515b6225db29d71ffb8fb` | Staged in private Cloud workspace |
+| `recovered-fitness-58f863f-backend.zip` | 18,758,799 | `8e8df1f458192275e06c6fa1346a292ffba6db7d8bca78764783b9eac1e07f13` | Staged in private Cloud workspace |
+
+## Codex Cloud continuation artifacts
+
+Source revision: `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c`, PR #17. These exact files were taken from the fresh checkout on 8 December 2026. They use Temurin 17.0.21.1, Gradle 8.13 and Android SDK platform 36. GitHub source delivery uses the continuation branch. The APKs and backend ZIP were staged in the private Codex workspace. The draft GitHub release awaits asset upload access to `uploads.github.com`.
+
+| Artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `recovered-fitness-d90e882-debug.apk` | 84752979 | `f7031a3c00df10855082779f8d2f5497f34b7f7b72bc080451c4489b831eb253` |
+| `recovered-fitness-d90e882-instrumentation.apk` | 2260745 | `819fdab56b922b616035ef4c438f41c5bd05f2889ae7cd4956d56b7d887140da` |
+| `recovered-fitness-d90e882-release-unsigned.apk` | 53587393 | `01009d0f3736406dec627378c65fc534d3571accbc5a0017a03dcbd58e55571e` |
+| `recovered-fitness-d90e882-backend.zip` | 18729043 | `f8aec0622aa4e3b9bdb0df1956c94d2dc96f1fcce2fac44dafa9739cd5388a2c` |
+
+The debug and instrumentation APK signatures verified. The minified release is unsigned. The backend ZIP readiness check returned `UP` against PostgreSQL 16.2. See `docs/operations/deployment.md` for installation.
+
 Built from branch `product/integration`. The `app/` sources are those of commit `64fa4b6` (FEAT-007); commit `17f9f08` after it changes only the Robolectric test jar configuration and the dependency verification metadata, which do not enter any APK. The APK files are git-ignored and are not committed; rebuild them with the command below and compare.
 
 Rebuild:

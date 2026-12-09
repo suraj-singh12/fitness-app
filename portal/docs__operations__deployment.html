@@ -9,6 +9,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Query plans and indexes</td><td>Reviewed with `EXPLAIN (ANALYZE, BUFFERS)`, `evidence/backend-db/explain.md`. One index added (migration V3)</td></tr>
 <tr><td>Container image run (host network, PostgreSQL 16.2)</td><td>Passed earlier, `docs/verification/container-probe.md`</td></tr>
 <tr><td>`docker-compose.yml` services started with podman and a host network override</td><td>Postgres 16 and backend containers started, `/health/ready` returned 200 and registration returned 201. The unmodified file was not run to completion here, see `docs/verification/container-probe.md`</td></tr>
+<tr><td>Unmodified Compose in Codex Cloud at integration base `14ccc2a`</td><td>Rootless Docker 29.9.2, Compose 2.40.3. Both health checks passed, readiness returned `UP`, and Flyway recorded three migrations</td></tr>
 <tr><td>TLS reverse proxy examples below, systemd unit, cron entries</td><td>Not executed. They are written against the documented behaviour, review them before use</td></tr>
 <tr><td>Public internet exposure, TLS certificates, real devices, long soak runs, failover, point-in-time recovery</td><td>Not tested</td></tr>
 </table>
@@ -16,11 +17,13 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <ul>
 <li>Linux host, one backend instance (rate limits are in memory per process). Tested on Linux x86_64 with 8 CPUs and 31 GiB RAM, which is far more than needed.</li>
 <li>Java 17 runtime for the distribution, or the container image (<code>eclipse-temurin:17-jre</code>).</li>
-<li>PostgreSQL 14 or newer (tested with 16.2). The backend runs Flyway migrations at start (<code>db/migration</code>, currently V1 to V3) and needs a role that owns the database.</li>
+<li>PostgreSQL 14 or newer (tested with 16.2). The backend runs Flyway migrations at start (<code>db/migration</code>, currently V1 to V4) and needs a role that owns the database.</li>
 <li>Sizing: in the load test (default pool of 10 connections) the JVM used up to about 1 GiB RSS because no heap limit was set. Set one, for example <code>JAVA_OPTS=-Xmx512m</code>, and test with your data. bcrypt at the default cost 12 is deliberately slow (a register call took 525 ms in the container probe), so sign-in bursts are CPU bound.</li>
 <li>Disk: the synthetic seed in <code>backend-explain.sql</code> (5000 activities with 4.5 million stream points for one account) used 16 MB for activities and 59 MB for streams. Real data compresses differently, plan from your own measurement. The per-account quotas (<code>MAX_ACTIVITIES_PER_USER</code>, <code>MAX_STREAM_POINTS_PER_USER</code>) bound growth.</li>
 <li>A domain name and a TLS certificate for the proxy.</li>
 </ul>
+<h2>Retention maintenance</h2>
+<p>The backend starts maintenance one minute after startup and repeats it hourly. Each run processes up to 1,000 rows per category. It keeps compact feed records for activity and document deletions older than 30 days. An account deletion removes those records as well. Maintenance removes sessions revoked for over one day or whose access and refresh tokens have both expired. An advisory transaction lock keeps batches from overlapping across backend instances.</p>
 <h2>Install without containers</h2>
 <pre><code>
 ./gradlew :backend:installDist            # build/install/backend/bin/backend
@@ -56,6 +59,7 @@ WantedBy=multi-user.target
 <pre><code>
 cp .env.example .env            # set POSTGRES_PASSWORD, for example: openssl rand -hex 24
 ./gradlew :backend:installDist
+chmod -R a+rX backend/build/install/backend   # generated files must be readable by the container service user
 docker compose up --build -d
 </code></pre>
 <p>The compose file publishes the backend on <code>${BACKEND_PORT:-8080}</code> and keeps PostgreSQL unpublished. Change the mapping to <code>127.0.0.1:8080:8080</code> when a proxy runs on the same host. Compose reads <code>POSTGRES_DB</code>, <code>POSTGRES_USER</code> and <code>POSTGRES_PASSWORD</code> from <code>.env</code> and passes <code>TRUST_PROXY_HEADER</code>; other backend keys must be added to the <code>environment:</code> block.</p>

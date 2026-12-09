@@ -68,6 +68,12 @@ fun weekComparison(cur: com.recoveredfitness.core.recording.PeriodProgress, prev
 
 fun qualityLine(q: Quality): String = "Confidence ${q.confidence.name.lowercase()}, ${"%.0f".format(Locale.ROOT, q.coverage * 100)}% of the window had data"
 
+private val LoadSource.label: String get() = when (this) {
+    LoadSource.SESSION_RPE -> "Session RPE"
+    LoadSource.EDWARDS_TRIMP -> "Edwards TRIMP"
+    LoadSource.BANISTER_TRIMP -> "Banister TRIMP"
+}
+
 /** A metric card: the value when there is one, otherwise the plain reason it cannot be calculated and what is missing. Never a zero. */
 @Composable
 fun <T> MetricBlock(title: String, metric: Metric<T>, tag: String, value: @Composable (T) -> Unit) {
@@ -163,7 +169,8 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
         Text("Insights", style = MaterialTheme.typography.headlineMedium)
         Text("Descriptive numbers from your own activities. They are not medical advice, a readiness score or an injury prediction.", style = MaterialTheme.typography.bodySmall)
         if (!ui.loaded) { Text("Calculating"); return@Column }
-        val load = ui.load!!
+        var loadSource by rememberSaveable { mutableStateOf(LoadSource.SESSION_RPE) }
+        val load = ui.loads.getValue(loadSource)
         ui.totals?.let { t ->
             SectionTitle("Totals")
             AppCard(Modifier.testTag("totals")) {
@@ -181,11 +188,21 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
             }
         }
         SectionTitle("Training load")
+        LoadSource.entries.forEach { source ->
+            androidx.compose.material3.FilterChip(
+                selected = source == loadSource,
+                onClick = { loadSource = source },
+                label = { Text(source.label) },
+                modifier = Modifier.testTag("load-method-${source.name}")
+            )
+        }
         MetricBlock("Acute load (7 day average)", load.acute, "load-acute") { s ->
-            Text("%.0f".format(Locale.ROOT, load.latestAcute ?: 0.0) + " AU per day", style = MaterialTheme.typography.titleLarge)
+            Text(load.latestAcute?.let { "%.0f AU per day".format(Locale.ROOT, it) } ?: "Today’s load is incomplete", style = MaterialTheme.typography.titleLarge)
             Text("${s.knownDays} known days, ${s.unknownDays} days with no history")
         }
-        MetricBlock("Chronic load (42 day average)", load.chronic, "load-chronic") { Text("%.0f".format(Locale.ROOT, load.latestChronic ?: 0.0) + " AU per day", style = MaterialTheme.typography.titleLarge) }
+        MetricBlock("Chronic load (42 day average)", load.chronic, "load-chronic") {
+            Text(load.latestChronic?.let { "%.0f AU per day".format(Locale.ROOT, it) } ?: "Today’s load is incomplete", style = MaterialTheme.typography.titleLarge)
+        }
         val a = load.acute; val c = load.chronic
         if (a is Metric.Value && c is Metric.Value) {
             LoadTrendChart(a.value, c.value)
@@ -198,17 +215,20 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
             Text("Recent loads", style = MaterialTheme.typography.labelMedium)
             load.loads.sortedByDescending { it.date }.take(10).forEach { l ->
                 TextButton(onClick = { onOpenActivity(l.activityId) }, modifier = Modifier.testTag("load-item-${l.activityId}")) {
-                    Text("${l.date}: ${"%.0f".format(Locale.ROOT, l.value)} AU from " + if (l.source == LoadSource.SESSION_RPE) "session RPE" else "heart rate (Edwards TRIMP)")
+                    Text("${l.date}: ${"%.0f".format(Locale.ROOT, l.value)} AU · ${l.source.label}")
                 }
             }
         }
-        val sources = load.loads.groupingBy { it.source }.eachCount()
-        Text("Load comes from your session RPE (${sources[LoadSource.SESSION_RPE] ?: 0} activities) or heart rate with Edwards zone weighting (${sources[LoadSource.EDWARDS_TRIMP] ?: 0}). " +
-            "Days after your first activity with no activity count as rest, so an unrecorded workout lowers the numbers. " +
-            "With no heart rate monitor or power meter you can still get load by rating each activity with a session RPE.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("phone-only-note"))
+        val methodHelp = when (loadSource) {
+            LoadSource.SESSION_RPE -> "Rate each session to track load with just your phone."
+            LoadSource.EDWARDS_TRIMP -> "Record heart rate for at least 80% of active time and enter your maximum heart rate in You."
+            LoadSource.BANISTER_TRIMP -> "Record heart rate for at least 80% of active time. Set resting and maximum heart rate and choose a coefficient in You."
+        }
+        Text("$methodHelp After tracking begins, a day with no recorded activities counts as rest.",
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("phone-only-note"))
         if (load.activitiesWithoutLoad.isNotEmpty()) AppCard(Modifier.testTag("load-missing")) {
             Text("${load.activitiesWithoutLoad.size} activities have no load", style = MaterialTheme.typography.labelMedium)
-            Text("Rate them with a session RPE" + (if (!ui.hrMaxKnown) " or set your maximum heart rate in You" else "") + " to include them. They are left out, not counted as zero.", style = MaterialTheme.typography.bodySmall)
+            Text("Days containing any of these activities have a gap in this trend.", style = MaterialTheme.typography.bodySmall)
             load.activitiesWithoutLoad.take(5).forEach { a -> TextButton(onClick = { onOpenActivity(a.id) }) { Text((a.name ?: a.type.label) + ", " + Fmt.dateTime(a.startedAtMillis)) } }
         }
 
@@ -282,6 +302,11 @@ fun ActivityAnalysis(analysis: AnalysisUi?) {
     SectionTitle("Analysis")
     if (analysis == null) { Text("Calculating", modifier = Modifier.testTag("analysis-loading")); return }
     val i = analysis.insight
+    analysis.gradeAdjustedPace?.let { pace ->
+        MetricBlock("Grade-adjusted pace", pace, "grade-adjusted-pace") {
+            Text("${Fmt.pace(it)} /km", style = MaterialTheme.typography.titleLarge)
+        }
+    }
     AppCard(Modifier.testTag("efforts")) {
         Text("Best efforts", style = MaterialTheme.typography.labelMedium)
         if (i.efforts.isEmpty()) Text(i.effortsNote ?: "No standard distance covered.", modifier = Modifier.testTag("efforts-empty"))

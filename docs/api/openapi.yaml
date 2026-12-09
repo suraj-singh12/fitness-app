@@ -143,7 +143,7 @@ paths:
                 type: object
                 required: [schemaVersion, changes, nextRevision, hasMore]
                 properties:
-                  schemaVersion: { type: integer, const: 1 }
+                  schemaVersion: { type: integer, enum: [1] }
                   nextRevision: { type: integer, format: int64 }
                   hasMore: { type: boolean }
                   changes:
@@ -193,6 +193,7 @@ paths:
     get: { summary: Read one, responses: { '200': { description: Document }, '404': { $ref: '#/components/responses/Error' } } }
     put:
       summary: Replace one; optional ifVersion gives optimistic locking
+      description: The exact version from a goal tombstone is required to set a deleted goal again. An unconditional create cannot reuse a retired ID.
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
       responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
     delete: { summary: Delete one, responses: { '200': { description: Deleted }, '404': { $ref: '#/components/responses/Error' } } }
@@ -345,10 +346,28 @@ components:
         summary: { $ref: '#/components/schemas/Summary' }
         timing: { $ref: '#/components/schemas/Timing' }
         provenance: { $ref: '#/components/schemas/Provenance' }
+        training: { $ref: '#/components/schemas/ActivityTraining' }
         streams:
           type: array
           description: Required on creation. Omitted in metadata-only edits.
           items: { $ref: '#/components/schemas/Stream' }
+    ActivityTraining:
+      type: object
+      description: Optional v1 extension. Absence preserves existing training data. Session RPE is editable metadata, and the first supplied lap list is retained.
+      required: [sessionRpe]
+      properties:
+        sessionRpe: { type: integer, nullable: true, minimum: 1, maximum: 10 }
+        laps:
+          type: array
+          maxItems: 10000
+          description: Marked laps in increasing index order, with durations measured on active time.
+          items:
+            type: object
+            required: [index, activeMillis, distanceMeters]
+            properties:
+              index: { type: integer, minimum: 1 }
+              activeMillis: { type: integer, format: int64, minimum: 0 }
+              distanceMeters: { type: number, minimum: 0 }
     Summary:
       type: object
       required: [elapsedMillis, movingMillis, activeMillis, distanceMeters, elevationGainMeters, elevationLossMeters]

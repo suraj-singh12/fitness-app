@@ -14,4 +14,7 @@ class RecordingPrefs(context: Context) {
     var cues: Boolean
         get() = prefs.getBoolean("cues", true)
         set(v) { prefs.edit().putBoolean("cues", v).apply() }
+    var spokenCues: Boolean
+        get() = prefs.getBoolean("spoken_cues", false)
+        set(v) { prefs.edit().putBoolean("spoken_cues", v).apply() }
 }

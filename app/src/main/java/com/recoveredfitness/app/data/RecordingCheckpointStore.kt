@@ -2,6 +2,10 @@ package com.recoveredfitness.app.data
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import com.recoveredfitness.app.recording.RecordingWorkout
+import com.recoveredfitness.app.recording.WorkoutCheckpoint
+import com.recoveredfitness.core.domain.WorkoutCueProgress
+import com.recoveredfitness.core.domain.WorkoutProgress
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.Discontinuity
 import com.recoveredfitness.core.domain.DiscontinuityKind
@@ -34,6 +38,58 @@ class RecordingCheckpointStore(private val database: RecoveredFitnessDatabase, p
         upsertSession(snapshot)
     }
 
+    internal fun start(snapshot: RecordingSnapshot, workout: WorkoutCheckpoint) {
+        val db = database.writableDatabase
+        db.beginTransaction()
+        try {
+            upsertSession(snapshot, db)
+            db.insertOrThrow("recording_workout", null, ContentValues().apply {
+                put("session_id", snapshot.sessionId)
+                put("owner", workout.plan.owner)
+                put("workout_id", workout.plan.workout.id)
+                put("name", workout.plan.workout.name)
+                put("workout", TrainingJson.workout(workout.plan.workout).toString())
+                put("progress", encodeProgress(workout))
+            })
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    /** Commits the timing anchor, current interval and any claimed cue in the same transaction. */
+    internal fun saveWorkoutProgress(snapshot: RecordingSnapshot, workout: WorkoutCheckpoint) {
+        val db = database.writableDatabase
+        val session = checkNotNull(snapshot.sessionId)
+        db.beginTransaction()
+        try {
+            upsertSession(snapshot, db)
+            check(db.update("recording_workout", ContentValues().apply {
+                put("progress", encodeProgress(workout))
+            }, "session_id=?", arrayOf(session)) == 1) { "active workout checkpoint missing" }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    internal fun loadWorkout(session: String): WorkoutCheckpoint? = database.readableDatabase.rawQuery(
+        "SELECT owner,workout_id,name,workout,progress FROM recording_workout WHERE session_id=?", arrayOf(session)
+    ).use { c ->
+        if (!c.moveToFirst()) return@use null
+        val workout = TrainingJson.workout(c.getString(1), c.getString(2), JSONObject(c.getString(3)))
+        val data = JSONObject(c.getString(4))
+        val progress = WorkoutProgress(data.getInt("step"), data.getDouble("seconds"), data.getDouble("metres"))
+        val cues = WorkoutCueProgress(data.getInt("cueStep"), data.getBoolean("finished"),
+            if (data.isNull("outSince")) null else data.getDouble("outSince"), data.getBoolean("warned"))
+        require(progress.stepIndex <= workout.expandedSteps().size) { "invalid workout interval" }
+        WorkoutCheckpoint(RecordingWorkout(workout, c.getString(0)), progress, cues)
+    }
+
+    private fun encodeProgress(checkpoint: WorkoutCheckpoint): String {
+        val p = checkpoint.progress
+        val cues = checkpoint.cues
+        return JSONObject().put("step", p.stepIndex).put("seconds", p.stepStartSeconds).put("metres", p.stepStartMeters)
+            .put("cueStep", cues.lastStepIndex).put("finished", cues.finishedAnnounced)
+            .put("outSince", cues.outSince ?: JSONObject.NULL).put("warned", cues.warned).toString()
+    }
+
     /** Appends one observation. Only a recording in state RECORDING may add samples; returns false otherwise. */
     fun appendSample(snapshot: RecordingSnapshot, point: GeoPoint): Boolean {
         val id = snapshot.sessionId ?: return false
@@ -44,15 +100,19 @@ class RecordingCheckpointStore(private val database: RecoveredFitnessDatabase, p
         db.beginTransaction()
         try {
             upsertSession(snapshot, db)
-            // Append-only: a sample at an existing sequence is never overwritten.
-            db.insertWithOnConflict("recording_samples", null, ContentValues().apply {
+            // A retried sequence succeeds without changing the original sample or its anchor.
+            val inserted = db.insertWithOnConflict("recording_samples", null, ContentValues().apply {
                 put("session_id", id); put("sequence", sequence); put("timestamp_ms", point.timestampMillis)
                 put("latitude", point.latitudeDegrees); put("longitude", point.longitudeDegrees)
                 point.altitudeMeters?.let { put("altitude_m", it) }
                 point.horizontalAccuracyMeters?.let { put("accuracy_m", it) }
                 point.sensorSpeedMetersPerSecond?.let { put("speed_mps", it) }
             }, SQLiteDatabase.CONFLICT_IGNORE)
-            db.setTransactionSuccessful()
+            if (inserted == -1L) {
+                val exists = db.rawQuery("SELECT 1 FROM recording_samples WHERE session_id=? AND sequence=?",
+                    arrayOf(id, sequence.toString())).use { it.moveToFirst() }
+                check(exists) { "recording sample could not be inserted" }
+            } else db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         return true
     }
@@ -178,10 +238,10 @@ class RecordingCheckpointStore(private val database: RecoveredFitnessDatabase, p
         return ContentValues().apply {
             put("id", id); put("state", snapshot.state.name); put("type", (snapshot.activityType ?: ActivityType.OTHER).name)
             put("started_at", snapshot.startedAtMillis ?: nowMillis())
-            snapshot.endedAtMillis?.let { put("ended_at", it) }
+            put("ended_at", snapshot.endedAtMillis)
             put("paused_accumulated_ms", snapshot.pausedAccumulatedMillis)
-            snapshot.pauseStartedAtMillis?.let { put("pause_started_at", it) }
-            snapshot.pauseStartedAtElapsedRealtimeMillis?.let { put("pause_started_elapsed", it) }
+            put("pause_started_at", snapshot.pauseStartedAtMillis)
+            put("pause_started_elapsed", snapshot.pauseStartedAtElapsedRealtimeMillis)
             put("break_indices", JSONArray(snapshot.breakBeforeSourceIndices.toList()).toString())
             put("timing", TimingJson.encode(snapshot))
             put("updated_at", nowMillis())

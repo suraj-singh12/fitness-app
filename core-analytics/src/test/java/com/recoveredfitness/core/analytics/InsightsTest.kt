@@ -40,7 +40,7 @@ class InsightsTest {
         val r = Insights.trainingLoad(listOf(input("a", today.minusDays(2), 1800)), today, utc, hrMax = 190.0)
         assertTrue(r.acute is Metric.Insufficient)
         assertEquals(listOf("a"), r.activitiesWithoutLoad.map { it.id })
-        assertTrue((r.acute as Metric.Insufficient).reason.contains("none of the 1 activities"))
+        assertTrue((r.acute as Metric.Insufficient).reason.contains("no complete training day"))
     }
 
     @Test fun `session RPE load follows the EWMA definition with rest days after the first tracked day`() {
@@ -61,16 +61,23 @@ class InsightsTest {
         assertTrue(r.monotonyStrain is Metric.Insufficient || r.monotonyStrain is Metric.Value)
     }
 
-    @Test fun `heart rate supplies the load when there is no rating and a day with only an unknown load stays unknown`() {
+    @Test fun `load methods stay separate and a partially observed day is unknown`() {
         val steadyHr = { _: Int -> 150.0 }
         val list = listOf(
             input("hr", today.minusDays(4), 1800, hr = steadyHr),
             input("none", today.minusDays(2), 1800),
+            input("partial", today.minusDays(2), 1800, hr = steadyHr),
             input("rated", today.minusDays(1), 1800, rpe = 4)
         )
-        val r = Insights.trainingLoad(list, today, utc, hrMax = 190.0, windowDays = 30)
-        assertEquals(setOf(LoadSource.EDWARDS_TRIMP, LoadSource.SESSION_RPE), r.loads.map { it.source }.toSet())
-        assertEquals(listOf("none"), r.activitiesWithoutLoad.map { it.id })
+        val r = Insights.trainingLoad(list, today, utc, hrMax = 190.0, windowDays = 30, source = LoadSource.EDWARDS_TRIMP)
+        assertEquals(listOf("hr", "partial"), r.loads.map { it.activityId })
+        assertEquals(listOf("none", "rated"), r.activitiesWithoutLoad.map { it.id })
+        val rated = Insights.trainingLoad(list, today, utc, hrMax = 190.0)
+        assertEquals(listOf("rated"), rated.loads.map { it.activityId })
+        val banister = Insights.trainingLoad(list, today, utc, hrMax = 190.0,
+            source = LoadSource.BANISTER_TRIMP, hrRest = 60.0, sex = Sex.FEMALE)
+        assertEquals(listOf("hr", "partial"), banister.loads.map { it.activityId })
+        assertTrue(r.loads.first().value != banister.loads.first().value)
         val pts = (r.acute as Metric.Value).value.points
         assertEquals(DayStatus.UNKNOWN, pts.first { it.date == today.minusDays(2) }.status)
         assertEquals(DayStatus.REST, pts.first { it.date == today.minusDays(3) }.status)
@@ -80,8 +87,18 @@ class InsightsTest {
 
     @Test fun `heart rate with too little coverage is not used for load`() {
         val sparse = { s: Int -> if (s < 300) 150.0 else null }
-        val r = Insights.trainingLoad(listOf(input("sparse", today.minusDays(1), 1800, hr = sparse)), today, utc, hrMax = 190.0)
+        val r = Insights.trainingLoad(listOf(input("sparse", today.minusDays(1), 1800, hr = sparse)), today, utc, hrMax = 190.0, source = LoadSource.EDWARDS_TRIMP)
         assertTrue(r.loads.isEmpty()); assertEquals(1, r.activitiesWithoutLoad.size)
+    }
+
+    @Test fun `models without the required profile avoid reading sensor history`() {
+        val start = millisOf(today)
+        val a = InsightInput("local", null, ActivityType.RUN, start, start + 60_000, 60_000, 6, false,
+            emptyList(), { emptyList() }, { error("heart-rate samples are unnecessary") }, { emptyList() })
+        val result = Insights.activityLoad(a, LoadSource.SESSION_RPE, null) as Metric.Value
+        assertEquals(6.0, result.value, 1e-9)
+        assertTrue(Insights.activityLoad(a, LoadSource.EDWARDS_TRIMP, null) is Metric.Insufficient)
+        assertTrue(Insights.activityLoad(a, LoadSource.BANISTER_TRIMP, 190.0) is Metric.Insufficient)
     }
 
     @Test fun `monotony and strain appear once seven days are known`() {

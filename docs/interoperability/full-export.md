@@ -19,3 +19,5 @@ Restore adds activities and routes whose ids do not exist and leaves existing ro
 ## Evidence
 
 `BackupTest` (core-export) and `AppBackupTest` (Robolectric): save activities with sensor samples and a route in SQLite, back up, restore into an empty database, and compare the plain export of both databases byte for byte and the loaded `RecordedActivity` objects for equality. Wrong passphrase, damaged and truncated files leave the target database empty.
+
+Encrypted backups may also contain a `trainingDocuments` array with an owner scope, kind, ID, name and document data. With sync off it contains device-only documents. With sync on it can also contain the active account’s documents. Restore only accepts device-only or matching-account documents. Existing rows take precedence, restored documents are not automatically queued for upload, and retry state and session tokens are never exported. Older backups without this field still restore. Plain JSON export remains unchanged.

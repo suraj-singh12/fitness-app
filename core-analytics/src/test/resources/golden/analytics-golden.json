@@ -17049,7 +17049,7 @@
  "hrLoad": {
   "endSec": 3600,
   "expected": {
-   "banisterFemale": 91.79002791851002,
+   "banisterFemale": 123.34285001549856,
    "banisterMale": 111.62841370033902,
    "coverage": 0.9983333333333333,
    "edwards": 186.98333333333332,

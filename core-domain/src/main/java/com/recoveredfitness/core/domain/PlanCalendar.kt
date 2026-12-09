@@ -63,7 +63,7 @@ object PlanCalendar {
 
     /**
      * Weekly moving minutes for the [weeks] Mondays before [beforeWeek], oldest first.
-     * A week with nothing recorded is 0, which is real information here: the athlete did not train.
+     * A week with nothing recorded is 0, meaning the app lacks recorded volume.
      */
     fun actualMinutesByWeek(activities: List<ActivitySummary>, beforeWeek: LocalDate, weeks: Int, zone: ZoneId): List<Pair<LocalDate, Int>> {
         val perWeek = activities.groupBy { PlanEdits.mondayOf(Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()) }
@@ -73,8 +73,7 @@ object PlanCalendar {
 }
 
 /**
- * Recovery week rules. They follow the common 3 build weeks then 1 easier week pattern. This is a convention of coaching practice, not a
- * result from a study, and it does not know the athlete's age, fitness or life stress, so it only suggests.
+ * Adjustable volume prompts. The defaults are planning heuristics. See docs/algorithms/plan-calendar.md for their evidence and limits.
  */
 data class RecoveryThresholds(
     val buildWeeks: Int = 3, val targetFraction: Double = 0.7, val warningFraction: Double = 0.85, val minBuildMinutes: Int = 60
@@ -98,17 +97,19 @@ object RecoveryWeeks {
      */
     fun suggest(history: List<Pair<LocalDate, Int>>, recoveryWeeks: Set<LocalDate>, thisWeek: LocalDate, t: RecoveryThresholds = DEFAULTS): RecoverySuggestion? {
         if (thisWeek in recoveryWeeks) return null
-        val recent = history.filter { it.first < thisWeek }.takeLast(t.buildWeeks)
-        if (recent.size < t.buildWeeks || recent.any { it.second < t.minBuildMinutes || it.first in recoveryWeeks }) return null
+        val byWeek = history.toMap()
+        val weeks = (t.buildWeeks downTo 1).map { thisWeek.minusWeeks(it.toLong()) }
+        val recent = weeks.map { it to (byWeek[it] ?: 0) }
+        if (recent.any { it.second < maxOf(1, t.minBuildMinutes) || it.first in recoveryWeeks }) return null
         val average = recent.sumOf { it.second } / t.buildWeeks
         val target = Math.round(average * t.targetFraction).toInt()
-        return RecoverySuggestion(thisWeek, "The last ${t.buildWeeks} weeks were all training weeks (average $average minutes) and none was a recovery week. An easier week of about $target minutes is the usual next step.", target)
+        return RecoverySuggestion(thisWeek, "The last ${t.buildWeeks} weeks were all training weeks (average $average minutes) and none was a recovery week. This plan’s rule suggests considering about $target recorded minutes this week.", target)
     }
 
     /** Warns when a week marked as recovery still plans more than the warning fraction of the average of the build weeks before it. */
     fun warning(week: CalendarWeek, history: List<Pair<LocalDate, Int>>, recoveryWeeks: Set<LocalDate>, t: RecoveryThresholds = DEFAULTS): RecoveryWarning? {
         if (!week.isRecovery) return null
-        val build = history.filter { it.first < week.start && it.first !in recoveryWeeks && it.second >= t.minBuildMinutes }.takeLast(t.buildWeeks)
+        val build = history.filter { it.first < week.start && it.first !in recoveryWeeks && it.second >= maxOf(1, t.minBuildMinutes) }.takeLast(t.buildWeeks)
         if (build.isEmpty()) return null
         val average = build.sumOf { it.second } / build.size
         val ratio = week.plannedMinutes.toDouble() / average

@@ -176,7 +176,9 @@ class AuthAndQuotaHardeningTest {
         val feed = http.get("/api/v1/sync/documents?since=0&limit=50", a.access).json.getJSONArray("changes")
         val e = (0 until feed.length()).map { feed.getJSONObject(it) }.first { it.getString("id") == id }
         assertTrue(e.getBoolean("deleted")); assertFalse(e.has("name"))
-        // Recreating the same id revives it with a name again.
-        assertEquals(201, http.post("/api/v1/goals", JSONObject().put("id", id).put("name", "Again"), a.access).status)
+        val fresh = JSONObject().put("id", id).put("name", "Again")
+        assertEquals(409, http.post("/api/v1/goals", fresh, a.access).status)
+        assertEquals(404, http.put("/api/v1/goals/$id", fresh.put("ifVersion", e.getInt("version") - 1), a.access).status)
+        assertEquals(200, http.put("/api/v1/goals/$id", fresh.put("ifVersion", e.getInt("version")), a.access).status)
     }
 }

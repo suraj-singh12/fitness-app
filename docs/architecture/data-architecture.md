@@ -45,6 +45,12 @@ Version 9 is the Stage 0 revision. The additions below are marked (v9).
 - one insert per accepted location sample.
 - This replaces the former whole-session JSON checkpoint and avoids write amplification.
 
+`recording_workout` (v17)
+- One optional row per active session. The recording transaction stores the workout definition and its owner scope. Subsequent workout edits cannot alter the in-flight workout.
+- The interval index, active-time and distance origins, and cue claims are committed with the recording timing anchor. Recovery preserves the saved interval and restarts any unfinished sensor-warning dwell with fresh observations.
+- Cue playback follows the commit. A crash between the commit and playback can omit a cue. Recovery suppresses replay of a committed cue.
+- The row is deleted with its recording session on discard or successful finalization. A legacy active recording without a workout row still recovers as an ordinary recording.
+
 The legacy `recording_checkpoint` table may remain in upgraded databases for evidence/migration safety, but new runtime code does not use it.
 
 ### Sensor, diagnostics, goals and routes
@@ -106,3 +112,9 @@ Schema v14 scopes the sync bookkeeping (ADR 0015, `docs/architecture/synchroniza
 ## Backend PostgreSQL schema
 
 Backend migrations are Flyway files in `backend/src/main/resources/db/migration` (V1 baseline, V2 document change feed, V3 partial index `sessions_previous_refresh_idx` on `sessions(previous_refresh_hash)` for refresh reuse detection). The V3 index comes from a query plan review (`evidence/backend-db/explain.md`, Q10 went from a sequential scan of 30000 sessions to an index scan). The Android SQLite schema stays at v14; this does not change it.
+
+## Schema versions 15 and 16
+
+Workouts and plans now use `(owner,kind,id)`, goals use `(owner,id)` and profile uses `owner` as its key. The empty owner is device-only. New account documents use the current account and server scope. Existing documents from v14 go to a separate legacy namespace since historical sign-in could reset a document’s server metadata without proving ownership. The migration resets document cursors so returning accounts can pull their own server documents. An explicit signed-out recovery can move live legacy data into device-only storage while retaining conflicting rows for review. It discards ambiguous activity queues rather than replaying them.
+
+Version 16 adds `document_retries(owner,kind,id,fingerprint,attempts,due_at,reason,failed)`. The fingerprint identifies the pending document payload and base version. Account erasure and scoped removal clear retry state. This table has no document payload.

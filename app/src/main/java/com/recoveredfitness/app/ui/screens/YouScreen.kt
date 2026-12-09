@@ -48,7 +48,8 @@ class SyncActions(
     val signIn: (url: String, email: String, password: String, register: Boolean) -> Unit = { _, _, _, _ -> }, val syncNow: () -> Unit = {},
     val signOut: (removeAccountData: Boolean) -> Unit = {}, val retryFailed: () -> Unit = {}, val discardFailed: () -> Unit = {},
     val confirmMigration: (includeDocuments: Boolean) -> Unit = {}, val declineMigration: () -> Unit = {}, val showMigrationOffer: () -> Unit = {},
-    val deleteSyncedData: (password: String) -> Unit = {}, val deleteAccount: (password: String, removeAccountData: Boolean) -> Unit = { _, _ -> }
+    val deleteSyncedData: (password: String) -> Unit = {}, val deleteAccount: (password: String, removeAccountData: Boolean) -> Unit = { _, _ -> },
+    val recoverLegacy: () -> Unit = {}
 )
 
 @Composable
@@ -99,6 +100,7 @@ private fun ProfileSection(ui: YouUi, onSave: (AthleteProfile) -> Unit) {
         OutlinedTextField(ftp, { ftp = it }, label = { Text("Cycling FTP (W)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(pace, { pace = it }, label = { Text("Running threshold pace (seconds per km)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(birth, { birth = it }, label = { Text("Birth year") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        Text("Banister TRIMP coefficient", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(null to "Not set", "MALE" to "Male", "FEMALE" to "Female").forEach { (v, label) ->
                 androidx.compose.material3.FilterChip(sex == v, { sex = v }, label = { Text(label) })
@@ -120,6 +122,7 @@ private fun SyncSection(ui: YouUi, actions: SyncActions) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var switching by rememberSaveable { mutableStateOf(false) }
+    var confirmLegacy by rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var deletePassword by rememberSaveable { mutableStateOf("") }
@@ -144,9 +147,12 @@ private fun SyncSection(ui: YouUi, actions: SyncActions) {
                 OutlinedButton(onClick = { switching = true }) { Text("Switch account or server") }
             }
             OutlinedButton(onClick = { confirmSignOut = true }) { Text("Sign out and turn sync off") }
-            if (s.localOnly > 0) OutlinedButton(onClick = actions.showMigrationOffer, modifier = Modifier.testTag("sync-offer")) { Text("Upload ${s.localOnly} local activities to this account") }
+            if (s.localOnly + s.localDocuments > 0) OutlinedButton(onClick = actions.showMigrationOffer, modifier = Modifier.testTag("sync-offer")) { Text("Review local data for upload") }
             OutlinedButton(onClick = { confirmDelete = "data" }) { Text("Delete my synchronized data on the server") }
             OutlinedButton(onClick = { confirmDelete = "account" }) { Text("Delete my account") }
+        }
+        if (!s.enabled && s.legacyDocuments + s.legacyActivities > 0) {
+            OutlinedButton(onClick = { confirmLegacy = true }) { Text("Review older device data") }
         }
         if (s.busy) Text("Working")
         if (s.signedIn || s.pending > 0 || s.failed > 0) Text("Waiting to upload: ${s.pending}. Failed: ${s.failed}.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sync-queue"))
@@ -160,6 +166,15 @@ private fun SyncSection(ui: YouUi, actions: SyncActions) {
         s.message?.let { Text(it) }
         s.lastReport?.let { Text("Last sync: $it", style = MaterialTheme.typography.bodySmall) }
     }
+    if (confirmLegacy && !s.enabled) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmLegacy = false },
+        title = { Text("Recover older data on this device?") },
+        text = {
+            Text("This installation holds ${s.legacyActivities} activities and ${s.legacyDocuments} training documents whose account could not be verified. Recover them only if you recognize this installation’s data as yours. Copies stay on this device. Existing documents take priority and older pending server changes are discarded.")
+        },
+        confirmButton = { TextButton(onClick = { confirmLegacy = false; actions.recoverLegacy() }) { Text("Recover on this device") } },
+        dismissButton = { TextButton(onClick = { confirmLegacy = false }) { Text("Cancel") } }
+    )
     s.offer?.let { o ->
         var withDocs by rememberSaveable { mutableStateOf(false) }
         androidx.compose.material3.AlertDialog(onDismissRequest = actions.declineMigration, title = { Text("Upload local data to this account?") },
@@ -175,7 +190,7 @@ private fun SyncSection(ui: YouUi, actions: SyncActions) {
             dismissButton = { TextButton(onClick = actions.declineMigration, modifier = Modifier.testTag("migrate-decline")) { Text("Not now") } })
     }
     if (confirmSignOut) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmSignOut = false }, title = { Text("Sign out?") },
-        text = { Column { Text("Sync turns off. By default your activities stay on this device and are kept as local-only."); Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities from this device. Only activities the server already holds are removed; anything not yet uploaded is kept.") } } },
+        text = { Column { Text("Sync turns off. Your activities stay on this device by default. Account training documents become available again when you sign back in."); Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities and training documents from this device. Unsent activities stay on this device.") } } },
         confirmButton = { TextButton(onClick = { confirmSignOut = false; actions.signOut(removeData); removeData = false }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } })
     confirmDelete?.let { kind ->
@@ -184,7 +199,7 @@ private fun SyncSection(ui: YouUi, actions: SyncActions) {
                 Column {
                     Text(if (kind == "account") "This permanently deletes the account, its sessions and everything it stores on the server. It cannot be undone." else "This permanently deletes the activities, workouts, plans, goal and profile the account stores on the server. The account stays. Copies on this device stay and become local-only.")
                     OutlinedTextField(deletePassword, { deletePassword = it }, label = { Text("Password to confirm") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                    if (kind == "account") Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities from this device.") }
+                    if (kind == "account") Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities and training documents from this device.") }
                 }
             },
             confirmButton = { TextButton(enabled = deletePassword.isNotEmpty(), onClick = { if (kind == "account") actions.deleteAccount(deletePassword, removeData) else actions.deleteSyncedData(deletePassword); confirmDelete = null; deletePassword = ""; removeData = false }) { Text("Delete") } },

@@ -53,5 +53,14 @@ class TokenVault(context: Context, private val cipher: SecretCipher = KeystoreSe
 
     override var accessToken: String? get() = read("access"); set(value) = write("access", value)
     override var refreshToken: String? get() = read("refresh"); set(value) = write("refresh", value)
+
+    internal fun replaceSession(access: String, refresh: String) {
+        val sealedAccess = Base64.encodeToString(cipher.encrypt(access.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        val sealedRefresh = Base64.encodeToString(cipher.encrypt(refresh.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        check(prefs.edit().putString("access", sealedAccess).putString("refresh", sealedRefresh).commit()) {
+            "Could not save sync credentials"
+        }
+    }
+
     fun clear() { prefs.edit().clear().apply() }
 }

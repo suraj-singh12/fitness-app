@@ -13,7 +13,7 @@ class AutoPauseAndLapTest {
     @Test fun sustainedStandstillPausesAfterTheDelayOnly() {
         val d = AutoPauseDetector(cfg)
         assertEquals(AutoPauseDecision.NONE, d.onSample(0, 0.1, 5f, true))
-        assertEquals(AutoPauseDecision.NONE, d.onSample(7_000, 0.1, 5f, true))
+        for (second in 1..7) assertEquals(AutoPauseDecision.NONE, d.onSample(second * 1_000L, 0.1, 5f, true))
         assertEquals(AutoPauseDecision.PAUSE, d.onSample(8_000, 0.1, 5f, true))
         assertTrue(d.isAutoPaused)
     }
@@ -22,6 +22,7 @@ class AutoPauseAndLapTest {
         val d = AutoPauseDetector(cfg)
         d.onSample(0, 0.1, 5f, true); d.onSample(5_000, 3.0, 5f, true)
         assertEquals(AutoPauseDecision.NONE, d.onSample(9_000, 0.1, 5f, true))
+        for (second in 10..16) assertEquals(AutoPauseDecision.NONE, d.onSample(second * 1_000L, 0.1, 5f, true))
         assertEquals(AutoPauseDecision.PAUSE, d.onSample(17_000, 0.1, 5f, true))
     }
 
@@ -35,7 +36,7 @@ class AutoPauseAndLapTest {
 
     @Test fun resumesOnlyAfterSustainedMovementAndOnlyAnAutoPause() {
         val d = AutoPauseDetector(cfg)
-        d.onSample(0, 0.0, 5f, true); d.onSample(8_000, 0.0, 5f, true)
+        for (second in 0..8) d.onSample(second * 1_000L, 0.0, 5f, true)
         assertEquals(AutoPauseDecision.NONE, d.onSample(9_000, 2.0, 5f, false))
         assertEquals(AutoPauseDecision.NONE, d.onSample(9_500, 0.2, 5f, false)) // jitter resets
         assertEquals(AutoPauseDecision.NONE, d.onSample(10_000, 2.0, 5f, false))
@@ -48,9 +49,19 @@ class AutoPauseAndLapTest {
 
     @Test fun manualStateChangeClearsTheAutoFlag() {
         val d = AutoPauseDetector(cfg)
-        d.onSample(0, 0.0, 5f, true); d.onSample(8_000, 0.0, 5f, true)
+        for (second in 0..8) d.onSample(second * 1_000L, 0.0, 5f, true)
         d.onManualStateChange()
         assertFalse(d.isAutoPaused)
+    }
+
+    @Test fun restoredAutoPauseRequiresFreshOrderedMovement() {
+        val detector = AutoPauseDetector(cfg, initiallyAutoPaused = true)
+        assertEquals(AutoPauseDecision.NONE, detector.onSample(10_000, 2.0, 5f, false))
+        assertEquals(AutoPauseDecision.NONE, detector.onSample(9_000, 2.0, 5f, false))
+        assertEquals(AutoPauseDecision.NONE, detector.onSample(11_000, 2.0, 100f, false))
+        assertEquals(AutoPauseDecision.NONE, detector.onSample(12_000, 2.0, 5f, false))
+        assertEquals(AutoPauseDecision.NONE, detector.onSample(17_000, 2.0, 5f, false))
+        assertEquals(AutoPauseDecision.RESUME, detector.onSample(19_000, 2.0, 5f, false))
     }
 
     @Test fun lapsUseActiveTimeAndDistanceAndIgnoreDoubleTaps() {

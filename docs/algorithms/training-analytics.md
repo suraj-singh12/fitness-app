@@ -1,6 +1,6 @@
 # Training analytics algorithms
 
-Module: `core-analytics` (ADR 0007). Method versions: `smoothing/1`, `stationary/1`, `best-effort/1`, `zones/1`, `load/1`, `trend/1`, `physiology/1`, `critical/1`, `power/1`. The orchestration layer is `insights/2` (zones per activity, power bests, critical power, race estimates added to `insights/1`). Gated distance, elevation gain/loss and splits are defined in `activity-calculations.md` (`activity-calc/2`); this document adds the golden verification for them.
+Module: `core-analytics` (ADR 0007). Method versions: `smoothing/1`, `stationary/1`, `best-effort/1`, `zones/1`, `load/1`, `trend/1`, `physiology/1`, `critical/1`, `power/1`. The orchestration layer is `insights/3` (model-specific load trends). Gated distance, elevation gain/loss and splits are defined in `activity-calculations.md` (`activity-calc/2`); this document adds the golden verification for them.
 
 All results are `Metric<T>`: `Value(value, Quality(coverage, confidence, methodVersion, notes))` or `Insufficient(reason, missing)`. Metrics are descriptive. None of them is a medical statement, a readiness score or an injury prediction. Heart rate, power, RPE and calories are never estimated when absent.
 
@@ -48,7 +48,7 @@ Zones are fractions of HRmax with upper bounds 0.5, 0.6, 0.7, 0.8, 0.9; index 0 
 
 ## Banister TRIMP (optional)
 
-TRIMP = sum of minutes x HRr x 0.64 x exp(b x HRr), HRr = (HR - HRrest) / (HRmax - HRrest) clamped to 0..1, b = 1.92 (male) or 1.67 (female) (Banister 1991). Requires HRrest, HRmax and the sex coefficient choice; any missing is listed. The sex-specific coefficients are as commonly cited; the primary source was not available for checking.
+The optional `banister-segment/2` model sums minutes × HRr × a × exp(b × HRr) over valid held HR segments after pauses are removed. HRr is (HR − resting HR) / (maximum HR − resting HR), clamped to 0–1. The coefficients (a, b) are (0.64, 1.92) for the male equation and (0.86, 1.67) for the female equation. Version 2 corrects the earlier shared multiplier. The current profile supplies both heart rates and the coefficient choice. The minimum is 80% active-time coverage. Uncovered duration contributes no score. This is a segment-weighted adaptation of a model often applied to session-average HR. The numbers are arbitrary units specific to this model. [Borresen and Lambert, 2009](https://doi.org/10.2165/11317780-000000000-00000).
 
 ## Acute and chronic load trends
 
@@ -72,14 +72,16 @@ Critical speed (2-parameter distance-time model): d = CS x t + D', ordinary leas
 
 ## Grade-adjusted pace (GAP)
 
-Not implemented. A validated model (for example Minetti et al. 2002 energy cost of gradient running) would be needed with its citation, and the quality of barometric or GPS grade is not yet characterised. Tracked in OUTSTANDING_ISSUES.md.
+`gap-minetti/1` estimates flat-equivalent pace in seconds per kilometre for outdoor runs and trail runs. For grade g = rise / horizontal metres, the running cost is C(g) = 155.4g⁵ − 30.4g⁴ − 43.3g³ + 46.3g² + 19.5g + 3.6 J/kg/m. Accumulate consecutive eligible moving edges in roughly 50 m windows (30 m minimum). Each accepted window contributes seconds × C(0) / C(g) of flat-equivalent time. Divide the sum by covered horizontal distance in kilometres. [Minetti et al., 2002](https://doi.org/10.1152/japplphysiol.01177.2001)
+
+An edge breaks the window when it spans a recorded pause, has non-increasing or out-of-window time, exceeds the 10 s gap, fails the sport speed/accuracy gates or has missing elevation. Discard windows outside ±30% grade. A result needs at least 200 m of accepted windows and 80% of active time. Activity detail shows measured pace separately. GPS altitude, uneven surfaces and the original treadmill study limit interpretation. Device and field calibration remain pending.
 
 ## Insights (what the screens compute)
 
-`Insights` (core-analytics, `insights/1`) joins stored activities to the metrics above. It is pure Kotlin; the app reads activities, heart rate and power through `InsightsRepository` and hands them over as `InsightInput`, with track and samples behind lambdas so they are read only when a metric needs them.
+`Insights` (core-analytics, `insights/3`) joins stored activities to the metrics above. It is pure Kotlin; the app reads activities, heart rate and power through `InsightsRepository` and hands them over as `InsightInput`, with track and samples behind lambdas so they are read only when a metric needs them.
 
-- **Activity load**: the session RPE when the athlete gave one (`TrainingLoad.sessionRpe`), otherwise Edwards TRIMP when a maximum heart rate is set and at least 80% of active time has heart rate, otherwise no load and the reason. Banister TRIMP is not used by the screens.
-- **ATL, CTL, balance**: `LoadTrends.ewma` with tau 7 and 42 days over the last 120 days. A day is Load when it has an activity with known load. A day after the first activity with no activity at all is Rest (load 0). A day whose only activities have no load, and any day before the first activity, is unknown and carries the state forward flagged, never as zero. The Rest rule assumes the athlete records everything, so an unrecorded workout understates load. The screen says so. Balance is chronic minus acute and is a descriptive number, not a readiness score.
+- **Activity load**: Training → Insights offers Session RPE, Edwards TRIMP and Banister TRIMP as separate models. Session RPE is the default. Each selection controls the recent loads and all trend calculations.
+- **ATL, CTL, balance**: `LoadTrends.ewma` with tau 7 and 42 days over the last 120 days. A day has a load when every activity has sufficient data for the selected model. A day after the first activity with no activity at all is Rest (load 0). A day with any missing load, and any day before the first activity, is unknown and carries the EWMA state forward. The chart leaves those days blank and withholds today’s values when today is incomplete. The Rest rule assumes the athlete records everything, so an unrecorded workout understates load. The screen says so. Balance is chronic minus acute and is a descriptive number, not a readiness score.
 - **Monotony and strain**: `LoadTrends.monotonyStrain`, insufficient when any of the last 7 days is unknown or has no variance.
 - **Best efforts and personal bests**: for running, walking and hiking with a track. `distanceSeries` replays the track through the recording accumulator with pause intervals as breaks, then `BestEfforts.fastestForDistance` runs for the standard distances. The board takes the fastest time per distance over all activities. An activity gets a record mark when its time beats the best of every other activity (`PersonalRecords.detect`); a distance no other activity covers is marked as a first effort, not an improvement. Manual activities and activities without a track are skipped and counted.
 - **Drift, efficiency, decoupling**: `Physiology` over the whole activity with pauses excluded and the 10 minute warm-up and 20 minute minimum from `SteadyWindow`. Output is power when it covers at least half the activity, otherwise speed derived from consecutive fixes that pass the accuracy and plausible speed gates. Insufficient when there is no heart rate, no output, too short a window, or coverage under 80% of a half. The numbers assume steady effort and are not terrain corrected.

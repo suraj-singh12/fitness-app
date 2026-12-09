@@ -19,10 +19,10 @@ Every statement below carries one of these labels.
 - Directly observed: the package is an XAPK archive whose SHA-256 matches the value the owner supplied (`ed9211266b9969bd407ab3ed6345057c4ea2213633515ef68b425cb9978226c3`). It holds one base APK and split APKs for screen density, CPU architecture and about 20 languages.
 - Directly observed: one split (`armeabi-v7a`) fails its CRC check on extraction. The base APK passes its integrity test. The split was not needed and was ignored.
 - Method: the archive was unpacked outside the repository. The Android SDK tool `aapt2` listed the manifest and the resource table. Only identifiers (component names, permission names, resource names) were read.
-- Not done: no decompilation, no disassembly, no execution, no network contact with any reference service, no bypass of any protection. `apktool` and `jadx` were not installed at the time of this first study. They were obtained later from their public releases (see `reference-tool-availability.md` and `reference-reconciliation.md`). The two tools named by the owner as REA and ArtCraft-REA are not present in this environment, so they were not used. The owner's earlier investigation package was not available either.
+- Not done: no decompilation, no disassembly, no execution, no network contact with any reference service, no bypass of any protection. `apktool` and `jadx` were not installed at the time of this first study. They were obtained later from their public releases (see `reference-tool-availability.md` and `reference-reconciliation.md`). That first study preceded the Codex Cloud REA and Craft Anything setup. The owner's earlier investigation package was not available either.
 - The unpacked files of this first study were deleted. Nothing from the archive is in this repository.
 - Later study (task-pr14-completion, FEAT-001): the XAPK was decoded with apktool 3.0.3 and decompiled with jadx 1.5.7 for orientation only. The output stays outside the repository in `/projects/sandbox/.tc/ref/work`. Only structure was used: manifest, resource names and package names. No code, strings or assets were copied, the app was not run, and no endpoint shapes were recovered (`reference-reconciliation.md`). The "Not done" line above describes the first study only.
-- The owner's note that the archive was shared by link was not followed up: the file already supplied locally was used.
+- In Codex Cloud the supplied Drive endpoint returned proxy HTTP 403. Product work used the 17 published investigation documents and earlier bounded static findings.
 
 ## Findings
 
@@ -79,3 +79,7 @@ Every statement below carries one of these labels.
 
 - The reference was used for orientation (what areas exist, how many top-level destinations, what a recording screen needs to say). No source text was used. Every design choice above is recorded as our own.
 - If the owner supplies further reference material, add findings here with an evidence label and a date, and keep unpacked files outside the repository.
+
+## Saved-workout persistence
+
+Static REA MCP evidence from the owner’s SHA-verified XAPK identified separate saved-workout repository, local storage and synchronization-state roles. This observation informed the decision to keep the independent app’s pending document retry state separate from its document content. The actual scope keys, retry policy and SQLite migration come from this app’s requirements and tests. See `reference-tool-availability.md` for the tool call and digest.

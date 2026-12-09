@@ -46,4 +46,4 @@ Until schema v13 the sync bookkeeping (`sync_outbox`, `sync_versions`, `sync_sta
 - Switching accounts leaves the previous account's pending changes unsent until the user signs in to that account again. The UI shows pending and failed counts.
 - Pulled activities of account A remain on the device after switching to B and are hidden from B's offer, not removed. Removal is an explicit logout choice.
 - Documents cannot be removed per account (no ownership column). See OI-154.
-- A crash between the token swap and the settings write in `commitSession` can leave new tokens with the old scope. The next request fails with 401 and the user signs in again. No data is lost.
+- Session replacement and network sync share a process-wide lock, including worker instances. The app durably disables sync before changing credentials. The vault commits both encrypted tokens together, then sync commits the server, account key and enabled flag in one preference write. An interrupted replacement requires sign-in before any upload can resume. The previous account queue stays under its original key. The open document-ownership work remains tracked by OI-154.

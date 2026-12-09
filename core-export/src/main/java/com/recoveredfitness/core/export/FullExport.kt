@@ -21,7 +21,12 @@ import org.json.JSONObject
 /** A finished activity with its stored sensor samples. */
 data class ExportedActivity(val activity: RecordedActivity, val sensorSamples: List<ExportedSensorSample> = emptyList())
 
-data class FullExportData(val exportedAtMillis: Long, val activities: List<ExportedActivity>, val routes: List<SavedRoute> = emptyList())
+data class BackupTrainingDocument(val owner: String, val kind: String, val id: String, val name: String, val data: String)
+
+data class FullExportData(
+    val exportedAtMillis: Long, val activities: List<ExportedActivity>, val routes: List<SavedRoute> = emptyList(),
+    val trainingDocuments: List<BackupTrainingDocument> = emptyList()
+)
 
 /**
  * Lossless machine-readable export of everything the user owns on the device (format `recovered-fitness-export`, see
@@ -40,7 +45,17 @@ object FullExport {
         data.activities.forEachIndexed { i, a -> if (i > 0) w.raw(","); activity(w, a) }
         w.raw("],\"routes\":[")
         data.routes.forEachIndexed { i, r -> if (i > 0) w.raw(","); route(w, r) }
-        w.raw("]}")
+        w.raw("]")
+        if (data.trainingDocuments.isNotEmpty()) {
+            w.raw(",\"trainingDocuments\":[")
+            data.trainingDocuments.forEachIndexed { index, doc ->
+                if (index > 0) w.raw(",")
+                w.raw(JSONObject().put("owner", doc.owner).put("kind", doc.kind).put("id", doc.id)
+                    .put("name", doc.name).put("data", JSONObject(doc.data)).toString())
+            }
+            w.raw("]")
+        }
+        w.raw("}")
     }
 
     private class Json(val out: Appendable) {
@@ -118,7 +133,11 @@ object FullExport {
             if (root.optString("format") != FORMAT) throw FormatException("not a $FORMAT file")
             val v = root.getInt("version")
             if (v != VERSION) throw FormatException("unsupported export version $v")
-            return FullExportData(root.getLong("exportedAtMillis"), root.getJSONArray("activities").objects().map(::readActivity), root.getJSONArray("routes").objects().map(::readRoute))
+            val documents = if (root.has("trainingDocuments")) root.getJSONArray("trainingDocuments").objects().map {
+                BackupTrainingDocument(it.getString("owner"), it.getString("kind"), it.getString("id"), it.getString("name"), it.getJSONObject("data").toString())
+            } else emptyList()
+            return FullExportData(root.getLong("exportedAtMillis"), root.getJSONArray("activities").objects().map(::readActivity),
+                root.getJSONArray("routes").objects().map(::readRoute), documents)
         } catch (e: FormatException) { throw e } catch (e: Exception) { throw FormatException("invalid export: ${e.message}") }
     }
 

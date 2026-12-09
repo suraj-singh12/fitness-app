@@ -19,3 +19,5 @@ Sync is off by default and queues nothing until the user enables it. Turning syn
 - `DELETE /api/v1/account` (password required) hard-deletes the account, sessions and all data.
 - In both cases the app keeps the device copies as local-only unless the user also chose to remove the account's activities. A refused request (wrong password, 401, network) changes nothing on the device.
 - Logging out never deletes server data. The optional removal on logout deletes only activities the server has acknowledged.
+
+The backend moves tombstones older than 30 days into compact tables. These store only owner, ID, version, feed revision and deletion time. It does not discard stale-client history. Account deletion cascades the compact records. Maintenance also removes sessions whose tokens both expired, or that were revoked for more than a day.

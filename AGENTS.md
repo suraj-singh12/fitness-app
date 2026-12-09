@@ -45,7 +45,7 @@ This is a private independent Android engineering project. Treat source, documen
 - The launcher is the Compose `ui/AppActivity`. The View `MainActivity` no longer exists; do not reintroduce Views.
 - Sync is off until the user signs in. Tokens are stored only through `TokenVault`. Never log passwords or tokens.
 - Sign-out calls the server logout first; sync bookkeeping is scoped per account and server (`SyncCoordinator`, ADR 0015); signing in never uploads existing local activities without the consent dialog, and a failed sign in keeps the old session; token refresh is single-flight (`HttpSyncTransport`). The server address policy lives only in `ServerAddress` and must agree with the manifest (release is https only).
-- Schema is at v14. A schema change needs a new entry in `SchemaMigrations`, a fixture or upgrade test and `docs/architecture/data-architecture.md`.
+- Schema is at v17. A schema change needs a new entry in `SchemaMigrations`, a fixture or upgrade test and `docs/architecture/data-architecture.md`.
 
 ## Development workflow
 
@@ -74,7 +74,7 @@ Physical-device evidence must follow `docs/testing/testing-guide.md` and record 
 
 ## Reference investigation boundary
 
-The owner supplied a reference application package and named two investigation tools (REA and ArtCraft-REA). Studying a reference to understand requirements, workflows and engineering practice is allowed. Copying code, decompiled source, assets, credentials, private endpoints or protections is not. REA and ArtCraft-REA were not available in the build environment and nothing is attributed to them. apktool and jadx output from the owner's XAPK lives outside the repository (`/projects/sandbox/.tc/ref/`) and must never be committed. The owner's original investigation archive was never available. A bounded static study of the owner's local XAPK is recorded in `docs/reference/reference-derived-understanding.md`; the archive itself must stay outside the repository. A Drive link to a second copy of the archive was not fetched. Label every reference-derived statement with an evidence class (directly observed, static, public doc, inference, independent).
+The owner supplied a reference application package and named two investigation tools (REA and ArtCraft-REA). Studying a reference to understand requirements, workflows and engineering practice is allowed. Copying code, decompiled source, assets, credentials, private endpoints or protections is not. REA and Craft Anything are available via local stdio MCP in Codex Cloud. Record which artifact and SHA-256 were inspected. See `docs/reference/reference-tool-availability.md`. apktool and jadx output from the owner's XAPK lives outside the repository (`/projects/sandbox/.tc/ref/`) and must never be committed. The owner's original investigation archive was never available. A bounded static study of the owner's local XAPK is recorded in `docs/reference/reference-derived-understanding.md`; the archive itself must stay outside the repository. The current Codex Cloud continuation verified the supplied Drive XAPK and inspected its base APK with REA. Label every reference-derived statement with an evidence class (directly observed, static, public doc, inference, independent).
 
 ## Documentation duties
 

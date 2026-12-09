@@ -33,5 +33,5 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>Switching accounts leaves the previous account&#x27;s pending changes unsent until the user signs in to that account again. The UI shows pending and failed counts.</li>
 <li>Pulled activities of account A remain on the device after switching to B and are hidden from B&#x27;s offer, not removed. Removal is an explicit logout choice.</li>
 <li>Documents cannot be removed per account (no ownership column). See OI-154.</li>
-<li>A crash between the token swap and the settings write in <code>commitSession</code> can leave new tokens with the old scope. The next request fails with 401 and the user signs in again. No data is lost.</li>
+<li>Session replacement and network sync share a process-wide lock, including worker instances. The app durably disables sync before changing credentials. The vault commits both encrypted tokens together, then sync commits the server, account key and enabled flag in one preference write. An interrupted replacement requires sign-in before any upload can resume. The previous account queue stays under its original key. The open document-ownership work remains tracked by OI-154.</li>
 </ul></main></body></html>

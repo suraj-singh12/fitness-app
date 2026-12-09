@@ -8,11 +8,19 @@ import com.recoveredfitness.core.sync.ChangeStatus
 import com.recoveredfitness.core.sync.ChangesResponse
 import com.recoveredfitness.core.sync.FeedEntry
 import com.recoveredfitness.core.sync.HttpSyncTransport
+import com.recoveredfitness.core.sync.InMemoryTokenStore
 import com.recoveredfitness.core.sync.PushRequest
 import com.recoveredfitness.core.sync.PushResponse
 import com.recoveredfitness.core.sync.SyncOutcome
 import com.recoveredfitness.core.sync.SyncTransport
 import com.recoveredfitness.core.sync.TransportResult
+import com.recoveredfitness.core.sync.TokenStore
+import com.recoveredfitness.app.sync.SyncCoordinator
+import com.recoveredfitness.app.sync.SyncSettings
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -136,6 +144,80 @@ class AccountIsolationTest {
         signIn("a@example.org")
         assertEquals(1, container.sync.outbox.counts().pending)
         assertEquals(1, container.sync.runOnce(t).accepted)
+    }
+
+    @Test fun `interrupted credential replacement leaves sync disabled and preserves the old account queue`() {
+        signIn("a@example.org")
+        save("pending"); container.sync.onActivitySaved("pending")
+        val oldKey = container.syncSettings.accountKey
+        val failing = object : TokenStore {
+            override var accessToken: String?
+                get() = tokens.accessToken
+                set(value) { tokens.accessToken = value }
+            override var refreshToken: String?
+                get() = tokens.refreshToken
+                set(_) { error("storage interrupted") }
+        }
+        val switching = SyncCoordinator(container.database, SyncSettings(container.context), failing, {})
+        val newKey = switching.accountKeyFor(url, "b@example.org")
+        assertTrue(runCatching {
+            switching.replaceSession(url, newKey, InMemoryTokenStore("acc-b", "ref-b"))
+        }.isFailure)
+        assertFalse(SyncSettings(container.context).enabled)
+        assertEquals(oldKey, container.syncSettings.accountKey)
+        val transport = Fake()
+        assertEquals("sync is off", container.sync.runOnce(transport).detail)
+        assertTrue(transport.sent.isEmpty())
+        assertEquals(1, container.sync.outbox.counts().pending)
+    }
+
+    @Test fun `consent shown for a previous account cannot queue data into the replacement account`() {
+        save("local")
+        signIn("a@example.org")
+        val account = container.syncSettings.accountKey!!
+        container.sync.replaceSession(url, container.sync.accountKeyFor(url, "b@example.org"),
+            InMemoryTokenStore("acc-b", "ref-b"))
+        assertTrue(runCatching { container.sync.migrateLocalData(expectedAccountKey = account) }.isFailure)
+        assertEquals(0, container.sync.outbox.counts().pending)
+        assertEquals(1, container.sync.previewLocalMigration().activities)
+    }
+
+    @Test fun `account switch waits for a running sync from another coordinator before changing its credentials`() {
+        signIn("a@example.org")
+        save("pending"); container.sync.onActivitySaved("pending")
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val switching = CountDownLatch(1)
+        val worker = SyncCoordinator(container.database, SyncSettings(container.context), tokens, {})
+        val fake = Fake()
+        val delayed = object : SyncTransport by fake {
+            override fun push(request: PushRequest): TransportResult<PushResponse> {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                assertEquals("acc-a@example.org", tokens.accessToken)
+                return fake.push(request)
+            }
+        }
+        val threads = Executors.newFixedThreadPool(2)
+        try {
+            val run = threads.submit<Int> { worker.runOnce(delayed).accepted }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val next = threads.submit {
+                switching.countDown()
+                container.sync.replaceSession(url, container.sync.accountKeyFor(url, "b@example.org"),
+                    InMemoryTokenStore("acc-b", "ref-b"))
+            }
+            assertTrue(switching.await(5, TimeUnit.SECONDS))
+            assertTrue(runCatching { next.get(200, TimeUnit.MILLISECONDS) }.exceptionOrNull() is TimeoutException)
+            release.countDown()
+            assertEquals(1, run.get(5, TimeUnit.SECONDS))
+            next.get(5, TimeUnit.SECONDS)
+            assertEquals("acc-b", tokens.accessToken)
+            assertEquals(0, container.sync.outbox.counts().pending)
+        } finally {
+            release.countDown()
+            threads.shutdownNow()
+        }
     }
 
     @Test fun `an upgraded version 13 install signing in as a different account does not hand the old queue, versions or memberships to it`() {
@@ -277,6 +359,59 @@ class AccountIsolationTest {
         val offer = vm.state.value.sync.offer!!; assertTrue(offer.hasGoal)
         vm.confirmMigration(true); idle()
         assertEquals(1, container.sync.documents.dirty().size)
+    }
+
+    @Test fun `training identity is isolated by account and server across edits deletes and sign-out`() {
+        val local = com.recoveredfitness.app.data.GoalStore(container.database)
+        local.saveWeeklyDistanceGoal(5_000.0)
+        signIn("a@example.org")
+        val a = container.sync.documents
+        val workout = """{"sport":"RUN","blocks":[{"repeats":1,"steps":[{"kind":"WORK","durationSeconds":90}]}]}"""
+        val plan = """{"entries":[{"id":"e","date":"2026-09-07","workoutId":"w"}]}"""
+        assertTrue(a.applyRemote("workout", "w", "Account A workout", workout, 2))
+        assertTrue(a.applyRemote("plan", "p", "Account A plan", plan, 3))
+        container.goals.saveWeeklyDistanceGoal(10_000.0)
+        container.profile.save(com.recoveredfitness.app.data.AthleteProfile(maxHeartRate = 185))
+        signIn("b@example.org")
+        assertTrue(container.training.workouts().isEmpty())
+        assertTrue(container.training.plans().isEmpty())
+        assertNull(container.goals.weeklyDistanceGoal())
+        assertNull(container.profile.load().maxHeartRate)
+        val b = container.sync.documents
+        b.applyRemoteDelete("workout", "w")
+        assertTrue(b.applyRemote("workout", "w", "Account B workout", workout, 1))
+        signIn("a@example.org")
+        assertEquals("Account A workout", container.training.workout("w")?.name)
+        assertEquals("Account A plan", container.training.plans().single().name)
+        assertEquals(10_000.0, container.goals.weeklyDistanceGoal()?.targetValue)
+        assertEquals(185, container.profile.load().maxHeartRate)
+        signOut(remove = true)
+        assertEquals(5_000.0, container.goals.weeklyDistanceGoal()?.targetValue)
+        assertNull(a.version("workout", "w"))
+        assertNull(a.version("plan", "p"))
+        assertEquals(1, b.version("workout", "w"))
+        assertFalse(container.sync.accountKeyFor("https://localhost/Server", "a@example.org") ==
+            container.sync.accountKeyFor("https://localhost/server", "a@example.org"))
+    }
+
+    @Test fun `legacy recovery stays device only and never replays historical queue or versions`() {
+        save("old")
+        val db = container.database.writableDatabase
+        db.execSQL("INSERT INTO sync_membership(scope,activity_id,origin,at) VALUES('','old','LEGACY',0)")
+        db.execSQL("INSERT INTO sync_outbox(scope,activity_id,change_json,created_at) VALUES('','old','{}',0)")
+        db.execSQL("INSERT INTO goals(owner,id,period,target_type,target_value,created_at,version,dirty) VALUES('legacy','weekly-distance','weekly','distance_m',8000,0,4,0)")
+        signIn("a@example.org")
+        assertNull(vm.state.value.sync.offer)
+        assertTrue(runCatching { container.sync.recoverLegacyLocally() }.isFailure)
+        signOut()
+        assertEquals(1 to 1, container.sync.recoverLegacyLocally())
+        assertEquals(8_000.0, container.goals.weeklyDistanceGoal()?.targetValue)
+        signIn("a@example.org")
+        assertTrue(container.sync.documents.dirty().isEmpty())
+        assertNull(container.sync.outbox.latestVersion("old"))
+        assertTrue(container.sync.runOnce(Fake()).let { it.accepted == 0 })
+        assertEquals(1, vm.state.value.sync.offer?.activities)
+        assertTrue(vm.state.value.sync.offer?.hasGoal == true)
     }
 
     @Test fun `the worker retries a limited number of times and then stops`() {

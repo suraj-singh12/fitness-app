@@ -16,7 +16,7 @@ Every row names the pure Kotlin implementation, the screen where the user sees i
 | Capability | Implementation | Screen | Test | Gap |
 |---|---|---|---|---|
 | Session RPE | `TrainingLoad.sessionRpe`, `RpeScale` | Finish dialog, activity detail chips `detail-rpe-N`, manual entry | `ShellComposeTest`, `InsightsComposeTest` rated run | none |
-| Heart rate load (Edwards TRIMP) | `TrainingLoad.edwardsTrimp` | Insights "Recent loads" with source | `InsightsTest`, `TrainingIntelligenceComposeTest` load chart test | Banister TRIMP is implemented but not used by any screen (OI-137) |
+| Heart-rate load | `TrainingLoad.edwardsTrimp`, `TrainingLoad.banisterTrimp` | Insights method chips and selected trend | `InsightsTest`, `InsightsComposeTest` | Requires valid profile inputs and sufficient samples |
 | Heart rate zones | `ZoneModel`, `Insights.heartRateZones` | You (zone table), activity detail "Time in heart rate zones" (`hr-zones`) | `TrainingIntelligenceComposeTest` zone tests, `TrainingIntelligenceTest` | zone fractions are the Edwards scheme, not individualised |
 | Power zones and normalized power | `Insights.powerZones`, `PowerMetrics.normalizedPower` | Activity detail (`power-zones`, `normalized-power`) | `TrainingIntelligenceComposeTest` power ride test | needs FTP for zones |
 | Acute and chronic load, fitness and fatigue trend | `LoadTrends.ewma`, `Insights.trainingLoad` | Insights load cards and interactive chart (`load-chart`) | `InsightsComposeTest`, `TrainingIntelligenceComposeTest` | descriptive trend only, not a readiness score |
@@ -33,7 +33,7 @@ Every row names the pure Kotlin implementation, the screen where the user sees i
 | Goals | `GoalStore` | Training "Weekly distance goal" | `ShellComposeTest` | one goal type only |
 | Historical comparison | `TrainingAnalytics.weekly/monthly`, `weekComparison` | Insights totals (`weekly-comparison`) | `TrainingIntelligenceComposeTest` | compares the two most recent weeks with activities, no custom ranges |
 | Time in zones per activity | `Insights.heartRateZones/powerZones` | Activity detail zone bars | `TrainingIntelligenceComposeTest` | uses the profile's current maximum and FTP, not the values at the time |
-| Grade-adjusted pace | not implemented | none | none | see `docs/algorithms/training-analytics.md` |
+| Grade-adjusted pace | `GradeAdjustedPace.estimate` | Outdoor run detail, Analysis | `GradeAdjustedPaceTest` | Terrain and elevation field calibration pending |
 
 ## Phone-only users (no strap, no power meter)
 
@@ -61,7 +61,7 @@ Every row names the pure Kotlin implementation, the screen where the user sees i
 
 ## Open gaps found by this audit
 
-- Banister TRIMP is not used by any screen. It needs resting heart rate and sex from the profile and an owner decision on which load source wins when both exist.
+- Insights lets the athlete select one load model at a time. Banister needs resting and maximum heart rate and the profile coefficient choice.
 - The week start is Monday everywhere (`PlanEdits.mondayOf`), and stored recovery weeks are keyed by Monday. A locale setting would need a migration of stored recovery weeks. Disclosed on screen, tracked in OI-141.
 - Time in zones uses the current profile values, so changing the maximum heart rate changes past activities' zones.
 - The personal best and power board read every track or power stream once per set of activities, in memory only.

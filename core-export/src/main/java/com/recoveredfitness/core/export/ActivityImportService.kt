@@ -70,7 +70,7 @@ class ActivityImportService(private val calculator: ActivityCalculator = Activit
             metrics = calculation.metrics, splits = calculation.splits, name = decoded.activity.name
         )
         // A single lap that spans the whole file carries no information (exports write one when the activity has none), so only real lap lists are stored.
-        val storedLaps = decoded.activity.laps.takeIf { it.size > 1 }?.mapIndexed { i, l -> ActivityLap(i + 1, l.elapsedMillis, l.distanceMeters ?: 0.0) } ?: emptyList()
+        val storedLaps = decoded.activity.laps.takeIf { it.size > 1 }?.mapIndexed { i, l -> ActivityLap(i + 1, l.timerMillis, l.distanceMeters ?: 0.0) } ?: emptyList()
         return ImportResult.Success(RecordedActivity(summary, calculation.acceptedPoints, laps = storedLaps), calculation.rejectedPointCount, decoded.warnings,
             ExchangeMapper.sensorSamples(decoded.activity.samples), decoded.activity.laps)
     }

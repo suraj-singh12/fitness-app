@@ -38,12 +38,12 @@ import kotlinx.coroutines.flow.stateIn
 /** Launcher activity: five-tab Compose shell. It only observes RecordingStateCenter and sends commands to RecordingService. */
 class AppActivity : ComponentActivity(), ShellHost {
     private lateinit var container: AppContainer
-    private var pendingStart: Pair<ActivityType, String?>? = null
+    private var pendingStart: Triple<ActivityType, String?, String>? = null
     private var pendingPassphrase: CharArray? = null
-    private var pendingRestore = false
+    private var pendingBackupOwner = ""
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        pendingStart?.let { (type, w) -> pendingStart = null; if (hasLocation()) sendStart(type, w) }
+        pendingStart?.let { (type, w, owner) -> pendingStart = null; if (hasLocation()) sendStart(type, w, owner) }
     }
     private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { writeExport(it) } }
     private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let { writeBackup(it) } }
@@ -109,9 +109,15 @@ class AppActivity : ComponentActivity(), ShellHost {
     private fun hasLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     override fun start(type: ActivityType, workoutId: String?) {
         val needed = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toTypedArray()
-        if (needed.isNotEmpty()) { pendingStart = type to workoutId; permissions.launch(needed) } else sendStart(type, workoutId)
+        val owner = container.syncSettings.documentOwner()
+        if (needed.isNotEmpty()) { pendingStart = Triple(type, workoutId, owner); permissions.launch(needed) } else sendStart(type, workoutId, owner)
     }
-    private fun sendStart(type: ActivityType, workoutId: String?) { startService(serviceIntent(RecordingService.ACTION_START).putExtra(RecordingService.EXTRA_ACTIVITY_TYPE, type.name)) }
+    private fun sendStart(type: ActivityType, workoutId: String?, owner: String) {
+        startService(serviceIntent(RecordingService.ACTION_START)
+            .putExtra(RecordingService.EXTRA_ACTIVITY_TYPE, type.name)
+            .putExtra(RecordingService.EXTRA_WORKOUT_ID, workoutId)
+            .putExtra(RecordingService.EXTRA_WORKOUT_OWNER, owner))
+    }
     override fun pause() { startService(serviceIntent(RecordingService.ACTION_PAUSE)) }
     override fun resume() { startService(serviceIntent(RecordingService.ACTION_RESUME)) }
     override fun stop() { startService(serviceIntent(RecordingService.ACTION_STOP)) }
@@ -120,25 +126,16 @@ class AppActivity : ComponentActivity(), ShellHost {
         val enabled = getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
         return when { !hasLocation() -> "Location permission is needed. You will be asked when you press Start."; !enabled -> "GPS is turned off in system settings."; else -> "GPS is on. Signal quality is only known once recording starts." }
     }
-    override fun cue(cue: com.recoveredfitness.core.domain.Cue) {
-        runCatching {
-            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80)
-            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 200)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, 500)
-            val vibrator = getSystemService(android.os.Vibrator::class.java)
-            vibrator?.vibrate(android.os.VibrationEffect.createOneShot(250, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-        }
-    }
     private fun serviceIntent(action: String) = Intent(this, RecordingService::class.java).setAction(action)
 
     // ---- YouHost
     override fun exportJson() { createExport.launch("recovered-fitness-export.json") }
-    override fun backup(passphrase: CharArray) { pendingPassphrase = passphrase; createBackup.launch("recovered-fitness.rfbackup") }
-    override fun restore(passphrase: CharArray) { pendingPassphrase = passphrase; pendingRestore = true; openBackup.launch(arrayOf("*/*")) }
+    override fun backup(passphrase: CharArray) { pendingPassphrase = passphrase; pendingBackupOwner = container.syncSettings.documentOwner(); createBackup.launch("recovered-fitness.rfbackup") }
+    override fun restore(passphrase: CharArray) { pendingPassphrase = passphrase; pendingBackupOwner = container.syncSettings.documentOwner(); openBackup.launch(arrayOf("*/*")) }
 
     private fun writeExport(uri: Uri) { youViewModel.exportTo({ container.exporter.writeExport(it) }) { contentResolver.openOutputStream(uri) } }
-    private fun writeBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; youViewModel.backupTo(p) { contentResolver.openOutputStream(uri) } }
-    private fun readBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; pendingRestore = false; youViewModel.restoreFrom(p) { contentResolver.openInputStream(uri) } }
+    private fun writeBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; youViewModel.backupTo(p, pendingBackupOwner) { contentResolver.openOutputStream(uri) } }
+    private fun readBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; youViewModel.restoreFrom(p, pendingBackupOwner) { contentResolver.openInputStream(uri) } }
 
     // ---- ShellHost
     override fun pickImportFile() { importPicker.launch(arrayOf("*/*")) }

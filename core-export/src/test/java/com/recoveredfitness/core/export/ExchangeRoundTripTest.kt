@@ -167,6 +167,29 @@ class ExchangeRoundTripTest {
         assertEquals(1, ex.laps.size); assertEquals(40.0, ex.laps[0].distanceMeters!!, 0.0)
     }
 
+    @Test fun `marked laps put post-pause samples in the correct lap and retain the unmarked tail`() {
+        val m = com.recoveredfitness.core.domain.ActivityMetrics(60_000, 40_000, 300.0, 0.0, 0.0, 0.0, 0.0, 0.0, 40_000)
+        val points = listOf(0L, 5_000, 32_000, 37_000, 45_000, 59_000).map {
+            com.recoveredfitness.core.domain.GeoPoint(start + it, 10.0, 10.0)
+        }
+        val timing = com.recoveredfitness.core.domain.ActivityTiming(pauses = listOf(
+            com.recoveredfitness.core.domain.PauseInterval(1, com.recoveredfitness.core.domain.PauseType.MANUAL, start + 10_000, 0, start + 30_000, 20_000)
+        ))
+        val recorded = com.recoveredfitness.core.domain.RecordedActivity(
+            com.recoveredfitness.core.domain.ActivitySummary("paused", ActivityType.RUN, start, start + 60_000, m, emptyList()),
+            points, timing, laps = listOf(com.recoveredfitness.core.domain.ActivityLap(1, 15_000, 110.0))
+        )
+        val activity = ExchangeMapper.fromRecorded(recorded)
+        assertEquals(listOf(35_000L, 25_000L), activity.laps.map { it.elapsedMillis })
+        assertEquals(listOf(15_000L, 25_000L), activity.laps.map { it.timerMillis })
+        assertEquals(listOf(0L, 5_000L, 32_000L), activity.lapSamples(activity.laps.first()).map { it.timestampMillis - start })
+        val fit = FitExchange.import(ByteArrayInputStream(FitExchange.export(activity))).activity
+        assertEquals(activity.laps.map { it.timerMillis }, fit.laps.map { it.timerMillis })
+        val tcx = TcxExchange.import(ByteArrayInputStream(TcxExchange.export(activity).toByteArray())).activity
+        assertEquals(points.size, tcx.samples.size)
+        assertEquals(start + 35_000, tcx.laps[1].startedAtMillis)
+    }
+
     @Test fun `fit file starts with a valid header`() {
         val bytes = FitExchange.export(activity())
         assertEquals(14, bytes[0].toInt())

@@ -51,3 +51,9 @@ The WorkManager worker returns `retry` for an offline outcome at most 4 times (`
 - Session RPE and laps are stored locally (schema v12) but are not in the sync contract (OI-155). The activity DTO has no field for them and the backend rejects unknown content hashes, so adding them is a contract version change.
 - Documents are not owned per account (OI-154).
 - The retry kinds, the 8-attempt budget, jitter, Retry-After and the 403/404 retry above apply to the activity outbox only. `DocumentSyncEngine` (workouts, plans, goal, profile) reports a retryable failure as `OFFLINE_RETRY` without a kind, budget or Retry-After, bounded only by the worker's five runs (OI-160).
+
+## Document retries and deletion retention
+
+Workouts, plans, goals and profiles are read and written in the active owner’s scope. Device-only data appears while signed out, and account transfer requires explicit consent. An account switch also invalidates the previous document view. Failed document payloads stay dirty, retain a per-payload budget and can be retried from You > Sync. Temporary refusals use the existing gateway budget. Confirmed document absence is distinct from an upstream HTTP 404.
+
+The backend compacts old tombstones without changing feed revisions. A stale replica still receives deletions and cannot replay an old create under a retired ID. A goal’s stable ID can be set again after observing the exact deletion version. Uploaded RPE uses the metadata edit clock, including an explicit null to clear the rating. The first supplied list of marked laps is retained, with no change to legacy activity hashes.

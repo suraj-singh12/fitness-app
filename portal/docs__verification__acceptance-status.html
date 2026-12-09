@@ -13,11 +13,11 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <table>
 <tr><td>Area</td><td>Status</td><td>Basis</td><td>Next step</td><td>Issue</td></tr>
 <tr><td>Recording state machine, time semantics, calculations</td><td>automated only</td><td>JVM synthetic-clock and golden tests</td><td>D-03, D-07</td><td>#2, #7</td></tr>
-<tr><td>Foreground service, notification, permissions, process death, reboot</td><td>awaiting device</td><td>Robolectric restart tests only</td><td>D-02 to D-06</td><td>#7</td></tr>
+<tr><td>Foreground service, notification, permissions, process death, reboot</td><td>awaiting device</td><td>Robolectric sticky and explicit service restart tests, workout and pause recovery with real SQLite fixtures</td><td>D-02 to D-06</td><td>#7</td></tr>
 <tr><td>GPS accuracy per sport</td><td>awaiting device</td><td>none</td><td>D-07, D-08</td><td>#2</td></tr>
-<tr><td>Persistence, migrations v1 to v14, transactional save</td><td>automated only</td><td>Robolectric with real SQLite fixtures (reconstructed, not from shipped builds)</td><td>D-18</td><td>#3</td></tr>
+<tr><td>Persistence, migrations through v17, transactional save</td><td>automated only</td><td>Robolectric with real SQLite fixtures (reconstructed, not from shipped builds)</td><td>D-18</td><td>#3</td></tr>
 <tr><td>Compose UI, five tabs, navigation</td><td>automated only</td><td>Robolectric Compose tests, compiled androidTest</td><td>D-01, D-09, D-20, D-22</td><td>#3, #6</td></tr>
-<tr><td>Training intelligence screens (zones, power, race estimates, load chart, recovery rules)</td><td>automated only</td><td>Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md`</td><td>D-23 to D-28, D-20</td><td>#4, #6</td></tr>
+<tr><td>Training intelligence screens (zones, power, race estimates, separate load models, grade-adjusted pace, recovery rules)</td><td>automated only</td><td>Robolectric Compose tests and JVM tests, compiled androidTest; `docs/design/frontend-audit.md`</td><td>D-23 to D-28, D-20</td><td>#4, #6</td></tr>
 <tr><td>Accessibility (TalkBack, scanner, font scale, rotation)</td><td>awaiting device</td><td>contrast calculated, semantics tested</td><td>D-20</td><td>#6</td></tr>
 <tr><td>MapLibre rendering, attribution, offline style</td><td>awaiting device</td><td>style and GeoJSON unit tests</td><td>D-09, D-10</td><td>#1</td></tr>
 <tr><td>Tile provider, offline packs</td><td>awaiting owner</td><td>none chosen</td><td>decision</td><td>#1</td></tr>
@@ -29,23 +29,25 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Training load, insights, critical speed, drift</td><td>automated only</td><td>golden tests against an independent Python generator. Formulas need domain review (OI-124)</td><td>domain review</td><td>#2</td></tr>
 <tr><td>Workouts, plans, calendar, adherence</td><td>automated only</td><td>JVM and Robolectric</td><td>D-03</td><td>#3</td></tr>
 <tr><td>Backend (accounts, sync, REST)</td><td>automated only</td><td>48 integration tests on real PostgreSQL 16, including refresh races, invalid-token limits, account quotas and concurrent pushes. `scripts/backend-e2e.sh` (114 checks: restart, backup and restore, database outage, deletion, isolation, conflicts) and `scripts/backend-load.sh` (4000 requests, 0 errors) against the real distribution, evidence in `evidence/backend-*`</td><td>TLS deployment, pentest, soak test</td><td>#13</td></tr>
-<tr><td>Backend Docker image and compose</td><td>partly verified</td><td>image built and run on PostgreSQL 16.2; compose services started under podman with a host network override and answered `/health/ready` and registration. Unmodified compose start not completed (sandbox limits)</td><td>run once on a Docker host</td><td>#13</td></tr>
+<tr><td>Backend Docker image and compose</td><td>partly verified</td><td>The unmodified Compose stack passed with rootless Docker in Codex Cloud at the base revision after generated JAR permissions were corrected. Both health checks passed and Flyway recorded all three migrations. The V4 schema and maintenance were verified separately on PostgreSQL 16.2</td><td>production TLS and operator acceptance</td><td>#13</td></tr>
 <tr><td>Android sync client, WorkManager, Keystore token vault</td><td>awaiting device</td><td>engine and HTTP transport tested against the real backend on the JVM; sign-out revocation, account switch reset, single-flight refresh and the server address policy tested on the JVM and Robolectric</td><td>D-16, D-17</td><td>#13, #10</td></tr>
 <tr><td>Encrypted backup and restore</td><td>automated only</td><td>`BackupTest`, `AppBackupTest`</td><td>D-19</td><td>#3</td></tr>
 <tr><td>Battery, memory, thermal, database growth</td><td>awaiting device</td><td>JVM benchmark only</td><td>D-21</td><td>#9</td></tr>
 <tr><td>Security and privacy</td><td>automated only (static audit and scans)</td><td>`docs/security/security-assessment.md`, `docs/security/dependency-scan.md` (OSV rescan 2026-12-08: no issues)</td><td>device tests, owner decisions (ADR 0016, privacy policy)</td><td>#10</td></tr>
 <tr><td>Release signing and distribution</td><td>awaiting owner</td><td>R8 minified unsigned release APKs, `scripts/check-release-r8.sh` passes</td><td>key custody, run the minified build on a device</td><td>#8</td></tr>
 <tr><td>Documentation accuracy</td><td>automated only (self-review)</td><td>2026-12-08 refresh: `traceability-matrix.md`, `evidence-index.md`, `final-verification.md`</td><td>independent review</td><td>#11</td></tr>
-<tr><td>Account-owned training documents</td><td>not built</td><td>workouts, plans, goal and profile are device-wide (OI-154)</td><td>add owner scope (schema v15)</td><td>#15</td></tr>
+<tr><td>Account-owned training documents</td><td>implemented, device acceptance pending</td><td>v15 owner migration, legacy review, scoped retention and removal</td><td>verify sign-in, switch, deletion and backup on device</td><td>#15, #16</td></tr>
 </table>
 <h2>Reference investigation</h2>
 <table>
 <tr><td>Item</td><td>Status</td></tr>
 <tr><td>Original investigation archive (`fitness-product-investigation.zip`)</td><td>unavailable to the engineering team. Nothing was fabricated from it</td></tr>
-<tr><td>Reference XAPK</td><td>the owner&#x27;s local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). A second copy shared by Drive link was not fetched. No code, asset or credential from it is in the repository</td></tr>
-<tr><td>REA and ArtCraft-REA</td><td>not installed in the build environment and not obtainable from a documented source, so not used. No result is attributed to them</td></tr>
+<tr><td>Reference XAPK</td><td>the owner&#x27;s local copy was verified by SHA-256 and studied statically in a bounded way (`docs/reference/reference-derived-understanding.md`). REA also searched saved-workout classes in the verified base APK. No code, asset or credential from it is in the repository</td></tr>
+<tr><td>REA and Craft Anything</td><td>verified local MCP in Codex Cloud. The verified reference APK was used for focused static searches in the earlier continuation.</td></tr>
 <tr><td>Decompilation</td><td>performed in FEAT-001 of task-pr14-completion with apktool and jadx, output outside the repository, structure only (`docs/reference/reference-reconciliation.md`)</td></tr>
 <tr><td>Dynamic analysis, execution, network contact with the reference service</td><td>not performed</td></tr>
 </table>
+<h2>Bounded pre-acceptance runtime</h2>
+<p>Cloud had no accelerated Android device or emulator. The instrumentation APK compiled. Android app runtime, screenshots and a walkthrough are pending, including all five tabs and the recording, activity-analysis, training, account, sync, backup and recovery journeys. Physical GPS accuracy, real BLE, Health Connect, battery and thermal acceptance remain device gates. The private manual workflow on PR #17 can capture the five tabs and run persistence smoke after the owner enables the dispatch path. [Verification and delivery](final-verification.md)</p>
 <h2>Environment limits</h2>
-<p>No Android device and no hardware virtualisation were available. Containers ran only under a rootless podman with overrides (<code>container-probe.md</code>). Scanners (OSV, trivy, gitleaks) were downloaded from their public releases and run (<code>docs/security/dependency-scan.md</code>). Updated 2026-12-08; master tracker: issue #16.</p></main></body></html>
+<p>No Android device and no hardware virtualisation were available. Containers ran only under a rootless podman with overrides (<code>container-probe.md</code>). Scanners (OSV, trivy, gitleaks) were downloaded from their public releases and run (<code>docs/security/dependency-scan.md</code>). Last updated 2026-12-09. Master tracker is issue #16.</p></main></body></html>

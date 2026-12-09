@@ -5,11 +5,11 @@ stateDiagram-v2
   RECORDING --> PAUSED: Pause(type MANUAL or AUTO) closes segment, opens pause interval
   PAUSED --> RECORDING: Resume closes pause interval, opens segment, adds break
   RECORDING --> RECORDING: Accepted sample moves anchor, O(1) live metrics
-  RECORDING --> RECORDING: Restore after restart adds SYSTEM pause, discontinuity and break
-  PAUSED --> PAUSED: Restore after restart keeps pause, rebases clock after reboot
+  RECORDING --> RECORDING: Restore interval and cue state, add SYSTEM pause and discontinuity
+  PAUSED --> PAUSED: Restore pause type, AUTO monitors fresh fixes
   RECORDING --> STOPPED: Stop closes segment, finalize in one transaction
   PAUSED --> STOPPED: Stop closes pause interval, finalize in one transaction
   RECORDING --> STOPPED: Discard needs explicit confirmation
   PAUSED --> STOPPED: Discard needs explicit confirmation
-  PAUSED --> PAUSED: Location samples ignored
+  PAUSED --> PAUSED: Paused fixes never enter track or advance workout
   STOPPED --> [*]
