@@ -91,12 +91,14 @@ class RecordingServiceRestartTest {
     }
 
     @Test
-    fun `sticky restart monitors and ends an auto pause but leaves a manual pause in place`() {
+    fun `sticky and explicit restart end an auto pause but leave manual pause in place`() {
         val prefs = RecordingPrefs(context)
         prefs.autoPause = true
         try {
             val wall = System.currentTimeMillis()
-            for (type in listOf(com.recoveredfitness.core.domain.PauseType.AUTO, com.recoveredfitness.core.domain.PauseType.MANUAL)) {
+            val auto = com.recoveredfitness.core.domain.PauseType.AUTO
+            val manual = com.recoveredfitness.core.domain.PauseType.MANUAL
+            for ((type, action) in listOf(auto to null, manual to null, auto to RecordingService.ACTION_START)) {
                 RecoveredFitnessDatabase(context).use { db ->
                     val clock = FakeClock(wall - 5_000, 1_000)
                     val recording = RecordingController(RecordingCheckpointStore(db), ActivityStore(db), RecoveryDiagnosticsStore(db), clock)
@@ -106,7 +108,7 @@ class RecordingServiceRestartTest {
                 }
                 val service = Robolectric.buildService(RecordingService::class.java).create()
                 try {
-                    service.get().onStartCommand(null, 0, 1)
+                    service.get().onStartCommand(action?.let { android.content.Intent(it) }, 0, 1)
                     service.get().settle()
                     assertTrue(RecordingStateCenter.snapshot.value.state == com.recoveredfitness.core.recording.RecordingState.PAUSED)
                     val manager = shadowOf(context.getSystemService(LocationManager::class.java))

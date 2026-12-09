@@ -24,7 +24,6 @@ import com.recoveredfitness.app.data.ActivityStore
 import com.recoveredfitness.app.data.RecordingCheckpointStore
 import com.recoveredfitness.app.data.RecoveredFitnessDatabase
 import com.recoveredfitness.app.data.RecoveryDiagnosticsStore
-import com.recoveredfitness.app.data.RecoveryResult
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.LocationQuality
@@ -51,7 +50,6 @@ class RecordingService : Service(), LocationListener {
     }
     private val main = Handler(Looper.getMainLooper())
     private var locationManager: LocationManager? = null
-    @Volatile private var recoveryResult: RecoveryResult = RecoveryResult.None
     private var tracking = false
     private var destroyed = false
     private var finished = false // main thread only: no notification refresh once the service is finishing
@@ -115,7 +113,7 @@ class RecordingService : Service(), LocationListener {
 
     override fun onCreate() {
         super.onCreate()
-        worker.command { recoveryResult = controller.recover() }
+        worker.command { controller.recover() }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -123,25 +121,30 @@ class RecordingService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> startRecording(intent)
-            ACTION_PAUSE -> worker.command {
-                if (controller.pause()) {
-                    autoPause = null
-                    main.post { cuePlayback.pause() }
-                    updateNotification()
-                }
-            }
-            ACTION_RESUME -> worker.command {
-                if (controller.resume()) {
-                    autoPause = null
-                    main.post { if (!finished) beginLocationUpdates() }
-                    updateNotification()
-                }
-            }
+            ACTION_PAUSE -> setPaused(true)
+            ACTION_RESUME -> setPaused(false)
             ACTION_STOP -> stopRecording()
             ACTION_DISCARD -> discardRecording(intent.getBooleanExtra(EXTRA_CONFIRMED, false))
             null -> resumeAfterRestart()
         }
         return START_STICKY
+    }
+
+    private fun setPaused(paused: Boolean) {
+        worker.command {
+            val changed = if (paused) controller.pause() else controller.resume()
+            if (changed) autoPause = null
+            val active = controller.isActive
+            val guided = active && controller.hasWorkout
+            main.post {
+                if (destroyed || finished) return@post
+                if (!active) { finish(); return@post }
+                if (changed && paused) cuePlayback.pause()
+                startForeground(1, notification(statusText()))
+                if (guided && guidanceGeneration == 0) startWorkoutTicks()
+                restoreLocationUpdates()
+            }
+        }
     }
 
     /** Sticky restart delivers a null intent: re-enter the foreground and resume location updates for the restored recording. */
@@ -157,11 +160,7 @@ class RecordingService : Service(), LocationListener {
                 finished = false
                 startForeground(1, notification(statusText()))
                 if (guided) startWorkoutTicks()
-                val restored = RecordingStateCenter.snapshot.value
-                val needsLocation = restored.state == RecordingState.RECORDING || (prefs.autoPause && restored.pausedByAuto())
-                if (needsLocation && !beginLocationUpdates()) {
-                    RecordingStateCenter.postNotice("Location updates could not be resumed after the restart. Open the app to stop or resume the recording.")
-                }
+                restoreLocationUpdates()
             }
         }
     }
@@ -193,9 +192,10 @@ class RecordingService : Service(), LocationListener {
                 finished = false
                 if (guided) startWorkoutTicks()
                 startForeground(1, notification(statusText()))
-                if (RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING && !beginLocationUpdates()) {
+                if (wasActive) restoreLocationUpdates()
+                else if (!beginLocationUpdates()) {
                     RecordingStateCenter.postNotice("Recording not started: no location provider is enabled")
-                    if (!wasActive) worker.command { controller.discard(confirmed = true); main.post { finish() } }
+                    worker.command { controller.discard(confirmed = true); main.post { finish() } }
                 }
             }
         }
@@ -211,6 +211,14 @@ class RecordingService : Service(), LocationListener {
     }
 
     private fun reportFailure(t: Throwable) = RecordingStateCenter.postNotice("Recording storage error: ${t.message}")
+
+    private fun restoreLocationUpdates() {
+        val restored = RecordingStateCenter.snapshot.value
+        val needsLocation = restored.state == RecordingState.RECORDING || (prefs.autoPause && restored.pausedByAuto())
+        if (needsLocation && !beginLocationUpdates()) {
+            RecordingStateCenter.postNotice("Location updates could not be resumed. Open the app to stop or resume the recording.")
+        }
+    }
 
     private fun beginLocationUpdates(): Boolean {
         if (tracking) return true
