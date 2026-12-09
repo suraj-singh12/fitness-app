@@ -137,7 +137,8 @@ class RecordingController(
             notifier("A location sample could not be saved: ${e.message}")
             false
         }
-        if (!durable) machine = RecordingStateMachine(before)
+        // A guided workout's distance and step origins must be reproducible from the saved track.
+        if (!durable && workout != null) machine = RecordingStateMachine(before)
         publish()
         return durable
     }

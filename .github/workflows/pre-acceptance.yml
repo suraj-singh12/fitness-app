@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: private-pre-acceptance
   cancel-in-progress: false
@@ -43,13 +47,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare SDK and check acceleration
+      - name: Prepare build SDK
         run: |
-          test -c /dev/kvm
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod g+rw /dev/kvm
-          sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'system-images;android-36;google_apis;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -accel-check
+          sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build and checksum QA packages
         id: package
         run: |
@@ -63,6 +63,11 @@ jobs:
           sha256sum debug.apk instrumentation.apk backend.zip > SHA256SUMS.txt
       - name: Run accelerated Android smoke and capture five tabs
         run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          sdkmanager 'emulator' 'system-images;android-36;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -accel-check
           output="$RUNNER_TEMP/acceptance"
           echo no | avdmanager create avd -n pre-acceptance -k 'system-images;android-36;google_apis;x86_64'
           "$ANDROID_HOME/emulator/emulator" -avd pre-acceptance -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$output/emulator.log" 2>&1 &

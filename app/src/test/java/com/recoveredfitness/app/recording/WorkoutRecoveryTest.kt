@@ -103,4 +103,26 @@ class WorkoutRecoveryTest {
             assertNull(recorder.updateWorkout(noSensors)!!.cue)
         }
     }
+
+    @Test fun aFailedSampleCannotAdvanceADistanceIntervalBeforeOrAfterRecovery() {
+        val name = "workout-sample-fault.db"
+        context.deleteDatabase(name)
+        val clock = FakeClock(1_700_000_000_000, 1_000, "boot")
+        RecoveredFitnessDatabase(context, name).use { db ->
+            val recorder = controller(db, clock)
+            recorder.start(ActivityType.RUN, RecordingWorkout(workout, ""))
+            clock.advance(10_000)
+            assertEquals(1, recorder.updateWorkout(noSensors)!!.live.guidance.stepIndex)
+            assertTrue(recorder.onSample(GeoPoint(clock.wall, 51.0, 0.0)))
+            clock.advance(3_000)
+            db.writableDatabase.execSQL("CREATE TRIGGER fail_sample BEFORE INSERT ON recording_samples BEGIN SELECT RAISE(ABORT,'test fault'); END")
+            assertFalse(recorder.onSample(GeoPoint(clock.wall, 51.00007, 0.0)))
+            assertEquals(5.0, recorder.updateWorkout(noSensors)!!.live.guidance.remainingMeters!!, 0.0)
+            db.writableDatabase.execSQL("DROP TRIGGER fail_sample")
+            val restored = controller(db, clock)
+            restored.recover()
+            assertEquals(1, restored.snapshot.points.size)
+            assertEquals(5.0, restored.updateWorkout(noSensors)!!.live.guidance.remainingMeters!!, 0.0)
+        }
+    }
 }
