@@ -169,17 +169,17 @@ class TrainingIntelligenceComposeTest {
         assertEquals("no reading", loadReading(a, a, 9))
     }
 
-    @Test fun `recovery rules say the defaults are unreviewed and the controls change and reset them`() {
+    @Test fun `recovery rules explain their limits and the controls save and reset the plan settings`() {
         val c = UiTestSupport.freshContainer()
         show(c, Tab.TRAINING)
         rule.onNodeWithTag("plan-month-toggle").performScrollTo().performClick(); rule.waitForIdle()
-        rule.onNodeWithTag("recovery-rules-status").performScrollTo().assertTextContains("nobody has reviewed", substring = true)
+        rule.onNodeWithTag("recovery-rules-status").performScrollTo().assertTextContains("does not establish a fixed recovery-week schedule", substring = true)
         rule.onNodeWithTag("recovery-rules-summary").assertTextContains("after 3 training weeks", substring = true)
         rule.onNodeWithTag("rules-weeks-plus").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("recovery-rules-summary").assertTextContains("after 4 training weeks", substring = true)
         rule.onNodeWithTag("rules-target-minus").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("recovery-rules-summary").assertTextContains("65%", substring = true)
-        assertEquals(4, c.context.getSharedPreferences("training_prefs", 0).getInt("rec_build_weeks", 0))
+        assertEquals(4, c.training.plans().single().recoveryThresholds?.buildWeeks)
         rule.onNodeWithTag("rules-reset").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("recovery-rules-summary").assertTextContains("after 3 training weeks", substring = true)
         assertEquals(0, rule.count("rules-reset"))

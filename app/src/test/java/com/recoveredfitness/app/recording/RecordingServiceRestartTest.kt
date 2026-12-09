@@ -73,6 +73,24 @@ class RecordingServiceRestartTest {
     }
 
     @Test
+    fun `starting a scoped workout publishes service guidance and stopping clears it`() {
+        val workout = com.recoveredfitness.core.domain.Workout("test-workout", "Easy start", ActivityType.RUN, listOf(
+            com.recoveredfitness.core.domain.WorkoutBlock(1, listOf(
+                com.recoveredfitness.core.domain.WorkoutStep(com.recoveredfitness.core.domain.StepKind.WARMUP, durationSeconds = 600)))))
+        RecoveredFitnessDatabase(context).use { com.recoveredfitness.app.data.TrainingStore(it).saveWorkout(workout) }
+        val controller = Robolectric.buildService(RecordingService::class.java).create()
+        val service = controller.get()
+        service.onStartCommand(android.content.Intent(RecordingService.ACTION_START)
+            .putExtra(RecordingService.EXTRA_ACTIVITY_TYPE, "RUN")
+            .putExtra(RecordingService.EXTRA_WORKOUT_ID, workout.id)
+            .putExtra(RecordingService.EXTRA_WORKOUT_OWNER, ""), 0, 1)
+        service.settle()
+        assertEquals(workout.expandedSteps().first(), RecordingStateCenter.workout.value?.guidance?.step)
+        controller.destroy()
+        assertEquals(null, RecordingStateCenter.workout.value)
+    }
+
+    @Test
     fun `location callbacks while paused do not persist samples`() {
         persistInterruptedRecording()
         val controller = Robolectric.buildService(RecordingService::class.java).create()
