@@ -44,7 +44,32 @@ jobs:
           java-version: '17'
       - name: Prepare build SDK
         run: |
-          sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0'
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$sdk_root" || ! -w "$sdk_root" ]]; then
+            sdk_root="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$sdk_root"
+          fi
+          export ANDROID_HOME="$sdk_root" ANDROID_SDK_ROOT="$sdk_root"
+          manager="$(command -v sdkmanager || true)"
+          if [[ ! -x "$manager" ]]; then
+            manager="$(find "$sdk_root/cmdline-tools" -type f -path '*/bin/sdkmanager' 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [[ ! -x "$manager" ]]; then
+            archive="$RUNNER_TEMP/android-command-line-tools.zip"
+            curl --fail --location --retry 3 --connect-timeout 30 --output "$archive" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+            echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $archive" | sha256sum --check
+            mkdir -p "$sdk_root/cmdline-tools"
+            unzip -q "$archive" -d "$RUNNER_TEMP/android-command-line-tools"
+            mv "$RUNNER_TEMP/android-command-line-tools/cmdline-tools" "$sdk_root/cmdline-tools/ci-pinned"
+            manager="$sdk_root/cmdline-tools/ci-pinned/bin/sdkmanager"
+          fi
+          test -x "$manager"
+          "$manager" --version
+          (set +o pipefail; yes | "$manager" --sdk_root="$sdk_root" --licenses)
+          "$manager" --sdk_root="$sdk_root" 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+          test -f "$sdk_root/platforms/android-36/android.jar"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk_root" "$sdk_root" >> "$GITHUB_ENV"
+          printf '%s\n%s\n%s\n' "$(dirname "$manager")" "$sdk_root/platform-tools" "$sdk_root/emulator" >> "$GITHUB_PATH"
       - name: Build and checksum QA packages
         id: package
         run: |
@@ -57,11 +82,12 @@ jobs:
           printf '%s\n' "$CANDIDATE" > SOURCE_REVISION.txt
           sha256sum debug.apk instrumentation.apk backend.zip > SHA256SUMS.txt
       - name: Run accelerated Android smoke and capture five tabs
+        timeout-minutes: 16
         run: |
           test -c /dev/kvm
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-          sdkmanager 'emulator' 'system-images;android-36;google_apis;x86_64'
+          sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'system-images;android-36;google_apis;x86_64'
           "$ANDROID_HOME/emulator/emulator" -accel-check
           output="$RUNNER_TEMP/acceptance"
           echo no | avdmanager create avd -n pre-acceptance -k 'system-images;android-36;google_apis;x86_64'
