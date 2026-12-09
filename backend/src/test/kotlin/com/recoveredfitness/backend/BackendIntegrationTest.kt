@@ -324,13 +324,20 @@ class BackendIntegrationTest {
 
     @Test fun migrationsApplyOnceAndAreRepeatable() {
         DriverManager.getConnection(jdbc, Pg.user, Pg.password).use { c -> c.createStatement().use { s ->
-            s.executeQuery("SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL").use { rs -> rs.next(); assertEquals("1", rs.getString(1)); assertTrue(rs.getBoolean(2)); rs.next(); assertEquals("2", rs.getString(1)); assertTrue(rs.getBoolean(2)); rs.next(); assertEquals("3", rs.getString(1)); assertTrue(rs.getBoolean(2)); assertFalse(rs.next()) }
+            s.executeQuery("SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank").use { rs ->
+                for (version in 1..4) {
+                    assertTrue(rs.next())
+                    assertEquals(version.toString(), rs.getString(1))
+                    assertTrue(rs.getBoolean(2))
+                }
+                assertFalse(rs.next())
+            }
             // V3: reuse detection looks sessions up by previous_refresh_hash; the partial index must exist and be usable by that query.
             s.executeQuery("SELECT indexdef FROM pg_indexes WHERE indexname = 'sessions_previous_refresh_idx'").use { rs -> assertTrue(rs.next()); assertTrue(rs.getString(1).contains("previous_refresh_hash IS NOT NULL")) }
         } }
         server.close(); boot()
         DriverManager.getConnection(jdbc, Pg.user, Pg.password).use { c -> c.createStatement().use { s ->
-            s.executeQuery("SELECT count(*) FROM flyway_schema_history").use { rs -> rs.next(); assertEquals(3, rs.getInt(1)) }
+            s.executeQuery("SELECT count(*) FROM flyway_schema_history").use { rs -> rs.next(); assertEquals(4, rs.getInt(1)) }
         } }
         // Schema invariants enforced by the database itself, independent of application code.
         DriverManager.getConnection(jdbc, Pg.user, Pg.password).use { c ->
