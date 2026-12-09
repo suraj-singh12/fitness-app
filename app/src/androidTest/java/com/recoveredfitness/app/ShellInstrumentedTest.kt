@@ -1,5 +1,7 @@
 package com.recoveredfitness.app
 
+import android.graphics.Bitmap
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,9 +15,19 @@ class ShellInstrumentedTest {
     @get:Rule val rule = createAndroidComposeRule<AppActivity>()
 
     @Test fun fiveTabsOpen() {
-        listOf("activities", "record", "training", "you", "today").forEach { tab ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val capture = InstrumentationRegistry.getArguments().getString("captureAcceptance") == "true"
+        listOf("today", "activities", "record", "training", "you").forEach { tab ->
             rule.onNodeWithTag("tab-$tab").performClick()
             rule.onNodeWithTag(tab).assertIsDisplayed()
+            if (capture) {
+                rule.waitForIdle()
+                val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
+                val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    directory.resolve("$tab.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally { image.recycle() }
+            }
         }
     }
 }

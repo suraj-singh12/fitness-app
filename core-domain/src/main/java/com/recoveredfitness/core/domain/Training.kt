@@ -110,23 +110,38 @@ data class GuidanceState(val stepIndex: Int, val step: WorkoutStep?, val next: W
  * Follows a recording through a workout. Feed it elapsed active time and distance; it advances when the current step's own length is reached,
  * measured from where that step started. It never skips steps and never moves backwards.
  */
-class WorkoutGuidance(private val steps: List<WorkoutStep>) {
-    private var index = 0
-    private var stepStartSeconds = 0.0
-    private var stepStartMeters = 0.0
+data class WorkoutProgress(val stepIndex: Int = 0, val stepStartSeconds: Double = 0.0, val stepStartMeters: Double = 0.0) {
+    init {
+        require(stepIndex >= 0 && stepStartSeconds.isFinite() && stepStartSeconds >= 0)
+        require(stepStartMeters.isFinite() && stepStartMeters >= 0)
+    }
+}
+
+class WorkoutGuidance(private val steps: List<WorkoutStep>, initial: WorkoutProgress = WorkoutProgress()) {
+    var progress = initial
+        private set
+
+    init { require(initial.stepIndex <= steps.size) }
 
     fun update(activeSeconds: Double, distanceMeters: Double): GuidanceState {
-        // At most one step finishes per call, so a late sample cannot skip a step. The next step starts at the current reading.
-        steps.getOrNull(index)?.let { s ->
-            val doneByTime = s.durationSeconds != null && activeSeconds - stepStartSeconds >= s.durationSeconds
-            val doneByDistance = s.distanceMeters != null && distanceMeters - stepStartMeters >= s.distanceMeters
-            if (doneByTime || doneByDistance) { index++; stepStartSeconds = activeSeconds; stepStartMeters = distanceMeters }
+        val p = progress
+        // At most one step finishes per observation. A delayed observation cannot skip a step.
+        steps.getOrNull(p.stepIndex)?.let { step ->
+            val timeReached = step.durationSeconds?.let { activeSeconds - p.stepStartSeconds >= it } ?: false
+            val distanceReached = step.distanceMeters?.let { distanceMeters - p.stepStartMeters >= it } ?: false
+            if (timeReached || distanceReached) progress = WorkoutProgress(p.stepIndex + 1, activeSeconds, distanceMeters)
         }
-        val s = steps.getOrNull(index)
-        return GuidanceState(index, s, steps.getOrNull(index + 1),
-            s?.durationSeconds?.let { (it - (activeSeconds - stepStartSeconds)).toInt().coerceAtLeast(0) },
-            s?.distanceMeters?.let { (it - (distanceMeters - stepStartMeters)).coerceAtLeast(0.0) },
-            s == null)
+        return stateAt(activeSeconds, distanceMeters)
+    }
+
+    /** Reads progress without advancing, including when recovering a paused recording. */
+    fun stateAt(activeSeconds: Double, distanceMeters: Double): GuidanceState {
+        val p = progress
+        val step = steps.getOrNull(p.stepIndex)
+        return GuidanceState(p.stepIndex, step, steps.getOrNull(p.stepIndex + 1),
+            step?.durationSeconds?.let { (it - (activeSeconds - p.stepStartSeconds).coerceAtLeast(0.0)).toInt().coerceAtLeast(0) },
+            step?.distanceMeters?.let { (it - (distanceMeters - p.stepStartMeters).coerceAtLeast(0.0)).coerceAtLeast(0.0) },
+            step == null)
     }
 }
 

@@ -32,27 +32,42 @@ data class Cue(val kind: CueKind, val message: String)
  * Turns guidance and target status into spoken or haptic cues. A cue fires once per change: a step change once, and a target
  * warning only after the status has stayed out of range for [warnAfterSeconds], then not again until it returned in range.
  */
-class WorkoutCueEngine(private val warnAfterSeconds: Int = 10, private val describe: (WorkoutStep) -> String = { it.kind.name.lowercase() }) {
-    private var lastStepIndex = -1
-    private var finishedAnnounced = false
-    private var outSince: Double? = null
-    private var warned = false
+data class WorkoutCueProgress(
+    val lastStepIndex: Int = -1,
+    val finishedAnnounced: Boolean = false,
+    val outSince: Double? = null,
+    val warned: Boolean = false
+) {
+    init { require(lastStepIndex >= -1 && (outSince == null || outSince.isFinite() && outSince >= 0)) }
+}
+
+class WorkoutCueEngine(
+    private val warnAfterSeconds: Int = 10,
+    initial: WorkoutCueProgress = WorkoutCueProgress(),
+    private val describe: (WorkoutStep) -> String = { it.kind.name.lowercase() }
+) {
+    var progress = initial
+        private set
 
     fun onUpdate(guidance: GuidanceState, status: TargetStatus, activeSeconds: Double): Cue? {
+        val previous = progress
         if (guidance.finished) {
-            if (finishedAnnounced) return null
-            finishedAnnounced = true
+            if (previous.finishedAnnounced) return null
+            progress = previous.copy(finishedAnnounced = true)
             return Cue(CueKind.WORKOUT_COMPLETE, "Workout complete")
         }
-        if (guidance.stepIndex != lastStepIndex) {
-            val first = lastStepIndex == -1
-            lastStepIndex = guidance.stepIndex; outSince = null; warned = false
-            if (!first) return Cue(CueKind.STEP_CHANGED, guidance.step?.let(describe) ?: "Next step")
+        if (guidance.stepIndex != previous.lastStepIndex) {
+            progress = WorkoutCueProgress(lastStepIndex = guidance.stepIndex)
+            if (previous.lastStepIndex != -1) return Cue(CueKind.STEP_CHANGED, guidance.step?.let(describe) ?: "Next step")
         }
-        if (status != TargetStatus.BELOW && status != TargetStatus.ABOVE) { outSince = null; warned = false; return null }
-        val since = outSince ?: activeSeconds.also { outSince = it }
-        if (!warned && activeSeconds - since >= warnAfterSeconds) {
-            warned = true
+        if (status != TargetStatus.BELOW && status != TargetStatus.ABOVE) {
+            progress = progress.copy(outSince = null, warned = false)
+            return null
+        }
+        val since = progress.outSince ?: activeSeconds
+        progress = progress.copy(outSince = since)
+        if (!progress.warned && activeSeconds - since >= warnAfterSeconds) {
+            progress = progress.copy(warned = true)
             return if (status == TargetStatus.BELOW) Cue(CueKind.TARGET_LOW, "Below target") else Cue(CueKind.TARGET_HIGH, "Above target")
         }
         return null

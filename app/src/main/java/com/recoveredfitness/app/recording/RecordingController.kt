@@ -6,6 +6,8 @@ import com.recoveredfitness.app.data.RecoveryDiagnosticsStore
 import com.recoveredfitness.app.data.RecoveryResult
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.GeoPoint
+import com.recoveredfitness.core.domain.LiveValues
+import com.recoveredfitness.core.domain.WorkoutCueProgress
 import com.recoveredfitness.core.recording.FinalizeOutcome
 import com.recoveredfitness.core.recording.RecordingEvent
 import com.recoveredfitness.core.recording.RecordingFinalizer
@@ -42,6 +44,8 @@ class RecordingController(
     private val savedAnnouncer: (String) -> Unit = { RecordingStateCenter.announceSaved(it) }
 ) {
     @Volatile private var machine = RecordingStateMachine()
+    private var workout: WorkoutCheckpoint? = null
+    internal val hasWorkout: Boolean get() = workout != null
     val snapshot: RecordingSnapshot get() = machine.snapshot
     val isActive: Boolean get() = snapshot.state == RecordingState.RECORDING || snapshot.state == RecordingState.PAUSED
 
@@ -53,24 +57,52 @@ class RecordingController(
         when (result) {
             RecoveryResult.None -> {}
             is RecoveryResult.Recovered -> {
-                machine = RecordingStateMachine(result.snapshot)
-                machine.transition(RecordingEvent.Restore(clock.wallMillis(), clock.monotonicMillis(), clock.bootId()))
-                checkpointStore.save(machine.snapshot)
+                val restored = RecordingStateMachine(result.snapshot)
+                restored.transition(RecordingEvent.Restore(clock.wallMillis(), clock.monotonicMillis(), clock.bootId()))
+                val savedWorkout = runCatching { checkpointStore.loadWorkout(result.snapshot.sessionId!!) }.getOrElse {
+                    diagnostics.record("workout-recovery", result.snapshot.sessionId, "workout checkpoint could not be read")
+                    notifier("Workout guidance could not be restored. The recording is still available.")
+                    null
+                }
+                // Fresh sensor observations must establish any unfinished target warning after a restart.
+                workout = savedWorkout?.copy(cues = savedWorkout.cues.copy(outSince = null))
+                checkpointStore.save(restored.snapshot)
+                machine = restored
                 publish()
             }
             is RecoveryResult.Failed -> notifier("An interrupted recording could not be restored and was set aside for inspection: ${result.reason}")
         }
-        return result
+        return if (result is RecoveryResult.Recovered) RecoveryResult.Recovered(snapshot) else result
     }
 
     @Synchronized
-    fun start(type: ActivityType): Boolean {
+    fun start(type: ActivityType, guided: RecordingWorkout? = null): Boolean {
         if (isActive) return false
-        machine = RecordingStateMachine()
-        machine.transition(RecordingEvent.Start(type, clock.wallMillis(), clock.monotonicMillis(), clock.bootId()))
-        checkpointStore.save(machine.snapshot)
+        val next = RecordingStateMachine()
+        next.transition(RecordingEvent.Start(type, clock.wallMillis(), clock.monotonicMillis(), clock.bootId()))
+        require(guided == null || guided.workout.sport == type)
+        val initial = guided?.let { WorkoutCheckpoint(it, cues = WorkoutCueProgress(lastStepIndex = 0)) }
+        if (initial == null) checkpointStore.save(next.snapshot) else checkpointStore.start(next.snapshot, initial)
+        machine = next
+        workout = initial
         publish()
         return true
+    }
+
+    @Synchronized
+    internal fun updateWorkout(live: LiveValues): WorkoutUpdate? {
+        val previous = workout ?: return null
+        if (!isActive) return null
+        val now = clock.monotonicMillis()
+        val advancing = snapshot.state == RecordingState.RECORDING
+        val result = previous.evaluate(snapshot.activeMillisAt(now) / 1_000.0, machine.liveMetrics().distanceMeters, advancing, live)
+        if (advancing) {
+            // Persist before emitting. A crash between commit and playback can omit a cue, but cannot repeat it.
+            val anchored = snapshot.copy(anchorAtMillis = clock.wallMillis(), anchorMonotonicMillis = now)
+            checkpointStore.saveWorkoutProgress(anchored, result.checkpoint)
+            workout = result.checkpoint
+        }
+        return result
     }
 
     @Synchronized
@@ -81,8 +113,14 @@ class RecordingController(
 
     private fun guarded(required: RecordingState, block: () -> Unit): Boolean {
         if (snapshot.state != required) return false
+        val before = snapshot
         block()
-        checkpointStore.save(machine.snapshot)
+        try {
+            checkpointStore.save(machine.snapshot)
+        } catch (e: Exception) {
+            machine = RecordingStateMachine(before)
+            throw e
+        }
         publish()
         return true
     }
@@ -91,6 +129,7 @@ class RecordingController(
     @Synchronized
     fun onSample(point: GeoPoint): Boolean {
         if (snapshot.state != RecordingState.RECORDING) return false
+        val before = snapshot
         machine.transition(RecordingEvent.Sample(point, clock.monotonicMillis(), clock.wallMillis()))
         val durable = try {
             checkpointStore.appendSample(machine.snapshot, machine.snapshot.points.last())
@@ -98,6 +137,7 @@ class RecordingController(
             notifier("A location sample could not be saved: ${e.message}")
             false
         }
+        if (!durable) machine = RecordingStateMachine(before)
         publish()
         return durable
     }
@@ -120,6 +160,7 @@ class RecordingController(
                     return StopOutcome.Failed(e)
                 }
                 machine = staged
+                workout = null
                 notifier(reason)
                 publish()
                 StopOutcome.NotSaved(outcome.reason)
@@ -127,6 +168,7 @@ class RecordingController(
             is FinalizeOutcome.Ready -> try {
                 activityStore.finalizeRecording(outcome.activity, beforeSnapshot.sessionId!!, beforeFinalizeCommit)
                 machine = staged
+                workout = null
                 publish()
                 savedAnnouncer(outcome.activity.summary.id)
                 runCatching { onActivitySaved(outcome.activity.summary.id) } // sync queuing must never undo a saved activity
@@ -145,8 +187,9 @@ class RecordingController(
         if (!isActive) return false
         if (!confirmed) { notifier("Discard needs confirmation in the app"); return false }
         val sessionId = snapshot.sessionId
-        machine.transition(RecordingEvent.Stop(clock.wallMillis(), clock.monotonicMillis()))
         if (sessionId != null) checkpointStore.discard(sessionId)
+        machine.transition(RecordingEvent.Stop(clock.wallMillis(), clock.monotonicMillis()))
+        workout = null
         publish()
         return true
     }

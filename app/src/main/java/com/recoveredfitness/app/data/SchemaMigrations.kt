@@ -118,6 +118,9 @@ object SchemaMigrations {
         },
         Migration(16, "persistent document retry attempts and terminal state") { db, _ ->
             db.execSQL("CREATE TABLE document_retries(owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL, attempts INTEGER NOT NULL, due_at INTEGER NOT NULL, reason TEXT NOT NULL, failed INTEGER NOT NULL CHECK(failed IN (0,1)), PRIMARY KEY(owner,kind,id))")
+        },
+        Migration(17, "active recording workout snapshot and guidance progress") { db, _ ->
+            db.execSQL("CREATE TABLE recording_workout(session_id TEXT PRIMARY KEY NOT NULL REFERENCES recording_sessions(id) ON DELETE CASCADE, owner TEXT NOT NULL, workout_id TEXT NOT NULL, name TEXT NOT NULL, workout TEXT NOT NULL, progress TEXT NOT NULL)")
         }
     )
 

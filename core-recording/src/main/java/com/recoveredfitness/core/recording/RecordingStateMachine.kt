@@ -176,7 +176,8 @@ class RecordingStateMachine(initial: RecordingSnapshot = RecordingSnapshot(Recor
             val open = s.segments.lastOrNull()?.takeIf { it.activeMillis == null }
             val closedSegments = if (open == null) s.segments else s.segments.dropLast(1) + open.copy(
                 endedAtMillis = anchorWall,
-                activeMillis = if (sameBoot) (anchorMono!! - open.startedMonotonicMillis).coerceAtLeast(0) else (anchorWall - open.startedAtMillis).coerceAtLeast(0)
+                activeMillis = if (anchorMono != null && anchorMono >= open.startedMonotonicMillis)
+                    anchorMono - open.startedMonotonicMillis else (anchorWall - open.startedAtMillis).coerceAtLeast(0)
             )
             val pause = PauseInterval(s.pauses.size, PauseType.SYSTEM, anchorWall, anchorMono ?: event.monotonicAtMillis, event.atMillis, gap)
             val pauses = s.pauses + pause

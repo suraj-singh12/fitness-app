@@ -91,6 +91,45 @@ class RecordingServiceRestartTest {
     }
 
     @Test
+    fun `sticky restart monitors and ends an auto pause but leaves a manual pause in place`() {
+        val prefs = RecordingPrefs(context)
+        prefs.autoPause = true
+        try {
+            val wall = System.currentTimeMillis()
+            for (type in listOf(com.recoveredfitness.core.domain.PauseType.AUTO, com.recoveredfitness.core.domain.PauseType.MANUAL)) {
+                RecoveredFitnessDatabase(context).use { db ->
+                    val clock = FakeClock(wall - 5_000, 1_000)
+                    val recording = RecordingController(RecordingCheckpointStore(db), ActivityStore(db), RecoveryDiagnosticsStore(db), clock)
+                    recording.start(ActivityType.RUN)
+                    clock.advance(1_000)
+                    recording.pause(type)
+                }
+                val service = Robolectric.buildService(RecordingService::class.java).create()
+                try {
+                    service.get().onStartCommand(null, 0, 1)
+                    service.get().settle()
+                    assertTrue(RecordingStateCenter.snapshot.value.state == com.recoveredfitness.core.recording.RecordingState.PAUSED)
+                    val manager = shadowOf(context.getSystemService(LocationManager::class.java))
+                    if (type == com.recoveredfitness.core.domain.PauseType.AUTO) assertTrue(manager.locationUpdateListeners.isNotEmpty())
+                    for (secondsAgo in 2 downTo 0) {
+                        service.get().onLocationChanged(android.location.Location("gps").apply {
+                            latitude = 51.5; longitude = 0.0; time = wall - secondsAgo * 1_000L
+                            accuracy = 5f; speed = 2f
+                        })
+                        service.get().settle()
+                    }
+                    val expected = if (type == com.recoveredfitness.core.domain.PauseType.AUTO)
+                        com.recoveredfitness.core.recording.RecordingState.RECORDING else com.recoveredfitness.core.recording.RecordingState.PAUSED
+                    assertEquals(expected, RecordingStateCenter.snapshot.value.state)
+                    service.get().onStartCommand(android.content.Intent(RecordingService.ACTION_DISCARD)
+                        .putExtra(RecordingService.EXTRA_CONFIRMED, true), 0, 2)
+                    service.get().settle()
+                } finally { service.destroy() }
+            }
+        } finally { prefs.autoPause = false }
+    }
+
+    @Test
     fun `location callbacks while paused do not persist samples`() {
         persistInterruptedRecording()
         val controller = Robolectric.buildService(RecordingService::class.java).create()

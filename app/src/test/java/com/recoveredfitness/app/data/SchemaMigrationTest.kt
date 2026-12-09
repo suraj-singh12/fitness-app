@@ -91,6 +91,21 @@ class SchemaMigrationTest {
     }
 
     @Test
+    fun `version 16 active recording migrates without inventing workout progress`() {
+        build { db ->
+            SchemaMigrations.migrate(db, 0, 16)
+            db.version = 16
+            db.execSQL("INSERT INTO recording_sessions(id,state,type,started_at,paused_accumulated_ms,break_indices,updated_at) VALUES('active','RECORDING','RUN',1000,0,'[]',2000)")
+        }
+        RecoveredFitnessDatabase(context).use {
+            val store = RecordingCheckpointStore(it)
+            assertEquals("active", store.load()?.sessionId)
+            assertEquals(null, store.loadWorkout("active"))
+            assertEquals(17, it.readableDatabase.version)
+        }
+    }
+
+    @Test
     fun `fresh install schema equals a baseline version 8 fresh install after migration by structure`() {
         val (_, freshStructure) = freshDump()
         // The baseline fresh install had no integration_exports table (D-001), so seed only what that schema can hold.
