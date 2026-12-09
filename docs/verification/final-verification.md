@@ -1,6 +1,41 @@
-# Final verification (PR #14 completion, FEAT-008 of task-pr14-completion)
+# Final verification
 
-## Candidate verified on 9 December 2026
+## Bounded pre-acceptance candidate, 9 December 2026
+
+Source revision `1b5e912e2e7679e674f2821ba65175969d208f7b`, [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17). Reused the warm Gradle and Android SDK installation and the prior candidate’s unaffected module, HTTP, release, and reference evidence.
+
+### Consolidated checks
+
+| Check | Result |
+|---|---|
+| App JVM and Robolectric | 253 passed, including SQLite v17, guided recovery, write faults and typed pause restart |
+| Core domain and recording | 20 domain and 52 recording tests passed. The final build reused these results from unchanged inputs |
+| Targeted backend integration | 8 passed on PostgreSQL 16.2 against unchanged backend sources and test inputs |
+| Debug and instrumentation APKs | Built and signatures verified |
+| Backend distribution | Built and ZIP integrity verified |
+| Actions definition | YAML and embedded Bash syntax validated. Remote dispatch remains blocked |
+
+The 333 relevant tests had no failures or skips. Earlier release, lint and HTTP checks remain recorded with their original source revision.
+
+### V4 retention and pruning
+
+The maintenance and document-feed integration tests cover a stale create after compaction, retained deletion history and revisions, per-batch limits, revocation age, and expiry for sessions with both tokens expired. A session is retained when only its access token has expired. PostgreSQL 16.2 synthetic checks used 20 accounts, 20,000 rows in each active and retired collection, and 20,000 sessions. The backend distribution applied Flyway V1 through V4 and reported readiness before the probe.
+
+| Operation | Local plan and execution |
+|---|---|
+| Activity feed | Account/revision index scans on live and retired tables, 0.076 ms |
+| Document feed | Account/revision bitmap index scans and sorts on live and retired tables, 0.928 ms for the sampled account |
+| Activity and document retired-ID lookups | Primary-key lookups, 0.040 and 0.092 ms |
+| Maintenance selectors capped at 250 | Age indexes for activity and document tombstones, and bitmap scans of both session age indexes, 0.175 to 0.202 ms per selector |
+| Scoped feed and retired-ID read load | 4,000 SQL reads in 0.842 seconds, serial warm-cache execution in one local PostgreSQL session |
+
+The local timings measure SQL execution on synthetic data. The prior candidate’s separate 114-check HTTP run remains the reference for unaffected backend flows.
+
+### Android and artifact delivery
+
+ADB listed no devices, and Cloud had no `/dev/kvm`. The Android instrumentation APK was built. Runtime execution, five-tab screenshots, and the journey walkthrough remain pending. The manual private workflow is available on PR #17. Its protected dispatch path, required owner settings, and the artifact hashes are recorded in [artifact checksums](artifact-checksums.md).
+
+## Previous candidate verified on 9 December 2026
 
 Source revision `58f863f40db864a94af3e907953c7b1b876a24e3`, [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17) into `product/integration`. Java 17, Gradle 8.13, SDK 36 and PostgreSQL 16.2. Verification started in a fresh clone with an empty Gradle dependency cache and dependency verification enabled. An Android retry compile fix and fixture updates were picked up in focused reruns. The backend fixture rerun used the existing Gradle cache with a fresh PostgreSQL instance. Its backend production inputs match the cold build.
 
@@ -174,7 +209,7 @@ These items have no device evidence. None is accepted. Evidence must follow `doc
 - Domain review of analytics formulas and coaching thresholds (OI-124, OI-141)
 - Independent documentation review (#11)
 - Scope decisions: social features, route planning, more sports, grade-adjusted pace (OI-117, OI-125)
-- Supply of the original investigation archive and the REA documents (OI-147)
+- Original investigation archive, only if further reference work is approved (OI-147)
 - Review and merge of pull request #14
 
 ## Artefacts

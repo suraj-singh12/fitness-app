@@ -3,7 +3,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <p>This is the current-state entry point. Read it after <code>README.md</code> and <code>START_HERE.md</code>.</p>
 <h2>Product continuation tracker</h2>
 <p>Resume from [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch <code>codex/product-continuation</code>, targeting <code>product/integration</code>. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision <code>d90e882c7c4f74f80d0c3c9104bb1d9a297d403c</code> recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.</p>
-<p>Candidate <code>58f863f40db864a94af3e907953c7b1b876a24e3</code> passed 570 tests and all 114 backend HTTP checks. The [existing private draft release](https://github.com/suraj-singh12/fitness-app/releases/tag/untagged-b22445b781cd8dbaff7d) targets this revision. GitHub returned HTTP 401 on the asset upload endpoint, including a checksum-only request with the authorized credential. The verified files are staged in the private Cloud workspace at <code>/workspace/fitness-delivery/58f863f/</code>.</p>
+<p>The bounded pre-acceptance candidate is <code>1b5e912e2e7679e674f2821ba65175969d208f7b</code>. [Final verification](docs/verification/final-verification.md) records checks and [artifact checksums](docs/verification/artifact-checksums.md) records the staged files and private delivery blocker. The prior candidate <code>58f863f40db864a94af3e907953c7b1b876a24e3</code> passed 570 tests and 114 backend HTTP checks. Its staged packages and private draft release were preserved.</p>
 <table>
 <tr><td>Work</td><td>Current implementation</td></tr>
 <tr><td>OI-154, OI-159</td><td>Workouts, plans, the goal and profile are scoped by account and server. Migration v15 preserves ambiguous copies in a review scope. You &gt; Sync can recover them to device-only storage while signed out. A later upload needs separate consent. Legacy activity queue payloads and deletions are never adopted or replayed.</td></tr>
@@ -11,7 +11,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>OI-155</td><td>An additive activity sync payload carries Session RPE, including clearing a rating, and marked laps. Existing content hashes and v1 readers remain usable.</td></tr>
 <tr><td>OI-130</td><td>Encrypted backups include device-only training documents and the active account’s training documents. Restore checks the destination owner and preserves existing documents.</td></tr>
 <tr><td>OI-126</td><td>PostgreSQL migration V4 and hourly maintenance compact old deletions, retain feed revisions and retired IDs, and purge inactive sessions. Stale clients cannot recreate deleted documents by replaying a create.</td></tr>
-<tr><td>OI-136</td><td>Foreground service owns workout cues and can use an offline English voice if enabled. TCX and FIT use wall-clock boundaries for marked laps, including pauses and the final unmarked interval. Physical audio and service-restart guidance are still acceptance items.</td></tr>
+<tr><td>OI-136</td><td>Foreground service owns workout cues and can use an offline English voice if enabled. TCX and FIT use wall-clock boundaries for marked laps, including pauses and the final unmarked interval. SQLite v17 preserves the active workout and cue claims. The service restores the typed pause and restarts auto-pause monitoring with fresh fixes. Real Android restart and audio acceptance are pending.</td></tr>
 <tr><td>OI-141</td><td>Calendar selection, recovery weeks and all four rule inputs are per plan. The literature rationale is documented. Independent coach review and device acceptance remain open.</td></tr>
 <tr><td>Reference</td><td>The owner’s XAPK was retrieved and matched SHA-256. Local REA stdio MCP searched saved-workout classes in its base APK. See `docs/reference/reference-tool-availability.md`.</td></tr>
 <tr><td>Product direction</td><td>Keep the five-tab Compose shell, offline-first Android, Ktor/PostgreSQL, MapLibre, opt-in sync and independent implementation. Separate training-load models and grade-adjusted pace remain available.</td></tr>
@@ -56,7 +56,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>`e7853de`, `2b3c775`</td><td>review follow-up of 2026-12-07 and its records</td></tr>
 </table>
 <h2>What exists</h2>
-<p>Offline-first Android app (Compose, schema v16), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Diagrams: <code>docs/diagrams/*.svg</code> (rendered from the <code>.mmd</code> sources with the official Mermaid CLI in this refresh).</p>
+<p>Offline-first Android app (Compose, schema v17), pure Kotlin core modules, a persistent backend and a contract-test server. Capabilities are listed in <code>README.md</code> and, with evidence per item, in <code>FEATURE_MATRIX.md</code>. Mechanisms and workflows: <code>docs/architecture/mechanism-catalogue.md</code>, <code>docs/architecture/workflow-catalogue.md</code>. API: <code>docs/api/README.md</code>. Mermaid sources and rendered diagrams are in <code>docs/diagrams/</code>.</p>
 <h2>Verification status and truth about evidence</h2>
 <ul>
 <li>Automated: passing, see above. Each check is in one of six classes (Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner) in <code>docs/verification/final-verification.md</code>. Requirement view: <code>docs/verification/traceability-matrix.md</code>. Evidence list: <code>docs/verification/evidence-index.md</code>.</li>
@@ -80,7 +80,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li><code>RecordingService</code> is authoritative for active recording state. The UI observes <code>RecordingStateCenter</code>.</li>
 <li>Recording samples are append-only rows. Finished activity writes are transactional and idempotent through stable ids.</li>
 <li>Original observations are immutable. Metadata edits do not alter samples.</li>
-<li>Schema changes need an explicit migration and fixture or upgrade tests (current schema v16).</li>
+<li>Schema changes need an explicit migration and fixture or upgrade tests (current schema v17).</li>
 <li>Health and location data leaves the device only by explicit user action (export, share, backup, sign-in to sync).</li>
 <li>Online map tiles are opt-in and disabled by default.</li>
 <li>FIT is an independent subset (ADR 0011). The Garmin SDK is not used.</li>
@@ -92,7 +92,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <p>1. Fetch and verify the head of PR #17 and check out <code>codex/product-continuation</code>. Read <code>AGENTS.md</code>, this tracker and <code>docs/verification/final-verification.md</code>.</p>
 <p>2. Reuse the existing Cloud toolchain. In this workspace source <code>/workspace/.fitness-app-tools/activate.sh</code>. Use targeted checks for new changes and one consolidated verification for a new candidate.</p>
 <p>3. Carry forward the outstanding acceptance gates in <code>OUTSTANDING_ISSUES.md</code>. Device checks need an Android runtime. Include offline speech, audio interruption, live guidance following service death, account switching, backup pickers and a paused recording with marked laps.</p>
-<p>4. Update PR #17 and issue #16 with the exact revision and evidence. Use the existing private release for verified artifacts. The owner approves both merges separately.</p>
+<p>4. Update PR #17 and issue #16 with the exact revision and evidence. Follow the private artifact delivery steps in the checksum record. The owner approves both merges separately.</p>
 <h2>Remaining owner actions</h2>
 <p>1. Run, or arrange, the physical device acceptance (#3 and the hardware issues #2, #4, #6, #7, #9, #12).</p>
 <p>2. Decide the production backend scope, hosting and TLS (#13). Run <code>docker compose up</code> once on a normal Docker host.</p>
@@ -102,8 +102,8 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <p>6. Decide signing key custody and distribution, then sign the release APK (#8).</p>
 <p>7. Choose a project licence. None is selected.</p>
 <p>8. Arrange an independent documentation review (#11).</p>
-<p>9. Supply the investigation archive and the REA documents if more reference study is wanted (OI-147).</p>
-<p>10. Review PR #17 and its integration base in PR #14.</p>
+<p>9. Supply the original investigation archive only if further reference study is approved (OI-147).</p>
+<p>10. Review PR #17 and its integration base in PR #14. For private Android QA, add just the PR’s acceptance workflow to the default branch and confirm included Actions minutes with paid overage disabled.</p>
 <h2>Documentation entry points</h2>
 <table>
 <tr><td>Topic</td><td>File</td></tr>

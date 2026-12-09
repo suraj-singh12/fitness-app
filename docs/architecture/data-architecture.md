@@ -45,6 +45,12 @@ Version 9 is the Stage 0 revision. The additions below are marked (v9).
 - one insert per accepted location sample.
 - This replaces the former whole-session JSON checkpoint and avoids write amplification.
 
+`recording_workout` (v17)
+- One optional row per active session. The recording transaction stores the workout definition and its owner scope. Subsequent workout edits cannot alter the in-flight workout.
+- The interval index, active-time and distance origins, and cue claims are committed with the recording timing anchor. Recovery preserves the saved interval and restarts any unfinished sensor-warning dwell with fresh observations.
+- Cue playback follows the commit. A crash between the commit and playback can omit a cue. Recovery suppresses replay of a committed cue.
+- The row is deleted with its recording session on discard or successful finalization. A legacy active recording without a workout row still recovers as an ordinary recording.
+
 The legacy `recording_checkpoint` table may remain in upgraded databases for evidence/migration safety, but new runtime code does not use it.
 
 ### Sensor, diagnostics, goals and routes
