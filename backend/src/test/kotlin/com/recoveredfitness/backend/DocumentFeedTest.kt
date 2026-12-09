@@ -61,7 +61,7 @@ class DocumentFeedTest {
         assertEquals(401, http.get("/api/v1/sync/documents").status)
     }
 
-    @Test fun aRejectedConditionalWriteDoesNotConsumeARevisionAndDeletedIdsCanBeRecreated() {
+    @Test fun rejectedWritesKeepRevisionsContiguousAndDeletedIdsStayRetired() {
         val a = http.register("rev@example.com")
         val w = workout(a, "One"); val id = w.getString("id")
         assertEquals(409, http.put("/api/v1/workouts/$id", JSONObject().put("name", "Stale").put("ifVersion", 7), a.access).status)
@@ -71,10 +71,16 @@ class DocumentFeedTest {
         assertEquals(200, http.delete("/api/v1/workouts/$id", a.access).status)
         assertEquals(404, http.get("/api/v1/workouts/$id", a.access).status)
         assertEquals("a deleted document is not listed", 1, http.get("/api/v1/workouts", a.access).json.getJSONArray("items").length())
-        // the tombstone id can be created again, and the version continues instead of restarting
-        val again = workout(a, "One again", id)
-        assertEquals(3, again.getInt("version")); assertEquals(4L, again.getLong("revision"))
-        assertEquals(409, http.post("/api/v1/workouts", JSONObject().put("id", id).put("name", "dup").put("data", JSONObject()), a.access).status)
+        val oldId = JSONObject().put("id", id).put("name", "Old offline copy").put("data", JSONObject())
+        val rejected = http.post("/api/v1/workouts", oldId, a.access)
+        assertEquals(409, rejected.status)
+        assertEquals("deleted", rejected.json.getJSONObject("error").getString("code"))
+        val next = workout(a, "New workout")
+        assertEquals(1, next.getInt("version"))
+        assertEquals(4L, next.getLong("revision"))
+        val deletion = entries(feed(a, 2, 1)).single()
+        assertEquals(id, deletion.getString("id"))
+        assertTrue(deletion.getBoolean("deleted"))
     }
 
     @Test fun profileWritesAreConditionalAndIncludeTheRevision() {
