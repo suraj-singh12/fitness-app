@@ -1,0 +1,91 @@
+name: Private pre-acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Full published commit SHA on codex/product-continuation
+        required: true
+        type: string
+      included_minutes_confirmed:
+        description: Confirm GitHub-hosted minutes are included and paid overage is disabled
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-pre-acceptance
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: ${{ inputs.included_minutes_confirmed && github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CANDIDATE: ${{ inputs.candidate }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: codex/product-continuation
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and pin source
+        run: |
+          [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$CANDIDATE" HEAD
+          git checkout --detach "$CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare SDK and check acceleration
+        run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'system-images;android-36;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Build and checksum QA packages
+        id: package
+        run: |
+          ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest :backend:distZip
+          mkdir -p "$RUNNER_TEMP/acceptance"
+          cp app/build/outputs/apk/debug/app-universal-debug.apk "$RUNNER_TEMP/acceptance/debug.apk"
+          cp app/build/outputs/apk/androidTest/debug/*.apk "$RUNNER_TEMP/acceptance/instrumentation.apk"
+          cp backend/build/distributions/backend.zip "$RUNNER_TEMP/acceptance/backend.zip"
+          cd "$RUNNER_TEMP/acceptance"
+          printf '%s\n' "$CANDIDATE" > SOURCE_REVISION.txt
+          sha256sum debug.apk instrumentation.apk backend.zip > SHA256SUMS.txt
+      - name: Run accelerated Android smoke and capture five tabs
+        run: |
+          output="$RUNNER_TEMP/acceptance"
+          echo no | avdmanager create avd -n pre-acceptance -k 'system-images;android-36;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd pre-acceptance -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$output/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 180 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install -g "$output/debug.apk"
+          adb install -g "$output/instrumentation.apk"
+          adb shell getprop ro.build.fingerprint > "$output/android-build.txt"
+          timeout 360 adb shell am instrument -w -r -e captureAcceptance true -e class 'com.recoveredfitness.app.ShellInstrumentedTest,com.recoveredfitness.app.InstrumentedPersistenceTest' com.recoveredfitness.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$output/instrumentation.txt"
+          grep -Eq '^OK \([1-9][0-9]* tests?\)' "$output/instrumentation.txt"
+          mkdir "$output/screenshots"
+          for tab in today activities record training you; do
+            adb exec-out run-as com.recoveredfitness.app cat "files/acceptance/$tab.png" > "$output/screenshots/$tab.png"
+            test -s "$output/screenshots/$tab.png"
+          done
+      - name: Upload private QA artifacts
+        if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pre-acceptance-${{ inputs.candidate }}
+          path: ${{ runner.temp }}/acceptance/
+          retention-days: 7
+          if-no-files-found: error
