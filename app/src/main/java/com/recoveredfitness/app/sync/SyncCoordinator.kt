@@ -367,8 +367,9 @@ class SyncCoordinator(
         }
         val due = listOfNotNull(activities.nextAttemptAtMillis, docs?.nextAttemptAtMillis).minOrNull()
         val report = activities.copy(outcome = outcome, docs = docs, nextAttemptAtMillis = due)
-        if (outcome == SyncOutcome.OFFLINE_RETRY && docs?.nextAttemptAtMillis != null) {
-            scheduler.scheduleAfter(docs.nextAttemptAtMillis - nowMillis())
+        val documentDue = docs?.nextAttemptAtMillis
+        if (outcome == SyncOutcome.OFFLINE_RETRY && documentDue != null) {
+            scheduler.scheduleAfter(documentDue - nowMillis())
         }
         settings.lastReport = "${report.outcome}: accepted=${report.accepted} duplicates=${report.duplicates} conflicts=${report.conflictsResolved} rejected=${report.rejected} pulled=${report.pulled}" +
             (report.detail?.let { " ($it)" } ?: "") +
