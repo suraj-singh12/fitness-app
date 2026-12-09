@@ -1,4 +1,4 @@
-name: Private pre-acceptance
+name: Public pre-acceptance
 
 on:
   workflow_dispatch:
@@ -7,11 +7,6 @@ on:
         description: Full published commit SHA on codex/product-continuation
         required: true
         type: string
-      included_minutes_confirmed:
-        description: Confirm GitHub-hosted minutes are included and paid overage is disabled
-        required: true
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -21,12 +16,12 @@ defaults:
     shell: bash
 
 concurrency:
-  group: private-pre-acceptance
+  group: public-pre-acceptance
   cancel-in-progress: false
 
 jobs:
   verify:
-    if: ${{ inputs.included_minutes_confirmed && github.event.repository.private }}
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -86,7 +81,7 @@ jobs:
             adb exec-out run-as com.recoveredfitness.app cat "files/acceptance/$tab.png" > "$output/screenshots/$tab.png"
             test -s "$output/screenshots/$tab.png"
           done
-      - name: Upload private QA artifacts
+      - name: Upload public-repository QA artifacts
         if: always() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
