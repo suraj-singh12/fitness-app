@@ -3,6 +3,7 @@ package com.recoveredfitness.app
 import android.graphics.Bitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,6 +31,7 @@ class FocusedTrainingInstrumentedTest {
         rule.waitUntil(10_000) { app.container.training.plans().any { it.entries.isNotEmpty() } }
         rule.onNodeWithTag("tab-today").performClick()
         rule.onNodeWithText("View workout").performScrollTo().performClick()
+        rule.onNodeWithText("Repeat 4 times").assertIsDisplayed()
         capture("workout-preview")
         rule.onNodeWithText("Start workout").performClick()
         rule.onNodeWithTag("record-start").assertIsDisplayed()
@@ -39,11 +41,22 @@ class FocusedTrainingInstrumentedTest {
         capture("training-calendar")
         rule.onNodeWithTag("open-insights").performScrollTo().performClick()
         rule.onNodeWithTag("insights").assertIsDisplayed()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("totals").fetchSemanticsNodes().isNotEmpty() }
         capture("insights")
         rule.onNodeWithText("Back to training").performClick()
         rule.onNodeWithTag("tab-you").performClick()
         rule.onNodeWithText("View athlete profile").performScrollTo().performClick()
         capture("athlete-profile")
+        rule.onNodeWithText("Back to You").performClick()
+        rule.onNodeWithTag("you-open-connections").performScrollTo().performClick()
+        capture("devices-routes")
+        rule.onNodeWithTag("tool-sensors").performScrollTo().performClick()
+        rule.onNodeWithTag("sensors").assertIsDisplayed()
+        capture("sensors")
+        rule.onNodeWithText("Back to You").performClick()
+        rule.onNodeWithText("Back to You").performClick()
+        rule.onNodeWithTag("you-open-privacy").performScrollTo().performClick()
+        capture("privacy")
         rule.onNodeWithText("Back to You").performClick()
         rule.onNodeWithTag("you-open-sync").performScrollTo().performClick()
         capture("account-sync")
@@ -59,6 +72,7 @@ class FocusedTrainingInstrumentedTest {
         rule.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
+        instrumentation.waitForIdleSync()
         val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         try {
             directory.resolve("$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }

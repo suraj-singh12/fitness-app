@@ -13,6 +13,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -33,7 +34,8 @@ class MapLibreTrackMapView(context: Context) : FrameLayout(context), TrackMapVie
 
     init {
         MapLibre.getInstance(context.applicationContext)
-        mapView = MapView(context)
+        mapView = MapView(context, MapLibreMapOptions.createFromAttributes(context, null).textureMode(true))
+        mapView.onCreate(null)
         addView(mapView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         mapView.getMapAsync { m -> map = m; m.uiSettings.isRotateGesturesEnabled = false; loadStyle() }
     }

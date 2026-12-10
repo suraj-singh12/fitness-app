@@ -233,21 +233,29 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         val routePosition = remember { BringIntoViewRequester() }
         val scope = rememberCoroutineScope()
         val hasTrack = activity.points.isNotEmpty()
-        val map = remember(activity.summary.id) { TrackMaps.create(context) }
-        if (hasTrack) AndroidView(factory = { map.view.also { map.setTrack(activity.points) } }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(205.dp).bringIntoViewRequester(routePosition).testTag("route-map"))
+        var interactive by rememberSaveable(s.id) { mutableStateOf(TrackMaps.onlineTilesEnabled(context)) }
+        val map = remember(s.id, interactive) { if (hasTrack) TrackMaps.create(context, interactive) else null }
+        if (map != null) androidx.compose.runtime.key(interactive) {
+            AndroidView(factory = { map.view.also { map.setTrack(activity.points) } },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(205.dp).bringIntoViewRequester(routePosition).testTag("route-map"))
+            TextButton(onClick = { interactive = !interactive }) { Text(if (interactive) "Show route only" else "Open interactive map") }
+        }
         else Text(if (s.manual) "Entered by hand, so there is no track, map or chart." else "This activity has no location track.", modifier = Modifier.testTag("no-track"))
         SectionTitle("Key statistics")
         val metrics = s.metrics
         val cycling = s.type.family == ActivityType.RIDE
+        val recordedActive = activity.timing.segments.takeIf { it.isNotEmpty() && it.all { segment -> segment.activeMillis != null } }
+            ?.sumOf { it.activeMillis ?: 0L }
+        val recordedElapsed = recordedActive?.plus(activity.timing.pauses.sumOf { it.durationMillis ?: 0L })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile("Distance", if (metrics.distanceMeters > 0) Fmt.kilometres(metrics.distanceMeters) else Fmt.NONE, if (metrics.distanceMeters > 0) "km" else "", Modifier.weight(1f))
-            StatTile("Active time", Fmt.duration(metrics.activeMillis), modifier = Modifier.weight(1f))
+            StatTile("Active time", Fmt.duration(recordedActive ?: metrics.activeMillis), modifier = Modifier.weight(1f))
         }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile(if (cycling) "Average speed" else "Average pace", if (metrics.distanceMeters <= 0) Fmt.NONE else if (cycling) Fmt.speedKmh(metrics.averageSpeedMetersPerSecond) else Fmt.pace(metrics.averagePaceSecondsPerKilometer),
                 if (metrics.distanceMeters <= 0) "" else if (cycling) "km/h" else "/km", Modifier.weight(1f))
-            StatTile("Elapsed time", Fmt.duration(metrics.elapsedMillis), modifier = Modifier.weight(1f))
+            StatTile("Elapsed time", Fmt.duration(recordedElapsed ?: metrics.elapsedMillis), modifier = Modifier.weight(1f))
         }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -258,7 +266,7 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         if (metrics.maxSpeedMetersPerSecond > 0) StatTile("Max speed", Fmt.speedKmh(metrics.maxSpeedMetersPerSecond), "km/h")
         val charts = ui.charts
         val cursorPoint = ui.cursor?.let { activity.points.getOrNull(it) }
-        androidx.compose.runtime.LaunchedEffect(cursorPoint) { map.setCursor(cursorPoint) }
+        androidx.compose.runtime.LaunchedEffect(map, cursorPoint) { map?.setCursor(cursorPoint) }
         SectionTitle("Splits")
         if (s.splits.isEmpty()) Text("No complete split data.") else s.splits.forEach {
             Text("Split ${it.index}: ${Fmt.kilometres(it.distanceMeters)} km in ${Fmt.duration(it.durationMillis)}" + if (it.complete) "" else " (partial)")

@@ -100,7 +100,8 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
         if (!goalOpen) ui.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         val entries = ui.adherence?.entries.orEmpty()
         val next = entries.filter {
-            it.workout != null && (it.status == AdherenceStatus.TODAY || it.status == AdherenceStatus.UPCOMING)
+            it.workout != null && (it.status == AdherenceStatus.TODAY || it.status == AdherenceStatus.UPCOMING ||
+                it.status == AdherenceStatus.PARTIAL && it.entry.date == today)
         }.minByOrNull { it.entry.date }
         AppCard {
             Text("Next workout", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

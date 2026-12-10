@@ -1,6 +1,8 @@
 package com.recoveredfitness.app
 
 import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -31,7 +33,7 @@ class FocusedRecordingInstrumentedTest {
         capture("recording")
         rule.onNodeWithText("Map").performClick()
         rule.onNodeWithTag("record-map").assertIsDisplayed()
-        capture("recording-map")
+        capture("recording-map", routeTag = "record-map")
         rule.onNodeWithText("Statistics").performClick()
         rule.onNodeWithTag("lap-button").performClick()
         rule.waitUntil(5_000) { RecordingStateCenter.laps.value.isNotEmpty() }
@@ -46,17 +48,37 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithTag("rpe-skip").performClick()
         rule.onNodeWithTag("activity-detail").assertIsDisplayed()
         rule.onNodeWithText("Saved on this device").assertIsDisplayed()
-        capture("activity-detail")
         val app = instrumentation.targetContext.applicationContext as RecoveredFitnessApplication
-        check(app.container.activities.loadActivity(id)?.laps?.size == 1)
+        val activity = checkNotNull(app.container.activities.loadActivity(id))
+        check(activity.laps.size == 1)
+        val active = activity.timing.segments.sumOf { checkNotNull(it.activeMillis) }
+        val elapsed = active + activity.timing.pauses.sumOf { checkNotNull(it.durationMillis) }
+        rule.onNodeWithContentDescription("Active time ${com.recoveredfitness.app.ui.Fmt.duration(active)}").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Elapsed time ${com.recoveredfitness.app.ui.Fmt.duration(elapsed)}").assertIsDisplayed()
+        capture("activity-detail", routeTag = "route-map")
+        rule.onNodeWithText("Back to activities").performClick()
+        rule.onNodeWithTag("activity-$id").assertIsDisplayed()
+        capture("activities-populated")
     }
 
-    private fun capture(name: String) {
+    private fun capture(name: String, routeTag: String? = null) {
         rule.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
+        val route = routeTag?.let { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        instrumentation.waitForIdleSync()
         val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         try {
+            if (route != null) {
+                val ink = Color.rgb(7, 83, 60)
+                val xStart = (route.left.toInt() + 12).coerceAtLeast(0)
+                val xEnd = (route.right.toInt() - 12).coerceAtMost(image.width)
+                val yStart = (route.top.toInt() + 38).coerceAtLeast(0)
+                val yEnd = (route.bottom.toInt() - 38).coerceAtMost(image.height)
+                check((xStart until xEnd step 2).any { x ->
+                    (yStart until yEnd step 2).any { y -> image.getPixel(x, y) == ink }
+                }) { "The offline route was not visible in $name" }
+            }
             directory.resolve("$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         } finally { image.recycle() }
     }

@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.core.location.LocationManagerCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -100,6 +103,13 @@ class AppActivity : ComponentActivity(), ShellHost {
         }
         handleIntent(intent)
         setContent {
+            val dark = isSystemInDarkTheme()
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
             val live by hr.collectAsState(); val cp by cadencePower.collectAsState()
             AppShell(container, this, live, sensors = cp, sensorsAccess = sensorsAccess, discardRequests = discardRequested, onDiscardHandled = { discardRequested.value = false }, resumeTick = resumeTick, recordingRequests = recordingRequested, onRecordingHandled = { recordingRequested.value = false })
         }

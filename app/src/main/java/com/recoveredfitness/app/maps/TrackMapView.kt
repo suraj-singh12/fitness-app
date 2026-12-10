@@ -17,7 +17,8 @@ object TrackMaps {
      * Creates the MapLibre renderer. If its native library cannot be loaded (for example JVM unit tests or an unsupported ABI) the
      * dependency-free canvas renderer is used, which draws the track geometry without any tiles.
      */
-    fun create(context: Context): TrackMapView {
+    fun create(context: Context, interactive: Boolean = true): TrackMapView {
+        if (!interactive) return CanvasTrackMapView(context)
         val map = try { MapLibreTrackMapView(context) } catch (e: Throwable) { if (e is LinkageError || e is RuntimeException) null else throw e }
         return (map ?: CanvasTrackMapView(context)).also { it.setOnlineTilesEnabled(onlineTilesEnabled(context)) }
     }

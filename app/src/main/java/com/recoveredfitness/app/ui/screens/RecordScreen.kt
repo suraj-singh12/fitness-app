@@ -161,7 +161,11 @@ fun RecordScreen(
                         Text(actions.gpsStatus(), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                if (fontScale >= 1.4f) Column {
+                    TextButton(onClick = { chooser = "settings" }, modifier = Modifier.fillMaxWidth()) { Text("Recording settings") }
+                    if (onSensors != null) TextButton(onClick = onSensors, modifier = Modifier.fillMaxWidth()) { Text("Sensors") }
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { chooser = "settings" }, modifier = Modifier.weight(1f)) { Text("Recording settings") }
                     if (onSensors != null) TextButton(onClick = onSensors, modifier = Modifier.weight(1f)) { Text("Sensors") }
                 }
@@ -183,9 +187,13 @@ fun RecordScreen(
                 if (mapMode) {
                     if (snapshot.points.isNotEmpty()) {
                         val context = LocalContext.current
-                        val map = remember(context) { TrackMaps.create(context) }
-                        LaunchedEffect(snapshot.points) { map.setTrack(snapshot.points, livePosition = true) }
-                        AndroidView(factory = { map.view }, modifier = Modifier.fillMaxWidth().height(255.dp).testTag("record-map"))
+                        var interactive by rememberSaveable { mutableStateOf(TrackMaps.onlineTilesEnabled(context)) }
+                        val map = remember(context, interactive) { TrackMaps.create(context, interactive) }
+                        LaunchedEffect(map, snapshot.points) { map.setTrack(snapshot.points, livePosition = true) }
+                        androidx.compose.runtime.key(interactive) {
+                            AndroidView(factory = { map.view }, modifier = Modifier.fillMaxWidth().height(255.dp).testTag("record-map"))
+                        }
+                        TextButton(onClick = { interactive = !interactive }) { Text(if (interactive) "Show route only" else "Open interactive map") }
                         Text("The recorded route remains available without a basemap.", style = MaterialTheme.typography.bodySmall)
                     } else Text("A route will appear after a location is accepted.")
                 }
