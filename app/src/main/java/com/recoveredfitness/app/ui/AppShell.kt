@@ -104,6 +104,7 @@ fun AppShell(
         var openActivity by rememberSaveable { mutableStateOf<String?>(null) }
         var manualEntry by rememberSaveable { mutableStateOf(false) }
         var insightsOpen by rememberSaveable { mutableStateOf(false) }
+        var insightsFromActivities by rememberSaveable { mutableStateOf(false) }
         var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
         val recording by RecordingStateCenter.snapshot.collectAsState()
         val today: TodayViewModel = viewModel(factory = factory { TodayViewModel(container) })
@@ -129,6 +130,10 @@ fun AppShell(
             insightsOpen = false
             tool = null
             reviewWorkout = null
+        }
+        fun closeInsights() {
+            if (insightsFromActivities) selectTab(Tab.ACTIVITIES) else insightsOpen = false
+            insightsFromActivities = false
         }
         fun startWorkout(workout: Workout) {
             if (!workout.sport.recordable) return
@@ -162,7 +167,7 @@ fun AppShell(
             when {
                 openActivity != null -> openActivity = null
                 manualEntry -> manualEntry = false
-                insightsOpen -> insightsOpen = false
+                insightsOpen -> closeInsights()
                 tool != null -> tool = null
                 reviewWorkout != null -> reviewWorkout = null
                 fullRecording -> selectTab(previousTab)
@@ -206,21 +211,22 @@ fun AppShell(
                     ManualEntryScreen(remember { manual.starting() }, ui, manual::save) { manual.clear(); manualEntry = false }
                 } else if (insightsOpen && tab == Tab.TRAINING) {
                     LaunchedEffect(Unit) { insights.refresh() }
-                    InsightsScreen(insights.state.collectAsState().value, { insightsOpen = false }) { openActivity = it }
+                    InsightsScreen(insights.state.collectAsState().value, ::closeInsights, backLabel = if (insightsFromActivities) "Back to activities" else "Back to training") { openActivity = it }
                 } else if (reviewWorkout != null) {
                     val workout = record.workouts.collectAsState().value.firstOrNull { it.id == reviewWorkout }
                     com.recoveredfitness.app.ui.screens.WorkoutPreview(workout, { reviewWorkout = null }, ::startWorkout)
                 } else tabState.SaveableStateProvider(tab.name) { when (tab) {
                     Tab.TODAY -> TodayScreen(today.state.collectAsState().value.takeIf { it.documentOwner == owner } ?: TodayUi(), recording, { selectTab(Tab.RECORD) }, { openActivity = it }, { selectTab(Tab.TRAINING) }, today::moveMissed, today::skipMissed, onImport = { tool = Tool.IMPORT }, onWorkout = ::startWorkout, onViewWorkout = { reviewWorkout = it.id })
-                    Tab.ACTIVITIES -> ActivitiesScreen(activities.state.collectAsState().value, activities::setFilter, activities::setQuery, activities::setSort, { openActivity = it }, { manual.clear(); manualEntry = true }, onImport = { tool = Tool.IMPORT }, onRecord = { selectTab(Tab.RECORD) }, onInsights = { selectTab(Tab.TRAINING); insightsOpen = true })
+                    Tab.ACTIVITIES -> ActivitiesScreen(activities.state.collectAsState().value, activities::setFilter, activities::setQuery, activities::setSort, { openActivity = it }, { manual.clear(); manualEntry = true }, onImport = { tool = Tool.IMPORT }, onRecord = { selectTab(Tab.RECORD) }, onInsights = { selectTab(Tab.TRAINING); insightsFromActivities = true; insightsOpen = true })
                     Tab.RECORD -> RecordScreen(record, host, heartRate, ticking, sensors, onMinimize = { selectTab(previousTab) }, onSensors = { tool = Tool.SENSORS }, locationRevision = resumes)
                     Tab.TRAINING -> androidx.compose.runtime.key(owner) { TrainingScreen(training.state.collectAsState().value.takeIf { it.documentOwner == owner } ?: TrainingUi(), LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
-                        { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, ::startWorkout, { insightsOpen = true },
+                        { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, ::startWorkout, { insightsFromActivities = false; insightsOpen = true },
                         training::reschedule, training::skip, onOpenActivity = { openActivity = it },
                         onPlanRecovery = { plan, date, recovery -> training.setRecoveryWeek(date, recovery, plan) },
                         onPlanThresholds = { plan, rules -> training.setThresholds(rules, plan) },
-                        onScheduleInPlan = { plan, workout, date -> training.schedule(workout, date, plan) }, onCreatePlan = training::createPlan) }
-                    Tab.YOU -> YouScreen(youState, host, you::saveProfile, you::setOnlineTiles, SyncActions(you::signIn, you::syncNow, you::signOut, you::retryFailed, you::discardFailed, you::confirmMigration, you::declineMigration, you::showMigrationOffer, you::deleteSyncedData, you::deleteAccount, you::recoverLegacy), { tool = it }, you::deleteAllActivities, com.recoveredfitness.app.ui.screens.PrivacyActions(you::addPrivacyZone, you::removePrivacyZone, you::setTrimMeters))
+                        onScheduleInPlan = { plan, workout, date -> training.schedule(workout, date, plan) }, onCreatePlan = training::createPlan, onWorkoutPreview = { reviewWorkout = it.id }) }
+                    Tab.YOU -> YouScreen(youState, host, you::saveProfile, you::setOnlineTiles, SyncActions(you::signIn, you::syncNow, you::signOut, you::retryFailed, you::discardFailed, you::confirmMigration, you::declineMigration, you::showMigrationOffer, you::deleteSyncedData, you::deleteAccount, you::recoverLegacy), { tool = it }, you::deleteAllActivities, com.recoveredfitness.app.ui.screens.PrivacyActions(you::addPrivacyZone, you::removePrivacyZone, you::setTrimMeters),
+                        recording = { com.recoveredfitness.app.ui.screens.RecordingSettings(record) }, onHealthActivities = { selectTab(Tab.ACTIVITIES) })
                 } }
             }
         }
@@ -259,7 +265,7 @@ private fun FocusedTabs(selected: Tab, onSelect: (Tab) -> Unit) {
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             ) { Icon(tab.icon, null, Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) }
-                            Text(tab.label, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                            Text(tab.label, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
                         }
                     }
                 }

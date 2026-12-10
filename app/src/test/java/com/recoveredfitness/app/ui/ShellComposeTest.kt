@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import com.recoveredfitness.app.recording.LiveRecording
 import com.recoveredfitness.app.recording.RecordingStateCenter
 import com.recoveredfitness.core.domain.ActivityMetrics
@@ -254,7 +255,7 @@ class ShellComposeTest {
         rule.onNodeWithText("New workout").performScrollTo().performClick()
         rule.onNodeWithText("Save workout").assertIsDisplayed()
         rule.onNodeWithText("Name").performTextInput("Tempo 4x3")
-        rule.onNodeWithText("Save workout").performClick()
+        rule.onNodeWithTag("workout-save").performClick()
         rule.waitForIdle()
         assertEquals("Tempo 4x3", c.training.workouts().single().name)
     }
@@ -286,21 +287,28 @@ class ShellComposeTest {
 
     @Test fun `weekly goal rejects non numbers and saves a valid one`() {
         val c = show(tab = Tab.TRAINING)
+        rule.onNodeWithText("Set weekly distance goal").performScrollTo().performClick()
         rule.onNodeWithText("Goal in kilometres").performScrollTo().performTextInput("abc")
-        rule.onNodeWithText("Save goal").performClick()
+        rule.onNodeWithText("Save goal").performScrollTo().performClick()
         rule.onNodeWithText("Enter a positive number of kilometres").assertExists()
         assertNull(c.goals.weeklyDistanceGoal())
-        rule.onNodeWithText("Goal in kilometres").performTextInput("")
+        rule.onNodeWithText("Goal in kilometres").performScrollTo().performTextClearance()
+        rule.onNodeWithText("Goal in kilometres").performTextInput("25")
+        rule.onNodeWithText("Save goal").performScrollTo().performClick()
+        assertEquals(25_000.0, c.goals.weeklyDistanceGoal()?.targetValue)
     }
 
     @Test fun `you screen saves the profile, shows zones, and refuses an unsafe server address`() {
         val c = show(tab = Tab.YOU)
+        rule.onNodeWithText("View athlete profile").performScrollTo().performClick()
         rule.onNodeWithText("Maximum heart rate (bpm)").performScrollTo().performTextInput("190")
         rule.onNodeWithText("Save profile").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(190, c.profile.load().maxHeartRate)
         rule.onNodeWithText("Heart-rate zones").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Zone 1: under 95 bpm").assertExists()
+        rule.onNodeWithText("Back to You").performScrollTo().performClick()
+        rule.onNodeWithTag("you-open-sync").performScrollTo().performClick()
         rule.onNodeWithText("Server address (https)").performScrollTo().performTextInput("http://example.com")
         rule.onNodeWithText("Email").performTextInput("a@b.c")
         rule.onNodeWithText("Password").performTextInput("secret-secret")
@@ -311,7 +319,7 @@ class ShellComposeTest {
 
     @Test fun `backup requests go to the host`() {
         show(tab = Tab.YOU)
-        rule.onNodeWithText("Not verified with real sensors", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("you-open-data").performScrollTo().performClick()
         rule.onNodeWithText("Backup passphrase (8 or more characters)").performScrollTo().performTextInput("correct horse")
         rule.onNodeWithText("Create encrypted backup").performScrollTo().performClick()
         rule.onNodeWithText("Export all data as JSON").performScrollTo().performClick()

@@ -2,6 +2,7 @@ package com.recoveredfitness.app.ui
 
 import com.recoveredfitness.app.ui.components.indexAt
 import com.recoveredfitness.app.ui.screens.WorkoutForm
+import com.recoveredfitness.app.ui.screens.paceSeconds
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.TargetKind
@@ -48,6 +49,16 @@ class ChartSeriesTest {
 
     @Test fun `formatting never shows a missing value as zero`() {
         assertEquals(Fmt.NONE, Fmt.pace(null)); assertEquals(Fmt.NONE, Fmt.pace(0.0)); assertEquals("5:30", Fmt.pace(330.0)); assertEquals("1:01:05", Fmt.duration(3_665_000)); assertEquals("1.50", Fmt.kilometres(1500.0))
+    }
+
+    @Test fun `human paced fields preserve seconds and supported fractional targets`() {
+        assertEquals(315.0, paceSeconds("5:15"))
+        assertEquals(329.5, paceSeconds("5:29.5"))
+        assertEquals(329.5, paceSeconds("5:29,5"))
+        assertNull(paceSeconds("5:60"))
+        assertNull(paceSeconds("0:00"))
+        assertNull(paceSeconds("5:3"))
+        assertNull(paceSeconds("5:NaN"))
     }
 
     @Test fun `workout form builds blocks and rejects bad input`() {

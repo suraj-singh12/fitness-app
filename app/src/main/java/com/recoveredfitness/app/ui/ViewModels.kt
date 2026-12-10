@@ -47,9 +47,8 @@ data class MissedSession(val planId: String, val entryId: String, val date: Loca
 private suspend fun <T> readDocuments(c: AppContainer, owner: String, read: () -> T): T? =
     withContext(c.io) { c.sync.withDocumentOwner(owner, read) }
 
-private suspend fun editDocuments(c: AppContainer, owner: String, edit: () -> Unit) {
-    readDocuments(c, owner, edit)
-}
+private suspend fun editDocuments(c: AppContainer, owner: String, edit: () -> Unit): Boolean =
+    readDocuments(c, owner, edit) != null
 
 class TodayViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault(),
                      private val nowMillis: () -> Long = System::currentTimeMillis) : ViewModel() {
@@ -302,51 +301,59 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
         refresh()
     }
 
-    fun saveWorkout(w: Workout) = viewModelScope.launch { editDocuments(c, mutable.value.documentOwner) { c.training.saveWorkout(w); runCatching { c.sync.onDocumentsChanged() } }; say("Workout saved"); refresh() }
-    fun deleteWorkout(id: String) = viewModelScope.launch { editDocuments(c, mutable.value.documentOwner) { c.training.deleteWorkout(id); runCatching { c.sync.onDocumentsChanged() } }; say("Workout deleted"); refresh() }
+    fun saveWorkout(w: Workout) = change("Workout saved") { c.training.saveWorkout(w) }
 
-    /** Adds the workout to the plan named [planName], creating the plan on first use. */
-    fun schedule(workoutId: String, date: LocalDate, planId: String? = null) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) {
-            val plans = c.training.plans()
-            val plan = if (planId == null) plans.firstOrNull { it.name == "My plan" }
-                ?: TrainingPlan(UUID.randomUUID().toString(), "My plan", emptyList(), date)
-            else plans.firstOrNull { it.id == planId } ?: return@editDocuments
-            c.training.savePlan(plan.copy(entries = plan.entries + PlanEntry(UUID.randomUUID().toString(), date, workoutId)))
-            runCatching { c.sync.onDocumentsChanged() }
-        }
-        say("Scheduled for $date"); refresh()
+    fun deleteWorkout(id: String) = change("Workout deleted") { c.training.deleteWorkout(id) }
+
+    /** Adds the workout to a selected plan, creating the default plan on first use. */
+    fun schedule(workoutId: String, date: LocalDate, planId: String? = null) = change("Scheduled for $date") {
+        check(c.training.workouts().any { it.id == workoutId }) { "This workout is no longer available." }
+        val plans = c.training.plans()
+        val plan = if (planId == null) plans.firstOrNull { it.name == "My plan" }
+            ?: TrainingPlan(UUID.randomUUID().toString(), "My plan", emptyList(), date)
+        else checkNotNull(plans.firstOrNull { it.id == planId }) { "This plan is no longer available." }
+        c.training.savePlan(plan.copy(entries = plan.entries + PlanEntry(UUID.randomUUID().toString(), date, workoutId)))
     }
 
-    fun unschedule(planId: String, entryId: String) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) { c.training.plans().firstOrNull { it.id == planId }?.let { p -> c.training.savePlan(p.copy(entries = p.entries.filter { it.id != entryId })) }; runCatching { c.sync.onDocumentsChanged() } }
-        refresh()
+    fun unschedule(planId: String, entryId: String) = editPlan(planId, "Removed from plan") {
+        it.copy(entries = it.entries.filter { entry -> entry.id != entryId })
     }
 
-    /** Moves a session to another day. A skipped session that is moved becomes planned again. */
-    fun reschedule(planId: String, entryId: String, date: LocalDate) = editPlan(planId, "Moved to $date") { PlanEdits.reschedule(it, entryId, date) }
+    fun reschedule(planId: String, entryId: String, date: LocalDate) =
+        editPlan(planId, "Moved to $date") { PlanEdits.reschedule(it, entryId, date) }
 
-    fun skip(planId: String, entryId: String, skipped: Boolean) = editPlan(planId, if (skipped) "Session skipped" else "Session restored") { PlanEdits.setSkipped(it, entryId, skipped) }
+    fun skip(planId: String, entryId: String, skipped: Boolean) =
+        editPlan(planId, if (skipped) "Session skipped" else "Session restored") { PlanEdits.setSkipped(it, entryId, skipped) }
 
-    fun setRecoveryWeek(anyDay: LocalDate, recovery: Boolean, planId: String? = null) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) {
+    fun setRecoveryWeek(anyDay: LocalDate, recovery: Boolean, planId: String? = null) =
+        change(if (recovery) "Marked as a recovery week" else "Recovery week removed") {
             val plans = c.training.plans()
             val plan = if (planId == null) plans.firstOrNull { it.name == "My plan" }
                 ?: if (recovery) TrainingPlan(UUID.randomUUID().toString(), "My plan", emptyList(), anyDay) else null
             else plans.firstOrNull { it.id == planId }
-            plan?.let { c.training.savePlan(PlanEdits.setRecoveryWeek(it, anyDay, recovery)); c.sync.onDocumentsChanged() }
+            checkNotNull(plan) { "This plan is no longer available." }
+            c.training.savePlan(PlanEdits.setRecoveryWeek(plan, anyDay, recovery))
         }
-        say(if (recovery) "Marked as a recovery week" else "Recovery week removed")
+
+    private fun editPlan(planId: String, message: String, edit: (TrainingPlan) -> TrainingPlan) = change(message) {
+        val plan = checkNotNull(c.training.plans().firstOrNull { it.id == planId }) { "This plan is no longer available." }
+        c.training.savePlan(edit(plan))
+    }
+
+    fun saveWeeklyGoalKm(km: Double?) = if (km == null || !km.isFinite() || km <= 0.0 || !(km * 1000.0).isFinite()) {
+        viewModelScope.launch { say("Enter a positive number of kilometres") }
+    } else change("Weekly goal saved") {
+        c.goals.saveWeeklyDistanceGoal(km * 1000.0)
+    }
+
+    private fun change(success: String, write: () -> Unit) = viewModelScope.launch {
+        val result = runCatching {
+            check(editDocuments(c, mutable.value.documentOwner) { write(); runCatching { c.sync.onDocumentsChanged() } }) {
+                "Account changed. Open Training and try again."
+            }
+        }
+        say(result.fold({ success }, { it.message ?: "Could not save the change." }))
         refresh()
-    }
-
-    private fun editPlan(planId: String, message: String, edit: (TrainingPlan) -> TrainingPlan) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) { c.training.plans().firstOrNull { it.id == planId }?.let { c.training.savePlan(edit(it)) }; runCatching { c.sync.onDocumentsChanged() } }
-        say(message); refresh()
-    }
-
-    fun saveWeeklyGoalKm(km: Double?) = viewModelScope.launch {
-        if (km == null || km <= 0.0) { say("Enter a positive number of kilometres") } else { editDocuments(c, mutable.value.documentOwner) { c.goals.saveWeeklyDistanceGoal(km * 1000.0); runCatching { c.sync.onDocumentsChanged() } }; say("Weekly goal saved"); refresh() }
     }
 
     private fun say(m: String) = mutable.update { it.copy(message = m) }
@@ -599,13 +606,14 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
     }
 
     fun exportTo(write: (java.io.OutputStream) -> Unit, open: () -> java.io.OutputStream?) = viewModelScope.launch {
-        val message = withContext(c.io) { runCatching { open()?.use(write); "Export written" }.getOrElse { "Export failed: ${it.message}" } }
+        val message = withContext(c.io) { runCatching { checkNotNull(open()) { "The chosen destination couldn’t be opened." }.use(write); "Export written" }.getOrElse { "Export failed: ${it.message}" } }
         mutable.update { it.copy(dataMessage = message) }
     }
 
     fun backupTo(passphrase: CharArray, owner: String = c.syncSettings.documentOwner(), open: () -> java.io.OutputStream?) = viewModelScope.launch {
-        if (passphrase.size < 8) { mutable.update { it.copy(dataMessage = "Use a passphrase of at least 8 characters") }; return@launch }
-        val message = withContext(c.io) { runCatching { check(owner == c.syncSettings.documentOwner()) { "Account changed. Choose the backup file again." }; open()?.use { c.exporter.writeBackup(it, passphrase, activeOwner = owner) }; "Encrypted backup written. Keep the passphrase: it cannot be recovered." }.getOrElse { "Backup failed: ${it.message}" } }
+        if (passphrase.size < 8) { passphrase.fill('\u0000'); mutable.update { it.copy(dataMessage = "Use a passphrase of at least 8 characters") }; return@launch }
+        val message = withContext(c.io) { runCatching { check(owner == c.syncSettings.documentOwner()) { "Account changed. Choose the backup file again." }; checkNotNull(open()) { "The chosen destination couldn’t be opened." }.use { c.exporter.writeBackup(it, passphrase, activeOwner = owner) }; "Encrypted backup written. Keep the passphrase: it cannot be recovered." }.getOrElse { "Backup failed: ${it.message}" } }
+        passphrase.fill('\u0000')
         mutable.update { it.copy(dataMessage = message) }
     }
 
@@ -617,6 +625,7 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
                 "Restored ${r.activitiesRestored} activities and ${r.routesRestored} routes; ${r.activitiesAlreadyPresent + r.routesAlreadyPresent} were already here and were left unchanged. Training documents restored: ${r.documentsRestored}; skipped: ${r.documentsSkipped}."
             }.getOrElse { "Restore failed: ${it.message}" }
         }
+        passphrase.fill('\u0000')
         mutable.update { it.copy(dataMessage = message) }
     }
 

@@ -17,3 +17,18 @@ The [owner-approved R5 design](https://github.com/suraj-singh12/fitness-app/tree
 ## Acceptance
 
 The owner reviews the integrated candidate through [#21](https://github.com/suraj-singh12/fitness-app/issues/21). Physical GPS, sensors, provider behavior, Android accessibility service behavior and field readability require device evidence.
+
+## Issue #20
+
+| Workflow | Native surface | Authoritative mechanism |
+|---|---|---|
+| Review, build or edit a workout | Training, Workout Preview and Workout Editor | Existing workout, block and step documents. Every step has a duration or distance and an optional heart-rate, pace or power range |
+| Schedule and manage plans | Training and Plan Calendar | `TrainingViewModel`, `PlanCalendar`, `PlanEdits`, `PlanAdherence`, plan-scoped rule storage and `RecoveryWeeks` |
+| Follow progress and set a distance goal | Training progress and Insights | Device activity and goal stores, existing totals and personal-best calculations |
+| Review training load, zones and performance | Insights and Activity Detail | Existing separate Session RPE, Edwards TRIMP and Banister TRIMP, zone and performance models. Coverage failures retain their reason |
+| Edit training inputs and preferences | You, Athlete Profile and Recording Preferences | Account-scoped profile and `RecordingPrefs`. Pace fields use minutes and seconds |
+| Find sensor, route and Health Connect workflows | You, Devices and Routes | Bluetooth client, geometry-only saved routes and activity-specific Health Connect permissions/export |
+| Import, export and back up | You, Files and Backups | Android document picker, import parser, portable export and encrypted backup with owner checks |
+| Maintain optional accounts and privacy | You, Account and Sync and Privacy and Maps | Existing token vault, scope lock, consented migration, conflict retention, sign-out and deletion. Export-only location filtering and opt-in map tiles |
+
+The #19 automated checkpoint is [a53bb6b406d94a523c5f5a85cedea16cf042c6fa](https://github.com/suraj-singh12/fitness-app/commit/a53bb6b406d94a523c5f5a85cedea16cf042c6fa). It passed 63 focused tests. Android instrumentation uses disposable installs and emulator location input. The [physical acceptance procedure](../testing/physical-device-acceptance.md) still applies to owner hardware.

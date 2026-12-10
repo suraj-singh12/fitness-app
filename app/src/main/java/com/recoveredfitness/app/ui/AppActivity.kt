@@ -52,8 +52,8 @@ class AppActivity : ComponentActivity(), ShellHost {
         }
     }
     private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { writeExport(it) } }
-    private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let { writeBackup(it) } }
-    private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { readBackup(it) } }
+    private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) writeBackup(uri) else clearBackupSecret() }
+    private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) readBackup(uri) else clearBackupSecret() }
 
     private val btPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.all { it }) (application as RecoveredFitnessApplication).sensorClient.startScan()
@@ -181,10 +181,21 @@ class AppActivity : ComponentActivity(), ShellHost {
 
     // ---- YouHost
     override fun exportJson() { createExport.launch("recovered-fitness-export.json") }
-    override fun backup(passphrase: CharArray) { pendingPassphrase = passphrase; pendingBackupOwner = container.syncSettings.documentOwner(); createBackup.launch("recovered-fitness.rfbackup") }
-    override fun restore(passphrase: CharArray) { pendingPassphrase = passphrase; pendingBackupOwner = container.syncSettings.documentOwner(); openBackup.launch(arrayOf("*/*")) }
+    override fun backup(passphrase: CharArray) { clearBackupSecret(); pendingPassphrase = passphrase; pendingBackupOwner = container.syncSettings.documentOwner(); createBackup.launch("recovered-fitness.rfbackup") }
+    override fun restore(passphrase: CharArray) { clearBackupSecret(); pendingPassphrase = passphrase; pendingBackupOwner = container.syncSettings.documentOwner(); openBackup.launch(arrayOf("*/*")) }
 
     private fun writeExport(uri: Uri) { youViewModel.exportTo({ container.exporter.writeExport(it) }) { contentResolver.openOutputStream(uri) } }
+    private fun clearBackupSecret() {
+        pendingPassphrase?.fill('\u0000')
+        pendingPassphrase = null
+        pendingBackupOwner = ""
+    }
+
+    override fun onDestroy() {
+        clearBackupSecret()
+        super.onDestroy()
+    }
+
     private fun writeBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; youViewModel.backupTo(p, pendingBackupOwner) { contentResolver.openOutputStream(uri) } }
     private fun readBackup(uri: Uri) { val p = pendingPassphrase ?: return; pendingPassphrase = null; youViewModel.restoreFrom(p, pendingBackupOwner) { contentResolver.openInputStream(uri) } }
 

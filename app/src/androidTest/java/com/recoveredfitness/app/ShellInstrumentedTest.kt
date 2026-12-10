@@ -16,16 +16,19 @@ class ShellInstrumentedTest {
 
     @Test fun fiveTabsOpen() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val capture = InstrumentationRegistry.getArguments().getString("captureAcceptance") == "true"
+        val options = InstrumentationRegistry.getArguments()
+        val capture = options.getString("captureAcceptance") == "true"
+        val suffix = options.getString("captureSuffix").orEmpty()
         listOf("today", "activities", "record", "training", "you").forEach { tab ->
             rule.onNodeWithTag("tab-$tab").performClick()
             rule.onNodeWithTag(tab).assertIsDisplayed()
+            if (tab == "record") rule.onNodeWithTag("record-start").assertIsDisplayed()
             if (capture) {
                 rule.waitForIdle()
                 val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
                 val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
                 try {
-                    directory.resolve("$tab.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    directory.resolve("$tab$suffix.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                 } finally { image.recycle() }
             }
         }

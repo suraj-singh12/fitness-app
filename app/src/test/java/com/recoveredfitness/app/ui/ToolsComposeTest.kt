@@ -55,7 +55,11 @@ class ToolsComposeTest {
         rule.setContent { AppShell(c, host, null, false, tab, ticking = false, sensorsAccess = sensors, discardRequests = discard, onDiscardHandled = handled) }
         return c
     }
-    private fun open(tool: String) { rule.onNodeWithTag("tool-$tool").performScrollTo().performClick(); rule.waitForIdle() }
+    private fun open(tool: String) {
+        rule.onNodeWithTag(if (tool == "import") "you-open-data" else "you-open-connections").performScrollTo().performClick()
+        rule.onNodeWithTag("tool-$tool").performScrollTo().performClick()
+        rule.waitForIdle()
+    }
 
     // ---- sensors
 
@@ -67,7 +71,7 @@ class ToolsComposeTest {
         s.live.value = LiveSensorReading(System.currentTimeMillis(), 88.0, 240, null, "csc")
         show(sensors = s); open("sensors")
         rule.onNodeWithTag("sensors").assertIsDisplayed()
-        rule.onNodeWithText("State: CONNECTED \u2022 Strap").assertExists()
+        rule.onNodeWithText("Connected · Strap").assertExists()
         rule.onNodeWithText("Heart rate: 142 bpm").assertExists(); rule.onNodeWithText("Power: 240 W").assertExists(); rule.onNodeWithText("Cadence: 88 rpm").assertExists()
         rule.onNodeWithTag("sensor-scan").performClick(); rule.onNodeWithTag("sensor-AA:BB").performScrollTo().performClick(); rule.onNodeWithTag("sensor-disconnect").performScrollTo().performClick()
         assertEquals(listOf("scan", "connect:AA:BB", "disconnect"), s.calls)
@@ -81,7 +85,7 @@ class ToolsComposeTest {
         rule.onNodeWithText("Heart rate: no reading").assertExists(); rule.onNodeWithText("Power: no reading").assertExists()
         rule.onNodeWithText("Nothing is listed yet. Wake the sensor and press Scan.").assertExists()
         rule.onNodeWithText("Back to You").performClick(); rule.waitForIdle()
-        rule.onNodeWithTag("you").assertIsDisplayed()
+        rule.onNodeWithTag("you-connections").assertIsDisplayed()
     }
 
     @Test fun `the sensors screen explains when Bluetooth access is not available`() {
@@ -205,6 +209,7 @@ class ToolsComposeTest {
         val c = UiTestSupport.freshContainer()
         c.activities.saveActivity(UiTestSupport.run("d1")); c.activities.saveActivity(UiTestSupport.run("d2"))
         show(c)
+        rule.onNodeWithTag("you-open-data").performScrollTo().performClick()
         rule.onNodeWithTag("delete-all").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle()
         assertEquals(2, c.activities.listActivities().size)

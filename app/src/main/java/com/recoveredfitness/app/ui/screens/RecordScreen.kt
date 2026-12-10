@@ -2,6 +2,7 @@ package com.recoveredfitness.app.ui.screens
 
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -190,7 +191,13 @@ fun RecordScreen(
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Active time", style = MaterialTheme.typography.labelLarge)
-                    Text(Fmt.duration(snapshot.activeMillisAt(mono)), style = MaterialTheme.typography.displaySmall.copy(fontSize = 50.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
+                    val time = Fmt.duration(snapshot.activeMillisAt(mono))
+                    BoxWithConstraints {
+                        val fit = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.toSp() } / (time.length * 0.62f)
+                        Text(time, maxLines = 1, style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = minOf(50f, fit.value).sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"
+                        ))
+                    }
                 }
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

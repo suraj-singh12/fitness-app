@@ -52,6 +52,11 @@ object UiTestSupport {
         context.deleteDatabase("recovered-fitness.db")
         context.getSharedPreferences("sync", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("privacy", Context.MODE_PRIVATE).edit().clear().commit()
+        RecordingStateCenter.justSaved.value?.let(RecordingStateCenter::acknowledgeSaved)
+        RecordingStateCenter.saveState.value?.let { RecordingStateCenter.finishSave(it.sessionId, null); RecordingStateCenter.dismissSave(it.sessionId) }
+        RecordingStateCenter.consumeNotices()
+        RecordingStateCenter.publishWorkout(null)
+        RecordingStateCenter.publishLaps(emptyList())
         RecordingStateCenter.publish(RecordingSnapshot(com.recoveredfitness.core.recording.RecordingState.IDLE), idleLive)
         return AppContainer(context, RecoveredFitnessDatabase(context), tokens, SyncScheduler { }, Dispatchers.Unconfined, health)
     }

@@ -48,8 +48,16 @@ fun SensorsScreen(access: SensorsAccess?, onBack: () -> Unit, nowMillis: () -> L
         val hr by access.heartRate.collectAsState()
         val live by access.live.collectAsState()
         AppCard(Modifier.testTag("sensor-status")) {
-            Text("Bluetooth LE: heart rate, cadence, cycling power and running speed (Bluetooth SIG public profiles)", style = MaterialTheme.typography.bodySmall)
-            Text("State: ${status.state}" + (status.deviceName?.let { " \u2022 $it" } ?: ""), style = MaterialTheme.typography.titleSmall)
+            val connection = when (status.state) {
+                "CONNECTED" -> "Connected"
+                "CONNECTING" -> "Connecting"
+                "RECONNECTING" -> "Reconnecting"
+                "FAILED" -> "Connection unavailable"
+                "SCANNING" -> "Looking for sensors"
+                else -> "No sensor connected"
+            }
+            Text(connection + (status.deviceName?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium)
+            Text("Heart rate, cadence, cycling power and running speed", style = MaterialTheme.typography.bodySmall)
             status.message?.let { Text(it, modifier = Modifier.testTag("sensor-message")) }
         }
         AppCard(Modifier.testTag("sensor-readings")) {
@@ -59,9 +67,8 @@ fun SensorsScreen(access: SensorsAccess?, onBack: () -> Unit, nowMillis: () -> L
             else {
                 val age = nowMillis() - m.timestampMillis
                 Text("Heart rate: ${m.measurement.heartRateBpm} bpm" + if (age > ReconnectPolicy.STALE_MEASUREMENT_MILLIS) " (stale, ${age / 1000} s old)" else "", modifier = Modifier.testTag("sensor-hr"))
-                m.measurement.rrIntervalsMilliseconds.takeIf { it.isNotEmpty() }?.let { Text("RR intervals: " + it.joinToString() + " ms", style = MaterialTheme.typography.bodySmall) }
             }
-            val l = live
+            val l = live?.takeIf { nowMillis() - it.timestampMillis in 0..5_000L }
             Text("Cadence: " + (l?.cadence?.let { "%.0f".format(it) + if (l.source == "rsc") " spm" else " rpm" } ?: "no reading"))
             Text("Power: " + (l?.powerWatts?.let { "$it W" } ?: "no reading"))
         }
@@ -73,7 +80,7 @@ fun SensorsScreen(access: SensorsAccess?, onBack: () -> Unit, nowMillis: () -> L
             SectionTitle("Choose a sensor")
             candidates.forEach { c -> AppCard(Modifier.clickable { access.connect(c.address) }.testTag("sensor-${c.address}")) { Text(c.name ?: "Unnamed sensor", style = MaterialTheme.typography.titleSmall); Text("${c.address}  ${c.rssi} dBm", style = MaterialTheme.typography.bodySmall) } }
         } else Text("Nothing is listed yet. Wake the sensor and press Scan.", style = MaterialTheme.typography.bodySmall)
-        Text("Nothing connects without your selection. Readings are stored only while a recording is running. No sensor model is claimed to work without a device test.", style = MaterialTheme.typography.bodySmall)
+        Text("Select a sensor to connect. Readings are saved with your active recording.", style = MaterialTheme.typography.bodySmall)
     }
 }
 

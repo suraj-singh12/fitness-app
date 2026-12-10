@@ -1,32 +1,25 @@
-name: Private pre-acceptance
+name: Focused Performance Android verification
 
 on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Full published commit SHA on codex/product-continuation
+        description: Full commit SHA published to codex/focused-performance
         required: true
         type: string
-      included_minutes_confirmed:
-        description: Confirm GitHub-hosted minutes are included and paid overage is disabled
-        required: true
-        default: false
-        type: boolean
 
 permissions:
   contents: read
-
 defaults:
   run:
     shell: bash
-
 concurrency:
-  group: private-pre-acceptance
+  group: focused-performance-pre-acceptance
   cancel-in-progress: false
 
 jobs:
   verify:
-    if: ${{ inputs.included_minutes_confirmed && github.event.repository.private }}
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/codex/focused-performance' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -34,14 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: codex/product-continuation
-          fetch-depth: 0
           persist-credentials: false
-      - name: Verify and pin source
+      - name: Verify exact candidate
         run: |
           [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]]
-          git merge-base --is-ancestor "$CANDIDATE" HEAD
-          git checkout --detach "$CANDIDATE"
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
@@ -49,48 +38,162 @@ jobs:
           java-version: '17'
       - name: Prepare build SDK
         run: |
-          sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0'
-      - name: Build and checksum QA packages
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$sdk_root" || ! -w "$sdk_root" ]]; then
+            sdk_root="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$sdk_root"
+          fi
+          export ANDROID_HOME="$sdk_root" ANDROID_SDK_ROOT="$sdk_root"
+          manager="$(command -v sdkmanager || true)"
+          if [[ ! -x "$manager" ]]; then
+            manager="$(find "$sdk_root/cmdline-tools" -type f -path '*/bin/sdkmanager' 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [[ ! -x "$manager" ]]; then
+            archive="$RUNNER_TEMP/android-command-line-tools.zip"
+            curl --fail --location --retry 3 --connect-timeout 30 --output "$archive" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+            echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $archive" | sha256sum --check
+            mkdir -p "$sdk_root/cmdline-tools"
+            unzip -q "$archive" -d "$RUNNER_TEMP/android-command-line-tools"
+            mv "$RUNNER_TEMP/android-command-line-tools/cmdline-tools" "$sdk_root/cmdline-tools/ci-pinned"
+            manager="$sdk_root/cmdline-tools/ci-pinned/bin/sdkmanager"
+          fi
+          test -x "$manager"
+          "$manager" --version
+          (set +o pipefail; yes | "$manager" --sdk_root="$sdk_root" --licenses)
+          "$manager" --sdk_root="$sdk_root" 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+          test -f "$sdk_root/platforms/android-36/android.jar"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk_root" "$sdk_root" >> "$GITHUB_ENV"
+          printf '%s\n%s\n%s\n' "$(dirname "$manager")" "$sdk_root/platform-tools" "$sdk_root/emulator" >> "$GITHUB_PATH"
+      - name: Build and checksum Android packages
         id: package
         run: |
-          ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest :backend:distZip
-          mkdir -p "$RUNNER_TEMP/acceptance"
-          cp app/build/outputs/apk/debug/app-universal-debug.apk "$RUNNER_TEMP/acceptance/debug.apk"
-          cp app/build/outputs/apk/androidTest/debug/*.apk "$RUNNER_TEMP/acceptance/instrumentation.apk"
-          cp backend/build/distributions/backend.zip "$RUNNER_TEMP/acceptance/backend.zip"
-          cd "$RUNNER_TEMP/acceptance"
+          ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
+          output="$RUNNER_TEMP/acceptance"
+          mkdir -p "$output/screenshots"
+          cp app/build/outputs/apk/debug/app-x86_64-debug.apk "$output/fitness-x86_64-debug.apk"
+          cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "$output/fitness-arm64-v8a-debug.apk"
+          cp app/build/outputs/apk/androidTest/debug/*.apk "$output/instrumentation.apk"
+          cd "$output"
           printf '%s\n' "$CANDIDATE" > SOURCE_REVISION.txt
-          sha256sum debug.apk instrumentation.apk backend.zip > SHA256SUMS.txt
-      - name: Run accelerated Android smoke and capture five tabs
+          sha256sum fitness-*-debug.apk > SHA256SUMS.txt
+      - name: Run fresh Android device journeys and collect evidence
+        timeout-minutes: 19
         run: |
           test -c /dev/kvm
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-          sdkmanager 'emulator' 'system-images;android-36;google_apis;x86_64'
+          sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'system-images;android-36;google_apis;x86_64'
           "$ANDROID_HOME/emulator/emulator" -accel-check
           output="$RUNNER_TEMP/acceptance"
-          echo no | avdmanager create avd -n pre-acceptance -k 'system-images;android-36;google_apis;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd pre-acceptance -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$output/emulator.log" 2>&1 &
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name pre-acceptance --package 'system-images;android-36;google_apis;x86_64' --path "$ANDROID_AVD_HOME/pre-acceptance.avd"
+          test -s "$ANDROID_AVD_HOME/pre-acceptance.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$output/avds.txt"
+          grep -Fxq pre-acceptance "$output/avds.txt"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd pre-acceptance -port 5554 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 2048 > "$output/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 180 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          deadline=$((SECONDS + 360))
+          until [[ "$(timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -100 "$output/emulator.log"
+              exit 1
+            fi
+            sleep 3
+          done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install -g "$output/debug.apk"
+          adb install -g "$output/fitness-x86_64-debug.apk"
           adb install -g "$output/instrumentation.apk"
           adb shell getprop ro.build.fingerprint > "$output/android-build.txt"
-          timeout 360 adb shell am instrument -w -r -e captureAcceptance true -e class 'com.recoveredfitness.app.ShellInstrumentedTest,com.recoveredfitness.app.InstrumentedPersistenceTest' com.recoveredfitness.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$output/instrumentation.txt"
-          grep -Eq '^OK \([1-9][0-9]* tests?\)' "$output/instrumentation.txt"
-          mkdir "$output/screenshots"
-          for tab in today activities record training you; do
-            adb exec-out run-as com.recoveredfitness.app cat "files/acceptance/$tab.png" > "$output/screenshots/$tab.png"
-            test -s "$output/screenshots/$tab.png"
+          runner='com.recoveredfitness.app.test/androidx.test.runner.AndroidJUnitRunner'
+          pkg='com.recoveredfitness.app'
+          capture() {
+            local label="$1"
+            shift
+            timeout 210 adb shell am instrument -w -r "$@" "$runner" | tee "$output/$label.txt"
+            grep -Eq '^OK \([1-9][0-9]* tests?\)' "$output/$label.txt"
+          }
+          capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest
+          adb shell pm clear "$pkg"
+          adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
+          adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
+          adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          adb shell wm density 320
+          adb shell wm size 780x1688
+          adb shell settings put system font_scale 1.0
+          adb shell cmd uimode night no
+          adb shell screenrecord --size 540x1168 --bit-rate 1800000 --time-limit 140 /sdcard/native-walkthrough.mp4 &
+          video_pid=$!
+          capture standard -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true
+          (
+            for i in $(seq 0 60); do
+              latitude="$(awk -v n="$i" 'BEGIN { printf "%.6f", 37.4275 + n * 0.000035 }')"
+              adb emu geo fix -122.1697 "$latitude" 30 >/dev/null || exit 1
+              sleep 1
+            done
+          ) &
+          gps_pid=$!
+          status=0
+          capture record -e class com.recoveredfitness.app.FocusedRecordingInstrumentedTest -e emulatedLocation true || status=1
+          kill "$gps_pid" 2>/dev/null || true
+          capture training -e class com.recoveredfitness.app.FocusedTrainingInstrumentedTest || status=1
+          adb shell pkill -2 -x screenrecord || true
+          wait "$video_pid" || true
+          adb pull /sdcard/native-walkthrough.mp4 "$output/native-walkthrough.mp4" || status=1
+          adb shell wm size 720x1600
+          adb shell cmd uimode night yes
+          capture dark -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -dark || status=1
+          adb shell wm size 640x1440
+          adb shell settings put system font_scale 2.0
+          capture large-text -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -large || status=1
+          adb shell run-as "$pkg" ls files/acceptance | tr -d '\r' | while IFS= read -r shot; do
+            adb exec-out run-as "$pkg" cat "files/acceptance/$shot" > "$output/screenshots/$shot"
+            test -s "$output/screenshots/$shot"
           done
-      - name: Upload private QA artifacts
+          exit "$status"
+      - name: Upload Android phone APK and checksum
         if: always() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: pre-acceptance-${{ inputs.candidate }}
-          path: ${{ runner.temp }}/acceptance/
-          retention-days: 7
+          name: focused-performance-phone-${{ inputs.candidate }}
+          path: |
+            ${{ runner.temp }}/acceptance/fitness-arm64-v8a-debug.apk
+            ${{ runner.temp }}/acceptance/SOURCE_REVISION.txt
+            ${{ runner.temp }}/acceptance/SHA256SUMS.txt
+          retention-days: 30
           if-no-files-found: error
+      - name: Upload Android emulator APK and checksum
+        if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focused-performance-emulator-${{ inputs.candidate }}
+          path: |
+            ${{ runner.temp }}/acceptance/fitness-x86_64-debug.apk
+            ${{ runner.temp }}/acceptance/SOURCE_REVISION.txt
+            ${{ runner.temp }}/acceptance/SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload Android screenshots and runtime logs
+        if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focused-performance-runtime-${{ inputs.candidate }}
+          path: |
+            ${{ runner.temp }}/acceptance/screenshots/
+            ${{ runner.temp }}/acceptance/*.txt
+            ${{ runner.temp }}/acceptance/emulator.log
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload running Android walkthrough
+        if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focused-performance-android-video-${{ inputs.candidate }}
+          path: ${{ runner.temp }}/acceptance/native-walkthrough.mp4
+          retention-days: 30
+          if-no-files-found: warn

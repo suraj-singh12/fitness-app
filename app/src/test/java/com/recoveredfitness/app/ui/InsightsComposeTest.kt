@@ -32,7 +32,7 @@ class InsightsComposeTest {
     @After fun tearDown() { RecordingStateCenter.publish(RecordingSnapshot(RecordingState.IDLE), UiTestSupport.idleLive) }
 
     private fun show(c: AppContainer, tab: Tab) { rule.setContent { AppShell(c, host, null, false, tab, ticking = false) } }
-    private fun openInsights() { rule.onNodeWithTag("open-insights").performClick(); rule.waitForIdle() }
+    private fun openInsights() { rule.onNodeWithTag("open-insights").performScrollTo().performClick(); rule.waitForIdle() }
 
     @Test fun `an empty history explains each insight instead of showing zeros`() {
         show(UiTestSupport.freshContainer(), Tab.TRAINING)
@@ -81,6 +81,7 @@ class InsightsComposeTest {
         c.activities.saveActivity(UiTestSupport.run("d1", System.currentTimeMillis() - 86_400_000L, "Detail run"))
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-d1").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithTag("efforts").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("effort-1000").performScrollTo().assertIsDisplayed()
         assertTrue(rule.onAllNodes(hasText("First effort", substring = true)).fetchSemanticsNodes().isNotEmpty())
@@ -95,7 +96,8 @@ class InsightsComposeTest {
         val fast = UiTestSupport.run("fast", System.currentTimeMillis() - 86_400_000L, "Fast").let { r -> r.copy(points = r.points.map { it.copy(timestampMillis = r.summary.startedAtMillis + (it.timestampMillis - r.summary.startedAtMillis) * 3 / 4) }) }
         c.activities.saveActivity(fast)
         show(c, Tab.ACTIVITIES)
-        rule.onNodeWithTag("activity-fast").performClick(); rule.waitForIdle(); rule.waitUntil(5_000) { rule.onAllNodesWithTagCount("effort-1000") > 0 }
+        rule.onNodeWithTag("activity-fast").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick(); rule.waitUntil(5_000) { rule.onAllNodesWithTagCount("effort-1000") > 0 }
         rule.waitForIdle()
         assertTrue(rule.onAllNodes(hasText("Personal record", substring = true)).fetchSemanticsNodes().isNotEmpty())
     }
@@ -110,6 +112,7 @@ class InsightsComposeTest {
         (0..2700 step 2).forEach { s -> c.sensors.saveHeartRate(start + s * 1000L, if (s < 1350) 140 else 147, "hr1") }
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-hr1").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithTag("drift").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("decoupling").performScrollTo().assertIsDisplayed()
         assertTrue(rule.onAllNodes(hasText("Confidence", substring = true)).fetchSemanticsNodes().size >= 2)
@@ -121,6 +124,7 @@ class InsightsComposeTest {
         c.activities.saveActivity(a)
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-man").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithTag("decoupling-insufficient").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("efforts-empty").performScrollTo().assertIsDisplayed()
         assertTrue(c.activities.loadActivity("man")!!.points.isEmpty())

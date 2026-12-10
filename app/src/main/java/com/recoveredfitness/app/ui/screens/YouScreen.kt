@@ -1,6 +1,11 @@
 package com.recoveredfitness.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -31,10 +37,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.recoveredfitness.app.data.AthleteProfile
 import com.recoveredfitness.app.ui.YouUi
+import com.recoveredfitness.app.ui.Fmt
 import com.recoveredfitness.app.ui.Tool
 import com.recoveredfitness.app.ui.components.AppCard
 import com.recoveredfitness.app.ui.components.SectionTitle
-import com.recoveredfitness.app.ui.components.UnavailableNote
 
 /** Things only the hosting activity can do, because they need a document picker or another activity. */
 interface YouHost {
@@ -52,61 +58,128 @@ class SyncActions(
     val recoverLegacy: () -> Unit = {}
 )
 
+private enum class YouPage(val label: String, val summary: String) {
+    PROFILE("Athlete profile", "Training inputs and zones"),
+    RECORDING("Recording preferences", "Auto-pause, screen and workout cues"),
+    CONNECTIONS("Devices and routes", "Sensors, saved routes and Health Connect"),
+    DATA("Files and backups", "Import, export and encrypted backups"),
+    SYNC("Account and sync", "Optional sign-in and synchronized data"),
+    PRIVACY("Privacy and maps", "Online maps and route export controls")
+}
+
 @Composable
 fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit, onOnlineTiles: (Boolean) -> Unit, sync: SyncActions,
               onOpenTool: (Tool) -> Unit = {}, onDeleteAll: () -> Unit = {},
-              privacy: PrivacyActions = PrivacyActions()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("you"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("You", style = MaterialTheme.typography.headlineMedium)
-        ProfileSection(ui, onSaveProfile)
-        SyncSection(ui, sync)
-        DataSection(ui, host, onDeleteAll)
-        SectionTitle("Devices and files")
-        AppCard(Modifier.testTag("tools")) {
-            Text("Heart-rate, cadence, cycling power and running speed sensors connect here. Their values appear on Record once connected. Not verified with real sensors.", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { onOpenTool(Tool.SENSORS) }, modifier = Modifier.testTag("tool-sensors")) { Text("Sensors") }
-            OutlinedButton(onClick = { onOpenTool(Tool.ROUTES) }, modifier = Modifier.testTag("tool-routes")) { Text("Saved routes") }
-            OutlinedButton(onClick = { onOpenTool(Tool.IMPORT) }, modifier = Modifier.testTag("tool-import")) { Text("Import a GPX, TCX or FIT file") }
-            Text("Export to Health Connect is on each activity.", style = MaterialTheme.typography.bodySmall)
-        }
-        SectionTitle("Privacy")
-        AppCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Online map tiles", Modifier.weight(1f))
-                Switch(ui.onlineTiles, onOnlineTiles, modifier = Modifier.semantics { contentDescription = "Online map tiles" })
+              privacy: PrivacyActions = PrivacyActions(),
+              recording: (@Composable () -> Unit)? = null,
+              onHealthActivities: (() -> Unit)? = null) {
+    var page by rememberSaveable { mutableStateOf<YouPage?>(null) }
+    val overviewScroll = rememberScrollState()
+    BackHandler(enabled = page != null) { page = null }
+    val selected = page
+    if (selected != null) {
+        androidx.compose.runtime.key(selected) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("you-${selected.name.lowercase()}"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = { page = null }) { Text("Back to You") }
+                Text(selected.label, style = MaterialTheme.typography.headlineMedium)
+                when (selected) {
+                    YouPage.PROFILE -> androidx.compose.runtime.key(ui.sync.documentOwner) { ProfileSection(ui, onSaveProfile) }
+                    YouPage.RECORDING -> recording?.invoke()
+                    YouPage.CONNECTIONS -> {
+                        YouRow("Sensors", "Connect a Bluetooth fitness sensor", "tool-sensors") { onOpenTool(Tool.SENSORS) }
+                        HorizontalDivider()
+                        YouRow("Saved routes", "View routes saved from your activities", "tool-routes") { onOpenTool(Tool.ROUTES) }
+                        if (onHealthActivities != null) {
+                            HorizontalDivider()
+                            YouRow("Health Connect", "Open an activity to check access or export it", "health-activities", onHealthActivities)
+                        }
+                    }
+                    YouPage.DATA -> {
+                        YouRow("Import a GPX, TCX or FIT file", "Choose an activity file from your device", "tool-import") { onOpenTool(Tool.IMPORT) }
+                        DataSection(ui, host, onDeleteAll)
+                    }
+                    YouPage.SYNC -> SyncSection(ui, sync)
+                    YouPage.PRIVACY -> {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Online map tiles", Modifier.weight(1f))
+                            Switch(ui.onlineTiles, onOnlineTiles, modifier = Modifier.semantics { contentDescription = "Online map tiles" })
+                        }
+                        Text("Online tiles let the provider see the area you view. Track geometry is drawn on this device.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        PrivacyZonesSection(ui, privacy)
+                    }
+                }
             }
-            Text("Off by default. When on, map tile requests reveal the area you are viewing to the tile provider. Your track is drawn on the device and is never sent with them.", style = MaterialTheme.typography.bodySmall)
-            Text("Location and health data stay on this device unless you export, share or turn on sync.", style = MaterialTheme.typography.bodySmall)
         }
-        PrivacyZonesSection(ui, privacy)
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(overviewScroll).padding(16.dp).testTag("you"), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text("You", style = MaterialTheme.typography.titleLarge)
+        AppCard {
+            Text("Your training profile", style = MaterialTheme.typography.headlineMedium)
+            Text(if (ui.sync.signedIn) "Sync is on" else "Training is stored on this device", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val inputs = listOfNotNull(ui.profile.maxHeartRate?.let { "$it bpm max heart rate" }, ui.profile.ftpWatts?.let { "$it W cycling FTP" })
+            if (inputs.isNotEmpty()) Text(inputs.joinToString(" · "))
+            OutlinedButton(onClick = { page = YouPage.PROFILE }, modifier = Modifier.fillMaxWidth()) { Text("View athlete profile") }
+        }
+        SectionTitle("Preferences")
+        YouPage.entries.filter { it != YouPage.PROFILE && (it != YouPage.RECORDING || recording != null) }.forEach { entry ->
+            YouRow(entry.label, entry.summary, "you-open-${entry.name.lowercase()}") { page = entry }
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun YouRow(title: String, summary: String, tag: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(tag),
+        color = MaterialTheme.colorScheme.background, shape = MaterialTheme.shapes.small) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
 private fun ProfileSection(ui: YouUi, onSave: (AthleteProfile) -> Unit) {
-    SectionTitle("Athlete profile and zones")
     val p = ui.profile
     var maxHr by rememberSaveable(p) { mutableStateOf(p.maxHeartRate?.toString() ?: "") }
     var restHr by rememberSaveable(p) { mutableStateOf(p.restingHeartRate?.toString() ?: "") }
     var ftp by rememberSaveable(p) { mutableStateOf(p.ftpWatts?.toString() ?: "") }
-    var pace by rememberSaveable(p) { mutableStateOf(p.thresholdPaceSecondsPerKm?.toString() ?: "") }
+    var pace by rememberSaveable(p) { mutableStateOf(p.thresholdPaceSecondsPerKm?.let { Fmt.pace(it.toDouble()) } ?: "") }
     var sex by rememberSaveable(p) { mutableStateOf(p.sex) }
     var birth by rememberSaveable(p) { mutableStateOf(p.birthYear?.toString() ?: "") }
+    var inputError by rememberSaveable { mutableStateOf<String?>(null) }
     val num = KeyboardOptions(keyboardType = KeyboardType.Number)
     AppCard {
         Text("All fields are optional. Zones and load figures use only what you enter. Nothing is guessed from your age.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(maxHr, { maxHr = it }, label = { Text("Maximum heart rate (bpm)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(restHr, { restHr = it }, label = { Text("Resting heart rate (bpm)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(ftp, { ftp = it }, label = { Text("Cycling FTP (W)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(pace, { pace = it }, label = { Text("Running threshold pace (seconds per km)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(pace, { pace = it }, label = { Text("Running threshold pace (m:ss per km)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(birth, { birth = it }, label = { Text("Birth year") }, singleLine = true, keyboardOptions = num, modifier = Modifier.fillMaxWidth())
         Text("Banister TRIMP coefficient", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(null to "Not set", "MALE" to "Male", "FEMALE" to "Female").forEach { (v, label) ->
                 androidx.compose.material3.FilterChip(sex == v, { sex = v }, label = { Text(label) })
             }
         }
-        Button(onClick = { onSave(AthleteProfile(maxHr.toIntOrNull(), restHr.toIntOrNull(), ftp.toIntOrNull(), pace.toIntOrNull(), sex, birth.toIntOrNull())) }) { Text("Save profile") }
+        inputError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = {
+            val parsedPace = paceSeconds(pace)?.takeIf { it <= Int.MAX_VALUE }?.toInt()
+            val invalidNumber = listOf(maxHr, restHr, ftp, birth).any { it.isNotBlank() && it.trim().toIntOrNull() == null }
+            inputError = when {
+                invalidNumber -> "Use whole numbers for heart rate, FTP and birth year."
+                pace.isNotBlank() && parsedPace == null -> "Enter pace as minutes and seconds, such as 5:30."
+                else -> null
+            }
+            if (inputError == null) onSave(AthleteProfile(
+                maxHr.trim().toIntOrNull(), restHr.trim().toIntOrNull(), ftp.trim().toIntOrNull(),
+                parsedPace, sex, birth.trim().toIntOrNull()
+            ))
+        }, modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
         ui.profileMessage?.let { Text(it, color = if (it == "Profile saved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
     }
     if (ui.hrZones.isNotEmpty()) AppCard { Text("Heart-rate zones", style = MaterialTheme.typography.titleSmall); ui.hrZones.forEach { Text(it) } }
@@ -116,16 +189,15 @@ private fun ProfileSection(ui: YouUi, onSave: (AthleteProfile) -> Unit) {
 
 @Composable
 private fun SyncSection(ui: YouUi, actions: SyncActions) {
-    SectionTitle("Sync")
     val s = ui.sync
     var url by rememberSaveable(s.serverUrl) { mutableStateOf(s.serverUrl) }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var switching by rememberSaveable { mutableStateOf(false) }
     var confirmLegacy by rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf<String?>(null) }
-    var deletePassword by rememberSaveable { mutableStateOf("") }
+    var deletePassword by remember { mutableStateOf("") }
     var removeData by rememberSaveable { mutableStateOf(false) }
     AppCard(Modifier.testTag("sync")) {
         Text(if (s.enabled && s.signedIn) "Sync is on" else "Sync is off", style = MaterialTheme.typography.titleSmall)
@@ -183,14 +255,14 @@ private fun SyncSection(ui: YouUi, actions: SyncActions) {
                     Text("These items are only on this device. If you continue they are copied to ${s.serverUrl} and become part of the account you just signed in to.")
                     Text("${o.activities} activities, including ${o.withLocation} with GPS location, ${o.withHeartRate} with heart rate, ${o.withPowerOrCadence} with power or cadence, ${o.withNotes} with notes.")
                     if (o.documents > 0) Row { androidx.compose.material3.Checkbox(withDocs, { withDocs = it }); Text("Also upload ${o.workouts} workouts, ${o.plans} plans${if (o.hasGoal) ", the weekly goal" else ""}${if (o.hasProfile) " and the athlete profile (heart rate, FTP, birth year)" else ""}.") }
-                    Text("Choosing Not now uploads nothing. You can decide later from the Sync section.")
+                    Text("If the account already has a conflicting workout, plan, goal or profile, its version stays in the account and the device copy stays on this device.")
                 }
             },
             confirmButton = { TextButton(onClick = { actions.confirmMigration(withDocs) }, modifier = Modifier.testTag("migrate-confirm")) { Text("Upload") } },
             dismissButton = { TextButton(onClick = actions.declineMigration, modifier = Modifier.testTag("migrate-decline")) { Text("Not now") } })
     }
     if (confirmSignOut) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmSignOut = false }, title = { Text("Sign out?") },
-        text = { Column { Text("Sync turns off. Your activities stay on this device by default. Account training documents become available again when you sign back in."); Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities and training documents from this device. Unsent activities stay on this device.") } } },
+        text = { Column { Text("Sync turns off. Your activities stay on this device by default. You can access your account’s training documents when you sign back in."); Row { androidx.compose.material3.Checkbox(removeData, { removeData = it }); Text("Also remove this account's activities and training documents from this device. Unsent activities stay on this device.") } } },
         confirmButton = { TextButton(onClick = { confirmSignOut = false; actions.signOut(removeData); removeData = false }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } })
     confirmDelete?.let { kind ->
@@ -211,16 +283,16 @@ private fun SyncSection(ui: YouUi, actions: SyncActions) {
 private fun DataSection(ui: YouUi, host: YouHost, onDeleteAll: () -> Unit) {
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     SectionTitle("Your data")
-    var passphrase by rememberSaveable { mutableStateOf("") }
+    var passphrase by remember { mutableStateOf("") }
     AppCard(Modifier.testTag("data")) {
         Text("Export everything as a portable file, or keep an encrypted backup. Importing files is under Devices and files.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = host::exportJson) { Text("Export all data as JSON") }
         Text("Writes unencrypted data to the place you choose.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase (8 or more characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { host.backup(passphrase.toCharArray()) }) { Text("Create encrypted backup") }
-            OutlinedButton(onClick = { host.restore(passphrase.toCharArray()) }) { Text("Restore backup") }
-        }
+        Button(onClick = { host.backup(passphrase.toCharArray()); passphrase = "" }, enabled = passphrase.length >= 8,
+            modifier = Modifier.fillMaxWidth()) { Text("Create encrypted backup") }
+        OutlinedButton(onClick = { host.restore(passphrase.toCharArray()); passphrase = "" }, enabled = passphrase.length >= 8,
+            modifier = Modifier.fillMaxWidth()) { Text("Restore backup") }
         Text("Restoring never overwrites an activity that already exists here.", style = MaterialTheme.typography.bodySmall)
         ui.dataMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         OutlinedButton(onClick = { confirmDeleteAll = true }, modifier = Modifier.testTag("delete-all")) { Text("Delete all activities on this device") }
@@ -256,7 +328,9 @@ private fun PrivacyZonesSection(ui: YouUi, actions: PrivacyActions) {
         OutlinedTextField(radius, { radius = it }, label = { Text("Radius in metres (50 to 5000)") }, singleLine = true, keyboardOptions = dec, modifier = Modifier.fillMaxWidth().testTag("zone-radius"))
         OutlinedButton(onClick = { actions.addZone(label, lat, lon, radius) }, modifier = Modifier.testTag("zone-add")) { Text("Add zone") }
         var trim by rememberSaveable(ui.trimMeters) { mutableStateOf(ui.trimMeters.toString()) }
-        OutlinedTextField(trim, { trim = it; it.toIntOrNull()?.let(actions.setTrim) }, label = { Text("Distance hidden at start and end when you choose to hide them (m)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("trim-meters"))
+        OutlinedTextField(trim, { trim = it }, label = { Text("Hide at each route end (m)") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("trim-meters"))
+        TextButton(enabled = trim.toIntOrNull() != null, onClick = { trim.toIntOrNull()?.let(actions.setTrim) }) { Text("Save hidden distance") }
         ui.privacyMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("privacy-message")) }
     }
 }

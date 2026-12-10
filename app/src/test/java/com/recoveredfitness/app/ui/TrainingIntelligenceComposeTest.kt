@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -57,7 +58,7 @@ class TrainingIntelligenceComposeTest {
             else { val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) { AppShell(c, host, null, dark, tab, ticking = false) } }
         }
     }
-    private fun openInsights() { rule.onNodeWithTag("open-insights").performClick(); rule.waitForIdle() }
+    private fun openInsights() { rule.onNodeWithTag("open-insights").performScrollTo().performClick(); rule.waitForIdle() }
 
     private fun steadyRun(c: AppContainer, id: String, hrSeconds: Int = 2700): Long {
         val start = System.currentTimeMillis() - 3 * 3_600_000L
@@ -83,6 +84,7 @@ class TrainingIntelligenceComposeTest {
         val c = UiTestSupport.freshContainer(); steadyRun(c, "z1")
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-z1").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithTag("hr-zones-insufficient").performScrollTo().assertIsDisplayed()
         assertTrue(rule.onAllNodes(hasText("maximum heart rate", substring = true)).fetchSemanticsNodes().isNotEmpty())
     }
@@ -91,6 +93,7 @@ class TrainingIntelligenceComposeTest {
         val c = UiTestSupport.freshContainer(); c.profile.save(AthleteProfile(maxHeartRate = 200)); steadyRun(c, "z2")
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-z2").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithTag("hr-zone-bars").performScrollTo().assertIsDisplayed()
         // 100 bpm is 50% of 200 (zone index 1), 150 bpm is 75% (index 3): 900 s then 1800 s of 2700 s
         rule.onNodeWithTag("hr-zone-bars-1").assertTextContains("15:00", substring = true)
@@ -101,6 +104,7 @@ class TrainingIntelligenceComposeTest {
         val c = UiTestSupport.freshContainer(); c.profile.save(AthleteProfile(ftpWatts = 250)); powerRide(c, "p1")
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-p1").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithTag("normalized-power").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("power-zone-bars").performScrollTo().assertIsDisplayed()
         assertEquals(0, rule.count("no-power-note"))
@@ -110,6 +114,7 @@ class TrainingIntelligenceComposeTest {
         val c = UiTestSupport.freshContainer(); steadyRun(c, "np")
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-np").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithTag("no-power-note").performScrollTo().assertIsDisplayed()
         assertEquals(0, rule.count("normalized-power"))
     }
