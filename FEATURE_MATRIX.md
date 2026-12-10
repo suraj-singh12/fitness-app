@@ -20,6 +20,8 @@ The first table below ("Implementation status") records only our implementation 
 
 ## Implementation status
 
+[Focused Performance native acceptance](docs/design/focused-performance-native.md) maps the five destinations to existing capabilities and records candidate-specific evidence.
+
 | Capability | Evidence | Status |
 |---|---|---|
 | Independent application identity `com.recoveredfitness.app` | Gradle manifest; debug APK builds | implemented+automatically verified |

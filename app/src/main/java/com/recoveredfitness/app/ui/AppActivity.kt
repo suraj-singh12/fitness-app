@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import androidx.core.location.LocationManagerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +45,11 @@ class AppActivity : ComponentActivity(), ShellHost {
     private var pendingBackupOwner = ""
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        pendingStart?.let { (type, w, owner) -> pendingStart = null; if (hasLocation()) sendStart(type, w, owner) }
+        resumeTick.value += 1
+        pendingStart?.let { (type, w, owner) ->
+            pendingStart = null
+            if (hasLocation() && locationEnabled()) sendStart(type, w, owner)
+        }
     }
     private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { writeExport(it) } }
     private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let { writeBackup(it) } }
@@ -58,6 +64,7 @@ class AppActivity : ComponentActivity(), ShellHost {
     }
     private val healthPermissions = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { resumeTick.value += 1 }
     private val discardRequested = MutableStateFlow(false)
+    private val recordingRequested = MutableStateFlow(false)
     private val resumeTick = MutableStateFlow(0)
 
     private val importViewModel by lazy { ViewModelProvider(this, factory { ImportViewModel(container) })[ImportViewModel::class.java] }
@@ -67,6 +74,10 @@ class AppActivity : ComponentActivity(), ShellHost {
         super.onCreate(savedInstanceState)
         val app = application as RecoveredFitnessApplication
         container = app.container
+        savedInstanceState?.getString("recordingStartSport")?.let { sport ->
+            val owner = savedInstanceState.getString("recordingStartOwner") ?: return@let
+            pendingStart = Triple(ActivityType.parse(sport), savedInstanceState.getString("recordingStartWorkout"), owner)
+        }
         if (savedInstanceState == null) lifecycleScope.launch(container.io) { clearSharedFiles() }
         val hr = app.sensorClient.measurement.map { m -> m?.let { LiveHr(it.measurement.heartRateBpm, it.timestampMillis) } }.stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
         val cadencePower = app.sensorClient.live.scan(LiveCadencePower(null, 0, null, 0)) { acc, r ->
@@ -90,7 +101,7 @@ class AppActivity : ComponentActivity(), ShellHost {
         handleIntent(intent)
         setContent {
             val live by hr.collectAsState(); val cp by cadencePower.collectAsState()
-            AppShell(container, this, live, sensors = cp, sensorsAccess = sensorsAccess, discardRequests = discardRequested, onDiscardHandled = { discardRequested.value = false }, resumeTick = resumeTick)
+            AppShell(container, this, live, sensors = cp, sensorsAccess = sensorsAccess, discardRequests = discardRequested, onDiscardHandled = { discardRequested.value = false }, resumeTick = resumeTick, recordingRequests = recordingRequested, onRecordingHandled = { recordingRequested.value = false })
         }
     }
 
@@ -98,7 +109,20 @@ class AppActivity : ComponentActivity(), ShellHost {
 
     /** The recording notification cannot discard by itself. It opens the app, which asks the user to confirm. */
     private fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_RECORDING, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_RECORDING)
+            recordingRequested.value = true
+        }
         if (intent?.getBooleanExtra(EXTRA_REQUEST_DISCARD, false) == true) { intent.removeExtra(EXTRA_REQUEST_DISCARD); discardRequested.value = true }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingStart?.let { (sport, workout, owner) ->
+            outState.putString("recordingStartSport", sport.name)
+            outState.putString("recordingStartWorkout", workout)
+            outState.putString("recordingStartOwner", owner)
+        }
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() { super.onResume(); resumeTick.value += 1 }
@@ -107,10 +131,34 @@ class AppActivity : ComponentActivity(), ShellHost {
 
     // ---- RecordActions
     private fun hasLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun locationEnabled() = getSystemService(LocationManager::class.java)?.let(LocationManagerCompat::isLocationEnabled) == true
+    override fun locationAccess(): com.recoveredfitness.app.ui.screens.LocationAccess = when {
+        !hasLocation() && getPreferences(MODE_PRIVATE).getBoolean("location_asked", false) &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) -> com.recoveredfitness.app.ui.screens.LocationAccess.APP_SETTINGS
+        !hasLocation() -> com.recoveredfitness.app.ui.screens.LocationAccess.PERMISSION
+        !locationEnabled() -> com.recoveredfitness.app.ui.screens.LocationAccess.DEVICE_SETTINGS
+        else -> com.recoveredfitness.app.ui.screens.LocationAccess.READY
+    }
+
+    override fun openLocationSettings() {
+        val intent = if (hasLocation()) Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        runCatching { startActivity(intent) }.onFailure { RecordingStateCenter.postNotice("Open Settings on your device to enable location.") }
+    }
+
     override fun start(type: ActivityType, workoutId: String?) {
+        when (locationAccess()) {
+            com.recoveredfitness.app.ui.screens.LocationAccess.APP_SETTINGS,
+            com.recoveredfitness.app.ui.screens.LocationAccess.DEVICE_SETTINGS -> { openLocationSettings(); return }
+            else -> Unit
+        }
         val needed = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toTypedArray()
         val owner = container.syncSettings.documentOwner()
-        if (needed.isNotEmpty()) { pendingStart = Triple(type, workoutId, owner); permissions.launch(needed) } else sendStart(type, workoutId, owner)
+        if (needed.isNotEmpty()) {
+            if (!hasLocation()) getPreferences(MODE_PRIVATE).edit().putBoolean("location_asked", true).apply()
+            pendingStart = Triple(type, workoutId, owner)
+            permissions.launch(needed)
+        } else sendStart(type, workoutId, owner)
     }
     private fun sendStart(type: ActivityType, workoutId: String?, owner: String) {
         startService(serviceIntent(RecordingService.ACTION_START)
@@ -120,11 +168,14 @@ class AppActivity : ComponentActivity(), ShellHost {
     }
     override fun pause() { startService(serviceIntent(RecordingService.ACTION_PAUSE)) }
     override fun resume() { startService(serviceIntent(RecordingService.ACTION_RESUME)) }
+    override fun markLap() { startService(serviceIntent(RecordingService.ACTION_LAP)) }
     override fun stop() { startService(serviceIntent(RecordingService.ACTION_STOP)) }
     override fun discardConfirmed() { startService(serviceIntent(RecordingService.ACTION_DISCARD).putExtra(RecordingService.EXTRA_CONFIRMED, true)) }
-    override fun gpsStatus(): String {
-        val enabled = getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
-        return when { !hasLocation() -> "Location permission is needed. You will be asked when you press Start."; !enabled -> "GPS is turned off in system settings."; else -> "GPS is on. Signal quality is only known once recording starts." }
+    override fun gpsStatus(): String = when (locationAccess()) {
+        com.recoveredfitness.app.ui.screens.LocationAccess.READY -> "GPS is checked after Start."
+        com.recoveredfitness.app.ui.screens.LocationAccess.PERMISSION -> "Allow precise location to record a route."
+        com.recoveredfitness.app.ui.screens.LocationAccess.APP_SETTINGS -> "Enable precise location in app settings."
+        com.recoveredfitness.app.ui.screens.LocationAccess.DEVICE_SETTINGS -> "Turn on location to record outdoors."
     }
     private fun serviceIntent(action: String) = Intent(this, RecordingService::class.java).setAction(action)
 
@@ -176,5 +227,8 @@ class AppActivity : ComponentActivity(), ShellHost {
         }
     }
 
-    companion object { const val EXTRA_REQUEST_DISCARD = "com.recoveredfitness.app.EXTRA_REQUEST_DISCARD" }
+    companion object {
+        const val EXTRA_REQUEST_DISCARD = "com.recoveredfitness.app.EXTRA_REQUEST_DISCARD"
+        const val EXTRA_OPEN_RECORDING = "com.recoveredfitness.app.EXTRA_OPEN_RECORDING"
+    }
 }

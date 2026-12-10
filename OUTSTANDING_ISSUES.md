@@ -4,6 +4,7 @@ GitHub tracking: master tracker [#16](https://github.com/suraj-singh12/fitness-a
 
 | ID | Severity | Issue | Required next action |
 |---|---|---|---|
+| Focused Performance | high | Native product acceptance is tracked in [#19–#21](docs/design/focused-performance-native.md) | Inspect the candidate on owner-controlled hardware and record the results in #21 |
 | OI-101 | high | Physical-device runtime acceptance is incomplete: recording, recovery, permissions, map rendering, export and UI behavior need real evidence | Run the documented physical-device acceptance procedure on owner-controlled hardware |
 | OI-102 | high | Runtime emulator verification is constrained by the extremely slow existing nested emulator; connected tests previously reported unknown/unresponsive device properties | Use responsive physical hardware or a properly accelerated emulator; do not repeat unsuccessful TCG setup. Probe result: no `/dev/kvm` and no vmx/svm CPU flags in the build environment, so no accelerated emulator is possible there |
 | OI-103 | high | BLE hardware compatibility is unverified despite implemented transport/parser | Test named heart-rate devices and record scan/connect/notification/disconnect evidence |

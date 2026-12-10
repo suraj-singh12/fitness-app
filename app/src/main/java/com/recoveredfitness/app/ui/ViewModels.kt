@@ -18,7 +18,6 @@ import com.recoveredfitness.core.domain.PlanEntry
 import com.recoveredfitness.core.domain.RecordedActivity
 import com.recoveredfitness.core.domain.TrainingPlan
 import com.recoveredfitness.core.domain.Workout
-import com.recoveredfitness.core.recording.toActivityLap
 import com.recoveredfitness.core.sync.HttpSyncTransport
 import java.time.LocalDate
 import java.time.ZoneId
@@ -79,7 +78,7 @@ class TodayViewModel(private val c: AppContainer, private val today: () -> Local
                 plans.firstOrNull { p -> p.entries.any { it.id == e.entry.id } }?.let { MissedSession(it.id, e.entry.id, e.entry.date, e.workout?.name ?: "Workout no longer exists") }
             }.sortedByDescending { it.date }
             TodayUi(true, week.size, week.sumOf { it.metrics.distanceMeters }, week.sumOf { it.metrics.movingMillis }, c.goals.weeklyDistanceGoal()?.targetValue,
-                todays.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() }, missed, owner)
+                todays.filter { it.status != AdherenceStatus.SKIPPED }.sortedBy { it.status == AdherenceStatus.COMPLETED }.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() }, missed, owner)
         }
         if (ui != null && owner == c.syncSettings.documentOwner()) mutable.value = ui
     }
@@ -194,10 +193,8 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
     val discardPrompt = MutableStateFlow(false)
     val workouts = MutableStateFlow<List<Workout>>(emptyList())
 
-    private val lapRecorder = com.recoveredfitness.core.recording.LapRecorder()
-    private var lapSession: String? = null
     val prefs = com.recoveredfitness.app.recording.RecordingPrefs(c.context)
-    val laps = MutableStateFlow<List<com.recoveredfitness.core.recording.Lap>>(emptyList())
+    val laps = com.recoveredfitness.app.recording.RecordingStateCenter.laps
     val autoPause = MutableStateFlow(prefs.autoPause)
     val keepScreenOn = MutableStateFlow(prefs.keepScreenOn)
     val cues = MutableStateFlow(prefs.cues)
@@ -208,33 +205,6 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
     fun setSpokenCues(v: Boolean) { prefs.spokenCues = v; spokenCues.value = v }
     fun documentOwner() = c.syncSettings.documentOwner()
     fun setCues(v: Boolean) { prefs.cues = v; cues.value = v }
-
-    /** Marks a lap on active time and distance. Returns false for a double tap or when nothing is recording. */
-    fun markLap(sessionId: String?, activeMillis: Long, meters: Double): Boolean {
-        if (sessionId == null) return false
-        if (lapSession != sessionId) { lapRecorder.reset(); lapSession = sessionId }
-        val lap = lapRecorder.mark(activeMillis, meters) ?: return false
-        laps.value = lapRecorder.laps
-        // Durable at once, so laps survive a process restart and are saved with the activity when the recording is finalized.
-        viewModelScope.launch(c.io) { runCatching { c.activities.saveRecordingLap(sessionId, lap.toActivityLap()) } }
-        return lap.index > 0
-    }
-
-    fun clearLapsIfNewSession(sessionId: String?) {
-        if (sessionId == null) { if (lapSession != null) { lapRecorder.reset(); lapSession = null; laps.value = emptyList() } }
-        else if (lapSession != sessionId) {
-            lapSession = sessionId
-            // A recording that survived a restart already has laps on disk; continue after them.
-            // The read runs off the main thread; laps marked meanwhile are kept and appended after the restored ones.
-            viewModelScope.launch {
-                val saved = withContext(c.io) { runCatching { c.activities.loadRecordingLaps(sessionId) }.getOrDefault(emptyList()) }
-                if (lapSession != sessionId || saved.isEmpty() || lapRecorder.laps.isNotEmpty()) return@launch
-                var start = 0L
-                lapRecorder.restore(saved.map { l -> com.recoveredfitness.core.recording.Lap(l.index, start, l.activeMillis, l.distanceMeters).also { start += l.activeMillis } })
-                laps.value = lapRecorder.laps
-            }
-        }
-    }
 
     /** The activity that was just saved and still needs its effort rating, or null. */
     val pendingRpe: StateFlow<String?> = com.recoveredfitness.app.recording.RecordingStateCenter.justSaved
@@ -263,6 +233,11 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
         selectedType.value = type
         // A workout belongs to one sport, so changing sport clears a selection that no longer fits.
         if (workouts.value.firstOrNull { it.id == selectedWorkoutId.value }?.sport != type) selectedWorkoutId.value = null
+    }
+
+    fun selectWorkout(workout: Workout) {
+        selectedType.value = workout.sport
+        selectedWorkoutId.value = workout.id
     }
 
     fun selectWorkout(id: String?) {

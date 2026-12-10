@@ -153,6 +153,42 @@ class RecordingLifecycleTest {
     }
 
     @Test
+    fun `safe stop preserves a session until it has enough locations`() {
+        val recording = controller()
+        recording.start(ActivityType.RUN)
+        recordSomeSamples(recording, 1)
+        val id = recording.snapshot.sessionId
+        assertTrue(recording.stop(keepWithoutEnoughLocations = true) is StopOutcome.NeedsLocations)
+        assertEquals(id, recording.snapshot.sessionId)
+        assertEquals(RecordingState.RECORDING, recording.snapshot.state)
+        assertEquals(1, count("recording_sessions"))
+        assertEquals(0, count("activities"))
+        clock.advance(10_000)
+        assertTrue(recording.onSample(fix(1)))
+        assertTrue(recording.stop(keepWithoutEnoughLocations = true) is StopOutcome.Saved)
+        assertEquals(1, count("activities"))
+    }
+
+    @Test
+    fun `manual lap survives recovery and finalization exactly once`() {
+        val first = controller()
+        first.start(ActivityType.RUN)
+        recordSomeSamples(first, 3)
+        assertTrue(first.markLap())
+        val id = requireNotNull(first.snapshot.sessionId)
+        val original = ActivityStore(db).loadRecordingLaps(id).single()
+        clock.advance(60_000)
+        val recovered = controller()
+        assertTrue(recovered.recover() is RecoveryResult.Recovered)
+        recordSomeSamples(recovered, 3)
+        assertTrue(recovered.markLap())
+        assertTrue(recovered.stop(keepWithoutEnoughLocations = true) is StopOutcome.Saved)
+        val saved = requireNotNull(ActivityStore(db).loadActivity(id))
+        assertEquals(listOf(1, 2), saved.laps.map { it.index })
+        assertEquals(original.activeMillis, saved.laps.first().activeMillis)
+    }
+
+    @Test
     fun `stop with no samples at all does not throw`() {
         val c = controller()
         c.start(ActivityType.RUN)

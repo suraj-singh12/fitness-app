@@ -10,6 +10,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 </ul>
 <p>Rule: nothing that depends on hardware is marked accepted. No row below is <code>accepted</code> for device behaviour, because no physical device or accelerated emulator was available (no <code>/dev/kvm</code>). Evidence for each row is in <code>FEATURE_MATRIX.md</code>, the tests named there, and <code>docs/verification/final-verification.md</code>.</p>
 <h2>Product areas</h2>
+<p>See [Focused Performance native acceptance](../design/focused-performance-native.md) for evidence tied to the native candidate.</p>
 <table>
 <tr><td>Area</td><td>Status</td><td>Basis</td><td>Next step</td><td>Issue</td></tr>
 <tr><td>Recording state machine, time semantics, calculations</td><td>automated only</td><td>JVM synthetic-clock and golden tests</td><td>D-03, D-07</td><td>#2, #7</td></tr>

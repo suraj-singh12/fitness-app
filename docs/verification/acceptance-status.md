@@ -12,6 +12,8 @@ Rule: nothing that depends on hardware is marked accepted. No row below is `acce
 
 ## Product areas
 
+See [Focused Performance native acceptance](../design/focused-performance-native.md) for evidence tied to the native candidate.
+
 | Area | Status | Basis | Next step | Issue |
 |---|---|---|---|---|
 | Recording state machine, time semantics, calculations | automated only | JVM synthetic-clock and golden tests | D-03, D-07 | #2, #7 |
