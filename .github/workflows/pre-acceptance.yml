@@ -7,6 +7,11 @@ on:
         description: Full commit SHA published to codex/focused-performance
         required: true
         type: string
+      video_only:
+        description: Capture the walkthrough for a previously verified candidate
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -24,6 +29,7 @@ jobs:
     timeout-minutes: 35
     env:
       CANDIDATE: ${{ inputs.candidate }}
+      VIDEO_ONLY: ${{ inputs.video_only }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -129,14 +135,16 @@ jobs:
           }
           adb shell pm list instrumentation > "$output/instrumentation-packages.txt"
           status=0
-          adb shell am start -W -n "$pkg/.ui.AppActivity" > "$output/startup.txt"
-          adb shell am force-stop "$pkg"
-          if ! capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest; then
-            cp "$output/persistence.txt" "$output/persistence-first-attempt.txt"
+          if [[ "$VIDEO_ONLY" != true ]]; then
+            adb shell am start -W -n "$pkg/.ui.AppActivity" > "$output/startup.txt"
+            adb shell am force-stop "$pkg"
+            if ! capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest; then
+              cp "$output/persistence.txt" "$output/persistence-first-attempt.txt"
+              adb shell pm clear "$pkg"
+              capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest || status=1
+            fi
             adb shell pm clear "$pkg"
-            capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest || status=1
           fi
-          adb shell pm clear "$pkg"
           adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
           adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
           adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
@@ -171,19 +179,21 @@ jobs:
           collect_screens || status=1
           kill -TERM "$video_pid" 2>/dev/null || true
           wait "$video_pid" || true
-          ffmpeg -hide_banner -loglevel error -fflags +genpts -framerate 30 -i "$output/native-stream.h264" -c copy -movflags +faststart "$output/native-walkthrough.mp4" || status=1
-          if [[ "$(adb get-state 2>/dev/null || true)" != device ]]; then
-            adb reconnect offline || true
-            timeout 60 adb wait-for-device
+          test -s "$output/native-stream.h264" || status=1
+          if [[ "$VIDEO_ONLY" != true ]]; then
+            if [[ "$(adb get-state 2>/dev/null || true)" != device ]]; then
+              adb reconnect offline || true
+              timeout 60 adb wait-for-device
+            fi
+            adb shell wm size 720x1600
+            adb shell cmd uimode night yes
+            capture dark -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -dark || status=1
+            collect_screens || status=1
+            adb shell wm size 640x1440
+            adb shell settings put system font_scale 2.0
+            capture large-text -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -large || status=1
+            collect_screens || status=1
           fi
-          adb shell wm size 720x1600
-          adb shell cmd uimode night yes
-          capture dark -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -dark || status=1
-          collect_screens || status=1
-          adb shell wm size 640x1440
-          adb shell settings put system font_scale 2.0
-          capture large-text -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -large || status=1
-          collect_screens || status=1
           exit "$status"
       - name: Upload Android phone APK and checksum
         if: always() && steps.package.outcome == 'success'
@@ -223,6 +233,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: focused-performance-android-video-${{ inputs.candidate }}
-          path: ${{ runner.temp }}/acceptance/native-walkthrough.mp4
+          path: ${{ runner.temp }}/acceptance/native-stream.h264
           retention-days: 30
           if-no-files-found: warn
