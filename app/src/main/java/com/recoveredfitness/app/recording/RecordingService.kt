@@ -324,11 +324,10 @@ class RecordingService : Service(), LocationListener {
 
     /** Runs for recording and for AUTO-paused samples, so movement can end a pause the detector started. Manual pauses are never ended here. */
     private fun handleAutoPause(point: GeoPoint, speed: Double?) {
-        if (!prefs.autoPause) { autoPause = null; return }
         val state = controller.snapshot.state
         if (state != RecordingState.RECORDING && state != RecordingState.PAUSED) return
         val snapshot = controller.snapshot
-        if (state == RecordingState.PAUSED && !snapshot.pausedByAuto()) {
+        if (state == RecordingState.RECORDING && !prefs.autoPause || state == RecordingState.PAUSED && !snapshot.pausedByAuto()) {
             autoPause = null
             return
         }

@@ -28,7 +28,7 @@ internal fun workoutSummary(workout: Workout): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable
-fun WorkoutPreview(workout: Workout?, onBack: () -> Unit, onStart: (Workout) -> Unit) {
+fun WorkoutPreview(workout: Workout?, onBack: () -> Unit, onStart: (Workout) -> Unit, onReturnToRecording: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack) { Text("Back") }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -47,7 +47,12 @@ fun WorkoutPreview(workout: Workout?, onBack: () -> Unit, onStart: (Workout) -> 
                 if (!workout.sport.recordable) Text("Outdoor recording is unavailable for this sport. You can add the activity manually after the workout.")
             }
         }
-        if (workout?.sport?.recordable == true) {
+        if (onReturnToRecording != null) {
+            HorizontalDivider()
+            Button(onClick = onReturnToRecording, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 54.dp)) {
+                Text("Return to recording")
+            }
+        } else if (workout?.sport?.recordable == true) {
             HorizontalDivider()
             Button(onClick = { onStart(workout) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 54.dp)) { Text("Start workout") }
         }

@@ -75,7 +75,7 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
                    onPlanRecovery: (String?, LocalDate, Boolean) -> Unit = { _, date, value -> onRecoveryWeek(date, value) },
                    onPlanThresholds: (String?, com.recoveredfitness.core.domain.RecoveryThresholds) -> Unit = { _, value -> onThresholds(value) },
                    onScheduleInPlan: (String?, String, LocalDate) -> Unit = { _, workout, date -> onSchedule(workout, date) },
-                   onCreatePlan: (String, String) -> Unit = { _, _ -> }, onWorkoutPreview: ((Workout) -> Unit)? = null) {
+                   onCreatePlan: (String, String) -> Unit = { _, _ -> }, onWorkoutPreview: ((Workout) -> Unit)? = null, canStartWorkout: Boolean = true) {
     var monthView by rememberSaveable { mutableStateOf(false) }
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -109,7 +109,7 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
                 Text(workout.name, style = MaterialTheme.typography.headlineMedium)
                 Text(workoutSummary(workout))
                 Text(if (next.entry.date == today) "Today" else next.entry.date.toString(), style = MaterialTheme.typography.bodySmall)
-                if (workout.sport.recordable) Button(onClick = { onStartWorkout(workout) }, modifier = Modifier.fillMaxWidth()) { Text("Start workout") }
+                if (canStartWorkout && workout.sport.recordable) Button(onClick = { onStartWorkout(workout) }, modifier = Modifier.fillMaxWidth()) { Text("Start workout") }
                 if (onWorkoutPreview != null) TextButton(onClick = { onWorkoutPreview(workout) }) { Text("View workout") }
             } else {
                 Text("Plan your next session", style = MaterialTheme.typography.headlineSmall)
@@ -150,7 +150,7 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
                 Text(workout.name, style = MaterialTheme.typography.titleMedium)
                 Text(workoutSummary(workout), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (onWorkoutPreview != null) TextButton(onClick = { onWorkoutPreview(workout) }) { Text("View workout") }
-                if (workout.sport.recordable) FilledTonalButton(onClick = { onStartWorkout(workout) }, modifier = Modifier.fillMaxWidth()) { Text("Record this") }
+                if (canStartWorkout && workout.sport.recordable) FilledTonalButton(onClick = { onStartWorkout(workout) }, modifier = Modifier.fillMaxWidth()) { Text("Record this") }
                 OutlinedButton(onClick = { scheduling = workout.id }, modifier = Modifier.fillMaxWidth()) { Text("Schedule") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { editId = workout.id; editorOpen = true }, modifier = Modifier.weight(1f)) { Text("Edit workout") }

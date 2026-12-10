@@ -70,6 +70,7 @@ jobs:
           ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
           output="$RUNNER_TEMP/acceptance"
           mkdir -p "$output/screenshots"
+          cp app/build/outputs/apk/debug/app-universal-debug.apk "$output/fitness-universal-debug.apk"
           cp app/build/outputs/apk/debug/app-x86_64-debug.apk "$output/fitness-x86_64-debug.apk"
           cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "$output/fitness-arm64-v8a-debug.apk"
           cp app/build/outputs/apk/androidTest/debug/*.apk "$output/instrumentation.apk"
@@ -96,7 +97,11 @@ jobs:
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd pre-acceptance -port 5554 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 2048 > "$output/emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          finish_emulator() {
+            timeout 15 adb logcat -d -b crash > "$output/logcat-crash.txt" 2>&1 || true
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap finish_emulator EXIT
           deadline=$((SECONDS + 360))
           until [[ "$(timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
             if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
@@ -107,7 +112,7 @@ jobs:
           done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install -g "$output/fitness-x86_64-debug.apk"
+          adb install -g "$output/fitness-universal-debug.apk"
           adb install -g "$output/instrumentation.apk"
           adb shell getprop ro.build.fingerprint > "$output/android-build.txt"
           runner='com.recoveredfitness.app.test/androidx.test.runner.AndroidJUnitRunner'
@@ -118,7 +123,9 @@ jobs:
             timeout 210 adb shell am instrument -w -r "$@" "$runner" | tee "$output/$label.txt"
             grep -Eq '^OK \([1-9][0-9]* tests?\)' "$output/$label.txt"
           }
-          capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest
+          adb shell pm list instrumentation > "$output/instrumentation-packages.txt"
+          status=0
+          capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest || status=1
           adb shell pm clear "$pkg"
           adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
           adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
@@ -129,16 +136,15 @@ jobs:
           adb shell cmd uimode night no
           adb shell screenrecord --size 540x1168 --bit-rate 1800000 --time-limit 140 /sdcard/native-walkthrough.mp4 &
           video_pid=$!
-          capture standard -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true
+          capture standard -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true || status=1
           (
             for i in $(seq 0 60); do
               latitude="$(awk -v n="$i" 'BEGIN { printf "%.6f", 37.4275 + n * 0.000035 }')"
-              adb emu geo fix -122.1697 "$latitude" 30 >/dev/null || exit 1
+              adb emu geo fix -122.1697 "$latitude" 30 8 5 >/dev/null || exit 1
               sleep 1
             done
           ) &
           gps_pid=$!
-          status=0
           capture record -e class com.recoveredfitness.app.FocusedRecordingInstrumentedTest -e emulatedLocation true || status=1
           kill "$gps_pid" 2>/dev/null || true
           capture training -e class com.recoveredfitness.app.FocusedTrainingInstrumentedTest || status=1
@@ -154,7 +160,7 @@ jobs:
           adb shell run-as "$pkg" ls files/acceptance | tr -d '\r' | while IFS= read -r shot; do
             adb exec-out run-as "$pkg" cat "files/acceptance/$shot" > "$output/screenshots/$shot"
             test -s "$output/screenshots/$shot"
-          done
+          done || status=1
           exit "$status"
       - name: Upload Android phone APK and checksum
         if: always() && steps.package.outcome == 'success'
