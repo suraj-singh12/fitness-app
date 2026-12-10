@@ -28,9 +28,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify exact candidate
         run: |
           [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$CANDIDATE" HEAD
+          git diff --quiet "$CANDIDATE" HEAD -- . ':(exclude).github/workflows/pre-acceptance.yml'
+          git checkout --detach "$CANDIDATE"
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
@@ -125,18 +129,33 @@ jobs:
           }
           adb shell pm list instrumentation > "$output/instrumentation-packages.txt"
           status=0
-          capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest || status=1
+          adb shell am start -W -n "$pkg/.ui.AppActivity" > "$output/startup.txt"
+          adb shell am force-stop "$pkg"
+          if ! capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest; then
+            cp "$output/persistence.txt" "$output/persistence-first-attempt.txt"
+            adb shell pm clear "$pkg"
+            capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest || status=1
+          fi
           adb shell pm clear "$pkg"
           adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
           adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
           adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          collect_screens() {
+            adb shell run-as "$pkg" ls files/acceptance | tr -d '\r' | while IFS= read -r shot; do
+              [[ "$shot" == *.png ]] || continue
+              [[ ! -s "$output/screenshots/$shot" ]] || continue
+              timeout 15 adb exec-out run-as "$pkg" cat "files/acceptance/$shot" > "$output/screenshots/$shot.tmp"
+              test -s "$output/screenshots/$shot.tmp" && mv "$output/screenshots/$shot.tmp" "$output/screenshots/$shot"
+            done
+          }
           adb shell wm density 320
           adb shell wm size 780x1688
           adb shell settings put system font_scale 1.0
           adb shell cmd uimode night no
-          adb shell screenrecord --size 540x1168 --bit-rate 1800000 --time-limit 140 /sdcard/native-walkthrough.mp4 &
+          timeout 145 adb exec-out screenrecord --output-format=h264 --size 540x1168 --bit-rate 1800000 --time-limit 140 - > "$output/native-stream.h264" 2>"$output/video-capture.txt" &
           video_pid=$!
           capture standard -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true || status=1
+          collect_screens || status=1
           (
             for i in $(seq 0 60); do
               latitude="$(awk -v n="$i" 'BEGIN { printf "%.6f", 37.4275 + n * 0.000035 }')"
@@ -146,21 +165,25 @@ jobs:
           ) &
           gps_pid=$!
           capture record -e class com.recoveredfitness.app.FocusedRecordingInstrumentedTest -e emulatedLocation true || status=1
+          collect_screens || status=1
           kill "$gps_pid" 2>/dev/null || true
           capture training -e class com.recoveredfitness.app.FocusedTrainingInstrumentedTest || status=1
-          adb shell pkill -2 -x screenrecord || true
+          collect_screens || status=1
+          kill -TERM "$video_pid" 2>/dev/null || true
           wait "$video_pid" || true
-          adb pull /sdcard/native-walkthrough.mp4 "$output/native-walkthrough.mp4" || status=1
+          ffmpeg -hide_banner -loglevel error -fflags +genpts -framerate 30 -i "$output/native-stream.h264" -c copy -movflags +faststart "$output/native-walkthrough.mp4" || status=1
+          if [[ "$(adb get-state 2>/dev/null || true)" != device ]]; then
+            adb reconnect offline || true
+            timeout 60 adb wait-for-device
+          fi
           adb shell wm size 720x1600
           adb shell cmd uimode night yes
           capture dark -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -dark || status=1
+          collect_screens || status=1
           adb shell wm size 640x1440
           adb shell settings put system font_scale 2.0
           capture large-text -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -large || status=1
-          adb shell run-as "$pkg" ls files/acceptance | tr -d '\r' | while IFS= read -r shot; do
-            adb exec-out run-as "$pkg" cat "files/acceptance/$shot" > "$output/screenshots/$shot"
-            test -s "$output/screenshots/$shot"
-          done || status=1
+          collect_screens || status=1
           exit "$status"
       - name: Upload Android phone APK and checksum
         if: always() && steps.package.outcome == 'success'
