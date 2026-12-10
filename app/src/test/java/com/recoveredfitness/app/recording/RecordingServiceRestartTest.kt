@@ -1,0 +1,104 @@
+package com.recoveredfitness.app.recording
+
+import android.Manifest
+import android.location.LocationManager
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import com.recoveredfitness.app.data.ActivityStore
+import com.recoveredfitness.app.data.RecordingCheckpointStore
+import com.recoveredfitness.app.data.RecoveredFitnessDatabase
+import com.recoveredfitness.app.data.RecoveryDiagnosticsStore
+import com.recoveredfitness.core.domain.ActivityType
+import com.recoveredfitness.core.domain.GeoPoint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Logic of a sticky restart (null intent) on Robolectric's service shadow. A real process kill and restart by the
+ * system is not simulated here and still needs a device (D-014 remains "needs hardware" for that part).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class RecordingServiceRestartTest {
+    private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Before fun setUp() {
+        context.deleteDatabase("recovered-fitness.db")
+        RecordingStateCenter.publish(com.recoveredfitness.core.recording.RecordingSnapshot(com.recoveredfitness.core.recording.RecordingState.IDLE))
+        shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        shadowOf(context.getSystemService(LocationManager::class.java)).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+    }
+
+    private fun persistInterruptedRecording() {
+        val db = RecoveredFitnessDatabase(context)
+        val clock = FakeClock(wall = System.currentTimeMillis() - 30_000, mono = android.os.SystemClock.elapsedRealtime() - 30_000, boot = null)
+        val c = RecordingController(RecordingCheckpointStore(db), ActivityStore(db), RecoveryDiagnosticsStore(db), clock, publisher = { _, _ -> }, notifier = {})
+        c.start(ActivityType.RUN)
+        clock.advance(5_000); c.onSample(GeoPoint(clock.wall, 51.5, 0.0))
+        db.close()
+    }
+
+    private fun android.app.Service.settle() = (this as RecordingService).awaitIdleForTest { shadowOf(Looper.getMainLooper()).idle() }
+
+    @Test
+    fun `null intent with nothing to recover stops the service`() {
+        val controller = Robolectric.buildService(RecordingService::class.java).create()
+        controller.get().onStartCommand(null, 0, 1)
+        controller.get().settle()
+        assertTrue(shadowOf(controller.get()).isStoppedBySelf)
+    }
+
+    @Test
+    fun `null intent after process death re enters foreground and resumes location updates`() {
+        persistInterruptedRecording()
+        val controller = Robolectric.buildService(RecordingService::class.java).create()
+        val service = controller.get()
+        val result = service.onStartCommand(null, 0, 1)
+        service.settle()
+        assertEquals(android.app.Service.START_STICKY, result)
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertNotNull("foreground notification shown", shadowOf(service).lastForegroundNotification)
+        val lm = shadowOf(context.getSystemService(LocationManager::class.java))
+        assertTrue("location updates requested", lm.getLocationUpdateListeners().isNotEmpty())
+        assertEquals(1, RecordingStateCenter.snapshot.value.discontinuities.size)
+    }
+
+    @Test
+    fun `location callbacks while paused do not persist samples`() {
+        persistInterruptedRecording()
+        val controller = Robolectric.buildService(RecordingService::class.java).create()
+        val service = controller.get()
+        service.onStartCommand(null, 0, 1)
+        service.settle()
+        service.onStartCommand(android.content.Intent(RecordingService.ACTION_PAUSE), 0, 2)
+        service.settle()
+        val before = RecordingStateCenter.snapshot.value.points.size
+        service.onLocationChanged(android.location.Location("gps").apply { latitude = 51.6; longitude = 0.0; time = System.currentTimeMillis(); accuracy = 5f })
+        service.settle()
+        assertEquals(before, RecordingStateCenter.snapshot.value.points.size)
+        val db = RecoveredFitnessDatabase(context)
+        db.readableDatabase.rawQuery("SELECT COUNT(*) FROM recording_samples", null).use { it.moveToFirst(); assertEquals(before, it.getInt(0)) }
+        db.close()
+    }
+
+    @Test
+    fun `discard intent without confirmation is ignored`() {
+        persistInterruptedRecording()
+        val service = Robolectric.buildService(RecordingService::class.java).create().get()
+        service.onStartCommand(null, 0, 1)
+        service.settle()
+        service.onStartCommand(android.content.Intent(RecordingService.ACTION_DISCARD), 0, 2)
+        service.settle()
+        assertTrue(RecordingStateCenter.snapshot.value.state == com.recoveredfitness.core.recording.RecordingState.RECORDING)
+        assertFalse(RecordingStateCenter.consumeNotices().isEmpty())
+    }
+}

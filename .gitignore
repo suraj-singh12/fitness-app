@@ -18,3 +18,8 @@ docs/portal/site/
 # Test and coverage outputs
 coverage/
 test-results/
+
+# Local deployment secrets
+.env
+backups/
+__pycache__/

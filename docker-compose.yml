@@ -1,0 +1,37 @@
+# Local or small self-hosted deployment: PostgreSQL plus the backend.
+# Usage: cp .env.example .env, edit the secrets, ./gradlew :backend:installDist, docker compose up --build
+# Status: `docker-compose config` validated; the services ran under podman with a host network override (docs/verification/container-probe.md); the unmodified start was not completed in the sandbox.
+# The same database, migrations and application were tested against a real PostgreSQL 16 started without Docker (docs/operations/backend-development.md).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fitness}
+      POSTGRES_USER: ${POSTGRES_USER:-fitness}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    # No published port: only the backend container can reach the database.
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fitness}
+      DATABASE_USER: ${POSTGRES_USER:-fitness}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TRUST_PROXY_HEADER: ${TRUST_PROXY_HEADER:-false}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    restart: unless-stopped
+volumes:
+  pgdata:

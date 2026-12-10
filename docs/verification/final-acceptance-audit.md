@@ -1,10 +1,12 @@
-# Final acceptance audit — independent engineering programme
+# Final acceptance audit: independent engineering programme (historical)
+
+Superseded for current status by `final-verification.md` and `traceability-matrix.md` (2026-12-08).
 
 Audit revision: current repository commit; exact immutable commit and artifact hashes are recorded in the final delivery manifest. This audit is fail-closed and does not treat compilation, source presence, or a boot-screen image as runtime acceptance.
 
 ## Executive verdict
 
-The repository is a substantial, buildable, independently maintainable fitness application with broad implemented mechanisms and 50 passing automated tests. It is **not production accepted** because responsive runtime/device validation, hardware BLE/Health Connect validation, field accuracy, long-duration performance, accessibility audit, release signing and production deployment review remain outstanding.
+The repository is a substantial, buildable, independently maintainable fitness application with broad implemented mechanisms and 447 passing automated tests at the latest verification (`final-verification.md`; the figure of 50 was the Stage 0 baseline and is historical). It is **not production accepted** because responsive runtime/device validation, hardware BLE/Health Connect validation, field accuracy, long-duration performance, accessibility audit, release signing and production deployment review remain outstanding.
 
 ## Acceptance matrix
 
@@ -16,7 +18,7 @@ The repository is a substantial, buildable, independently maintainable fitness a
 | Incremental persistence/recovery | implemented+automatically verified by Robolectric fixture/benchmark; physical process-death acceptance outstanding |
 | Calculation engine | implemented+automatically verified; field calibration outstanding |
 | UI/navigation | implemented functionally; production visual/accessibility acceptance partial |
-| Map rendering | implemented with osmdroid and privacy-preserving offline default; runtime visual verification outstanding |
+| Map rendering | implemented with MapLibre (ADR 0013) and privacy-preserving offline default; runtime visual verification outstanding |
 | GPX/TCX | implemented+automatically verified; richer TCX metadata partial |
 | FIT | externally blocked pending owner licensing/specification decision |
 | BLE | parser implemented+automatically verified; Android transport implemented awaiting hardware |

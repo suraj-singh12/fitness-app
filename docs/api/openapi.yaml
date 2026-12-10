@@ -1,0 +1,464 @@
+openapi: 3.0.3
+info:
+  title: Recovered Fitness sync API
+  version: "1.0.0"
+  description: |
+    Versioned JSON contract between the Android app and an owner-controlled backend. Schema version 1.
+    Design rationale: docs/adr/0008-sync-protocol-and-conflict-resolution.md and docs/adr/0009-identifier-scheme.md.
+    Data model: docs/architecture/canonical-data-model.md.
+
+    Conventions: all times are UTC epoch milliseconds, distances metres, speeds m/s. A JSON null in a stream means the
+    sensor gave no reading (missing), and is never 0. The legacy single-activity endpoints under /api/v1/activities
+    remain supported by the reference server and are listed below.
+servers:
+  - url: https://example.invalid
+    description: Placeholder. No production endpoint exists; the owner supplies the base URL.
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/register:
+    post:
+      summary: Register a user (reference server)
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '200': { description: Registered }
+        '409': { description: User exists }
+  /api/v1/auth/token:
+    post:
+      summary: Exchange credentials for a bearer token
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '200':
+          description: Token issued
+          content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } }
+        '401': { description: Invalid credentials }
+  /api/v1/sync/push:
+    post:
+      summary: Push client changes
+      description: |
+        Idempotent. Each change is evaluated independently; a rejected change does not fail the batch. Clients retry the
+        same change unchanged after a timeout. Maximum 50 changes and 5 MiB per request. A new activity is `REJECTED` with a reason that starts `quota exceeded` when the account is at its activity or stored-stream-point limit; clients treat that as permanent.
+      operationId: pushChanges
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PushRequest' } } } }
+      responses:
+        '200':
+          description: Per-change results in request order
+          content: { application/json: { schema: { $ref: '#/components/schemas/PushResponse' } } }
+        '400': { description: Malformed request or unsupported schemaVersion }
+        '401': { description: Missing or invalid token }
+        '413': { description: Request too large }
+  /api/v1/sync/changes:
+    get:
+      summary: Read the change feed
+      description: Returns changes with revision greater than `since`, ordered by revision. Includes tombstones. A page may hold fewer than `limit` changes when their streams are large (the server caps stream points per page); `hasMore` is then true and `nextRevision` is the last revision returned.
+      operationId: getChanges
+      parameters:
+        - { name: since, in: query, required: false, schema: { type: integer, format: int64, minimum: 0, default: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: Changes page
+          content: { application/json: { schema: { $ref: '#/components/schemas/ChangesResponse' } } }
+        '401': { description: Missing or invalid token }
+  # ---- Backend (backend/ module). Auth, account, activities REST, profile, goals, workouts, plans. ----
+  /api/v1/auth/register:
+    post:
+      summary: Create an account (backend)
+      description: Rate limited per client address. Password 10 characters minimum and 72 bytes maximum.
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EmailCredentials' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [userId], properties: { userId: { type: string, format: uuid } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { description: Email already registered, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/login:
+    post:
+      summary: Start a session (backend)
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/EmailCredentials' }, { type: object, properties: { deviceLabel: { type: string, maxLength: 100 } } } ] } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate tokens (backend)
+      description: Returns a new access and refresh token. The old refresh token is invalid afterwards. Presenting an already rotated refresh token revokes the session, except that a token rotated less than `REFRESH_REUSE_GRACE_SECONDS` (default 10) ago is accepted once more and receives the next pair. Clients must still serialize refreshes.
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke the current session
+      responses: { '200': { description: Revoked }, '401': { $ref: '#/components/responses/Error' } }
+  /api/v1/auth/revoke:
+    post:
+      summary: Revoke another session of the caller, or all others
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { sessionId: { type: string, format: uuid }, allOthers: { type: boolean } } } } } }
+      responses: { '200': { description: Number revoked }, '404': { description: Not a session of the caller, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/v1/auth/sessions:
+    get:
+      summary: List the caller's active sessions
+      responses: { '200': { description: Sessions } }
+  /api/v1/account:
+    get:
+      summary: Current account
+      responses: { '200': { description: Account }, '401': { $ref: '#/components/responses/Error' } }
+    delete:
+      summary: Permanently delete the account and all of its data
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
+      responses: { '200': { description: Deleted }, '403': { description: Password does not match, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /api/v1/sync/data:
+    delete:
+      summary: Delete everything the account has synchronized, keeping the account
+      description: >-
+        Needs the account password. Activities and documents become tombstones with new revisions, so other devices learn of the deletion on their next pull.
+        Streams, names, notes and content are erased; the profile is blanked. Sessions and the account remain. Repeating the call deletes nothing more.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } } }
+      responses:
+        '200': { description: Deleted counts, content: { application/json: { schema: { type: object, properties: { deletedActivities: { type: integer }, deletedDocuments: { type: integer }, profileCleared: { type: boolean } } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { description: Password does not match, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/sync/documents:
+    get:
+      summary: Change feed for goals, workouts, plans and the profile (ADR 0014)
+      description: >-
+        Latest state of every document changed after `since`, oldest revision first. Revisions are per user and separate from the activity feed. A profile is
+        reported with kind `profile` and id `profile`. A deleted document has `deleted: true` and no `name` or `data`.
+      parameters:
+        - { name: since, in: query, schema: { type: integer, format: int64, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: Page of changes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schemaVersion, changes, nextRevision, hasMore]
+                properties:
+                  schemaVersion: { type: integer, const: 1 }
+                  nextRevision: { type: integer, format: int64 }
+                  hasMore: { type: boolean }
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      required: [revision, kind, id, version, deleted, updatedAt]
+                      properties:
+                        revision: { type: integer, format: int64, minimum: 1 }
+                        kind: { type: string, enum: [workout, plan, goal, profile] }
+                        id: { type: string }
+                        version: { type: integer, minimum: 1 }
+                        deleted: { type: boolean }
+                        name: { type: string }
+                        data: { type: object }
+                        updatedAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/profile:
+    get:
+      summary: Read the profile (empty with version 0 when never set)
+      responses: { '200': { description: Profile } }
+    put:
+      summary: Replace the profile
+      description: 'Allowed fields: displayName, birthYear, weightKg, heightCm, restingHeartRate, maxHeartRate, ftpWatts, thresholdPaceSecondsPerKm, sex (MALE or FEMALE), preferredUnits (METRIC or IMPERIAL). Unknown fields are rejected. Optional ifVersion (0 means no profile yet) makes the write conditional and a mismatch returns 409 version_conflict. The response carries version and revision.'
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Saved }, '400': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
+  /health/live:
+    get: { summary: Liveness, security: [], responses: { '200': { description: Process is up } } }
+  /health/ready:
+    get: { summary: Readiness (database reachable), security: [], responses: { '200': { description: Ready }, '503': { description: Database unreachable } } }
+  /api/v1/goals:
+    get:
+      summary: List goals (backend)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive name contains }
+        - { name: updatedSince, in: query, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } } }
+    post:
+      summary: Create (goals, backend)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '409': { description: Id exists or quota reached } }
+  /api/v1/goals/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get: { summary: Read one, responses: { '200': { description: Document }, '404': { $ref: '#/components/responses/Error' } } }
+    put:
+      summary: Replace one; optional ifVersion gives optimistic locking
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
+    delete: { summary: Delete one, responses: { '200': { description: Deleted }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/workouts:
+    get:
+      summary: List workouts (backend)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive name contains }
+        - { name: updatedSince, in: query, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } } }
+    post:
+      summary: Create (workouts, backend)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '409': { description: Id exists or quota reached } }
+  /api/v1/workouts/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get: { summary: Read one, responses: { '200': { description: Document }, '404': { $ref: '#/components/responses/Error' } } }
+    put:
+      summary: Replace one; optional ifVersion gives optimistic locking
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
+    delete: { summary: Delete one, responses: { '200': { description: Deleted }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/plans:
+    get:
+      summary: List plans (backend)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive name contains }
+        - { name: updatedSince, in: query, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } } }
+    post:
+      summary: Create (plans, backend)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '409': { description: Id exists or quota reached } }
+  /api/v1/plans/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get: { summary: Read one, responses: { '200': { description: Document }, '404': { $ref: '#/components/responses/Error' } } }
+    put:
+      summary: Replace one; optional ifVersion gives optimistic locking
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentInput' } } } }
+      responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' }, '409': { description: ifVersion mismatch } }
+    delete: { summary: Delete one, responses: { '200': { description: Deleted }, '404': { $ref: '#/components/responses/Error' } } }
+  /api/v1/activities:
+    get:
+      summary: Legacy export of stored activities (reference server).
+      description: 'Backend: query limit (1-100), cursor, type, from, to, q (name contains). Returns items and nextCursor. Reference server: map of all activities.'
+      responses: { '200': { description: Activity list, content: { application/json: { schema: { type: object } } } } }
+    post:
+      summary: Legacy single activity upload (reference server). The backend instead accepts one Activity object with streams here (201 accepted, 200 duplicate, 422 rejected) and returns a ChangeResult
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Accepted }, '400': { description: Rejected } }
+  /api/v1/activities/{id}:
+    get:
+      summary: Backend only. Read one activity as a feed entry; includeStreams=false omits streams
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } }, { name: includeStreams, in: query, schema: { type: boolean, default: true } } ]
+      responses: { '200': { description: Feed entry }, '404': { $ref: '#/components/responses/Error' } }
+    patch:
+      summary: Backend only. Edit name or notes with optimistic base version; conflicts follow ADR 0008
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [baseVersion, deviceId], properties: { baseVersion: { type: integer, minimum: 1 }, deviceId: { type: string }, name: { type: string, nullable: true }, notes: { type: string, nullable: true }, editedAtMillis: { type: integer, format: int64 } } } } } }
+      responses: { '200': { description: ChangeResult }, '404': { $ref: '#/components/responses/Error' }, '422': { description: Rejected } }
+    delete:
+      summary: Legacy delete (reference server). The backend writes a tombstone and returns a ChangeResult; 404 for unknown or foreign ids
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses: { '200': { description: Deleted }, '404': { description: Unknown id } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  responses:
+    Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    RateLimited: { description: Too many requests (also returned for an address that has sent too many invalid bearer tokens), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } } }
+    EmailCredentials:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, maxLength: 254 }, password: { type: string, minLength: 10 } }
+    TokenPair:
+      type: object
+      required: [tokenType, accessToken, refreshToken, expiresInSeconds, sessionId, userId]
+      properties:
+        tokenType: { type: string, enum: [Bearer] }
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresInSeconds: { type: integer }
+        sessionId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+    DocumentInput:
+      type: object
+      required: [name]
+      properties:
+        id: { type: string, format: uuid, description: Optional on create }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        data: { type: object }
+        ifVersion: { type: integer, minimum: 1, description: Only on update }
+    DocumentPage:
+      type: object
+      required: [items, nextCursor]
+      properties: { items: { type: array, items: { type: object } }, nextCursor: { type: string, nullable: true } }
+    Credentials:
+      type: object
+      required: [userId, password]
+      properties: { userId: { type: string }, password: { type: string } }
+    Uuid:
+      type: string
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      description: Lower-case UUID version 4 generated on the client.
+    EpochMillis: { type: integer, format: int64, minimum: 0, description: UTC epoch milliseconds }
+    PushRequest:
+      type: object
+      required: [schemaVersion, deviceId, changes]
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        deviceId: { type: string, minLength: 1, maxLength: 64 }
+        changes: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Change' } }
+    Change:
+      type: object
+      required: [id, deviceId, baseVersion, version]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        deviceId: { type: string }
+        baseVersion: { type: integer, minimum: 0, description: Server version the client last saw (0 for creation) }
+        version: { type: integer, minimum: 1, description: Version the client proposes. }
+        deleted: { type: boolean, default: false, description: Tombstone when true and `activity` is omitted }
+        deletedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+        activity: { $ref: '#/components/schemas/Activity' }
+    Activity:
+      type: object
+      required: [id, deviceId, type, startedAtMillis, endedAtMillis, editedAtMillis, contentHash]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        deviceId: { type: string }
+        type: { type: string, enum: [RUN, RIDE, WALK, HIKE, OTHER] }
+        startedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+        endedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+        zoneOffsetSeconds: { type: integer, minimum: -64800, maximum: 64800, description: Local UTC offset at start (informational) }
+        name: { type: string, nullable: true, maxLength: 200 }
+        notes: { type: string, nullable: true, maxLength: 5000 }
+        editedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+        contentHash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: SHA-256 over immutable content (type, times, timing, provenance, streams). Defined in docs/architecture/canonical-data-model.md.
+        summary: { $ref: '#/components/schemas/Summary' }
+        timing: { $ref: '#/components/schemas/Timing' }
+        provenance: { $ref: '#/components/schemas/Provenance' }
+        streams:
+          type: array
+          description: Required on creation. Omitted in metadata-only edits.
+          items: { $ref: '#/components/schemas/Stream' }
+    Summary:
+      type: object
+      required: [elapsedMillis, movingMillis, activeMillis, distanceMeters, elevationGainMeters, elevationLossMeters]
+      properties:
+        elapsedMillis: { type: integer, format: int64, minimum: 0 }
+        movingMillis: { type: integer, format: int64, minimum: 0 }
+        activeMillis: { type: integer, format: int64, minimum: 0 }
+        distanceMeters: { type: number, minimum: 0 }
+        elevationGainMeters: { type: number, minimum: 0 }
+        elevationLossMeters: { type: number, minimum: 0 }
+    Timing:
+      type: object
+      properties:
+        segments:
+          type: array
+          items:
+            type: object
+            required: [index, startedAtMillis]
+            properties:
+              index: { type: integer, minimum: 0 }
+              startedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+              endedAtMillis: { type: integer, format: int64, nullable: true }
+              activeMillis: { type: integer, format: int64, nullable: true }
+        pauses:
+          type: array
+          items:
+            type: object
+            required: [index, type, startedAtMillis]
+            properties:
+              index: { type: integer, minimum: 0 }
+              type: { type: string, enum: [MANUAL, AUTO, SYSTEM] }
+              startedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+              endedAtMillis: { type: integer, format: int64, nullable: true }
+              durationMillis: { type: integer, format: int64, nullable: true }
+        discontinuities:
+          type: array
+          items:
+            type: object
+            required: [atMillis, kind, gapMillis, detail]
+            properties:
+              atMillis: { $ref: '#/components/schemas/EpochMillis' }
+              kind: { type: string, enum: [PROCESS_RESTART, REBOOT] }
+              gapMillis: { type: integer, format: int64, minimum: 0 }
+              detail: { type: string }
+    Provenance:
+      type: object
+      required: [methodVersion, parameters, inputHash]
+      properties:
+        methodVersion: { type: string, example: activity-calc/2 }
+        parameters: { type: object, additionalProperties: { type: string } }
+        inputHash: { type: string }
+    Stream:
+      type: object
+      required: [kind, unit, tMillis, values]
+      description: |
+        Parallel arrays. `tMillis` strictly increasing. A null in `values` is a missing reading and must not be treated as zero.
+        Units are fixed per kind: LATITUDE and LONGITUDE deg, ALTITUDE and HORIZONTAL_ACCURACY m, SPEED m/s, HEART_RATE bpm, POWER W, CADENCE rpm.
+      properties:
+        kind: { type: string, enum: [LATITUDE, LONGITUDE, ALTITUDE, HORIZONTAL_ACCURACY, SPEED, HEART_RATE, POWER, CADENCE] }
+        unit: { type: string, enum: [deg, m, m/s, bpm, W, rpm] }
+        source: { type: string, description: 'Provenance of the readings, for example gps fused or ble chest strap' }
+        tMillis: { type: array, maxItems: 200000, items: { $ref: '#/components/schemas/EpochMillis' } }
+        values: { type: array, maxItems: 200000, items: { type: number, nullable: true } }
+    PushResponse:
+      type: object
+      required: [schemaVersion, results]
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        results: { type: array, items: { $ref: '#/components/schemas/ChangeResult' } }
+    ChangeResult:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [ACCEPTED, DUPLICATE, CONFLICT_RESOLVED, REJECTED] }
+        serverVersion: { type: integer, minimum: 1 }
+        serverRevision: { type: integer, format: int64, minimum: 1 }
+        reason: { type: string }
+        conflict: { $ref: '#/components/schemas/Conflict' }
+    Conflict:
+      type: object
+      required: [winner, server, client]
+      properties:
+        winner: { type: string, enum: [CLIENT, SERVER] }
+        server: { $ref: '#/components/schemas/Metadata' }
+        client: { $ref: '#/components/schemas/Metadata' }
+    Metadata:
+      type: object
+      required: [editedAtMillis, deviceId]
+      properties:
+        name: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        editedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+        deviceId: { type: string }
+    ChangesResponse:
+      type: object
+      required: [schemaVersion, changes, nextRevision, hasMore]
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        nextRevision: { type: integer, format: int64, minimum: 0, description: Pass as `since` in the next call }
+        hasMore: { type: boolean }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [revision, id, version, deleted]
+            properties:
+              revision: { type: integer, format: int64, minimum: 1 }
+              id: { type: string }
+              version: { type: integer, minimum: 1 }
+              deleted: { type: boolean }
+              deletedAtMillis: { $ref: '#/components/schemas/EpochMillis' }
+              activity: { $ref: '#/components/schemas/Activity' }

@@ -1,46 +1,57 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>START_HERE.md</title><style>
-body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br></nav><main><h1>START HERE — independent fitness application</h1>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br></nav><main><h1>START HERE: independent fitness application</h1>
 <h2>Current truth</h2>
-<p>This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application. It is not a clone of the reference package, does not use the reference identity, and does not claim proprietary functional equivalence.</p>
-<p>Implemented now:</p>
+<p>This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application with its own backend. It is not a clone of any reference package, does not use a reference identity, and does not claim proprietary functional equivalence.</p>
+<p>Implemented and verified by automated tests (552 tests, 0 failures, also from a fresh clone; see <code>docs/verification/final-verification.md</code> and, per requirement, <code>docs/verification/traceability-matrix.md</code>):</p>
 <ul>
-<li>Multi-module Kotlin architecture with committed Gradle wrapper and reproducible debug build.</li>
-<li>Authoritative foreground recording service, pure recording state machine, GPS/network location acquisition, quality filtering, pause/resume/discard controls and interruption recovery.</li>
-<li>Incremental SQLite recording persistence, transactional activity storage, explicit migrations through schema v8, metadata editing, deletion, goals and saved routes.</li>
-<li>Sport-aware distance, speed, pace, moving/active time, elevation, noise rejection, antimeridian-safe haversine, interpolated/partial splits and deterministic benchmarks.</li>
-<li>Functional navigation shell covering dashboard, recording, history, detail, files/sync, progress, routes, sensors and settings with adaptive light/dark coloring.</li>
-<li>osmdroid/OpenStreetMap track rendering, camera fitting and geometry fallback.</li>
-<li>GPX import/export with validation, diagnostics, deterministic duplicate IDs and sharing; TCX import/export.</li>
-<li>Android BLE heart-rate transport, Bluetooth SIG parser, sensor persistence and measured heart-rate zone summaries.</li>
-<li>User-controlled Health Connect exercise/distance/heart-rate export using official AndroidX APIs.</li>
-<li>Owner-controlled local reference synchronization server, PBKDF2 authentication, bearer tokens, idempotent upload, conflict detection, export/delete methods and offline retry queue.</li>
-<li>JVM, Robolectric and prepared instrumented tests plus deterministic calculation/import/persistence benchmarks.</li>
+<li>Multi-module Kotlin build with committed Gradle wrapper.</li>
+<li>Authoritative foreground recording service with a single ordered persistence worker (no database work on the main thread), pure state machine, quality gate, pause, auto-pause, laps, interruption recovery, twelve sports, manual entry and session RPE.</li>
+<li>Incremental SQLite persistence, transactional storage and explicit migrations through schema v14.</li>
+<li>Compose five-tab UI (Today, Activities, Record, Training, You) with sensors, routes, import, Health Connect and settings screens. The old View <code>MainActivity</code> is gone; the launcher is <code>ui/AppActivity</code>.</li>
+<li>Activity detail with charts and a map cursor, Insights (training load with an interactive chart, personal bests, critical speed and power, zones, race estimates, drift, decoupling) with insufficiency states.</li>
+<li>Workouts, plans, month calendar, adherence and recovery weeks, with step guidance and cues.</li>
+<li>MapLibre track rendering with offline geometry fallback and opt-in online tiles.</li>
+<li>GPX, TCX and FIT (independent subset) import and export from the activity detail, privacy zones and start/end hiding on export, full JSON export, encrypted backup.</li>
+<li>BLE heart rate, cycling speed and cadence, cycling power and running speed and cadence.</li>
+<li>Health Connect export through official AndroidX APIs.</li>
+<li>Persistent backend (<code>backend/</code>: Ktor, PostgreSQL, Flyway; 114 of 114 end to end checks) and an Android sync client (outbox scoped per account and server, consent before uploading local data, WorkManager, Keystore token vault, document change feed).</li>
+<li>Release build minified with R8 (unsigned), Gradle dependency verification, OSV, trivy and gitleaks scans.</li>
 </ul>
-<p>Not production accepted: visual design polish, accessibility/device audits, hardware BLE/Health Connect validation, curated offline map packaging, FIT support, production backend deployment, long-duration field accuracy and release signing.</p>
+<p>Not accepted: everything that needs a device or a deployment. No physical device or accelerated emulator was available. Unverified: real recording, permissions, process death and reboot recovery, GPS accuracy, BLE sensors, Health Connect provider, map rendering, accessibility, battery and thermal behaviour, Keystore and WorkManager, release signing, Docker image and production backend deployment. See <code>docs/verification/acceptance-status.md</code>.</p>
+<p>Not built: social features, route planning, offline map packs, grade-adjusted pace, spoken cues, lap export, per-account training documents (issue #15). Database encryption was evaluated and not implemented (ADR 0016). The privacy policy is a draft with items for the owner.</p>
 <h2>Build and test</h2>
-<p>Requirements: Java 17, Android SDK platform 36, and <code>ANDROID_HOME</code> pointing to the SDK.</p>
+<p>Requirements: Java 17, Android SDK platform 36, <code>ANDROID_HOME</code> set.</p>
 <pre><code>
-./gradlew --no-daemon :app:assembleDebug \
-  :app:testDebugUnitTest :core-recording:test :core-export:test \
-  :core-sensors:test :core-sync:test :core-maps:test \
-  :reference-server:build :benchmarks:build
+./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest \
+  :app:testDebugUnitTest :core-domain:test :core-recording:test :core-export:test \
+  :core-sensors:test :core-sync:test :core-analytics:test :core-maps:test \
+  :reference-server:build :backend:build :benchmarks:build
 </code></pre>
-<p>Debug APK: <code>app/build/outputs/apk/debug/app-debug.apk</code>.</p>
-<p>Benchmark evidence: <code>benchmarks/results/</code>.</p>
-<p>Instrumented test artifact: <code>:app:assembleDebugAndroidTest</code>; execution requires a compatible responsive Android runtime.</p>
+<p>Backend tests need PostgreSQL; use <code>scripts/test-postgres.sh</code> in the same shell (details in <code>docs/development/build-and-development.md</code>). Then run <code>scripts/check-release-r8.sh</code> and, for the backend end to end check, <code>scripts/backend-e2e.sh</code>. In the project sandbox, run <code>source /projects/sandbox/.tc/env.sh</code> first.</p>
+<p>APKs: install <code>app/build/outputs/apk/debug/app-universal-debug.apk</code>; the unsigned release is <code>app/build/outputs/apk/release/app-universal-release-unsigned.apk</code>. Checksums: <code>docs/verification/artifact-checksums.md</code>. Benchmarks: <code>./gradlew :benchmarks:run</code>, results in <code>benchmarks/results/</code>.</p>
+<h2>Where to go next</h2>
+<table>
+<tr><td>Need</td><td>File</td></tr>
+<tr><td>Exact state, revisions, how to resume</td><td>`MASTER_PROJECT_HANDOFF.md`</td></tr>
+<tr><td>What works and how well it is proven</td><td>`FEATURE_MATRIX.md`</td></tr>
+<tr><td>Open work</td><td>`OUTSTANDING_ISSUES.md`, `docs/verification/issue-reconciliation.md`, GitHub master tracker #16</td></tr>
+<tr><td>Requirement traceability and evidence</td><td>`docs/verification/traceability-matrix.md`, `docs/verification/evidence-index.md`</td></tr>
+<tr><td>Device testing</td><td>`docs/testing/physical-device-acceptance.md`</td></tr>
+<tr><td>Using the app</td><td>`docs/user/user-manual.md`, `docs/user/troubleshooting.md`</td></tr>
+<tr><td>Architecture, mechanisms, workflows</td><td>`docs/architecture/`</td></tr>
+<tr><td>API</td><td>`docs/api/README.md`, `docs/api/openapi.yaml`</td></tr>
+<tr><td>Security and privacy</td><td>`docs/security/security-assessment.md`, `docs/security/security-privacy-audit.md`</td></tr>
+<tr><td>Licences</td><td>`docs/development/dependency-licences.md`</td></tr>
+</table>
 <h2>Repository map</h2>
 <ul>
-<li><code>app/</code>: Android UI, foreground service, database, BLE, maps, Health Connect, SAF/share integration.</li>
-<li><code>core-domain/</code>: platform-independent validated domain models.</li>
-<li><code>core-recording/</code>: recording state, calculations, ingestion policy, analytics.</li>
-<li><code>core-export/</code>: GPX/TCX codecs and import validation.</li>
-<li><code>core-sensors/</code>: heart-rate parsing and analytics.</li>
-<li><code>core-sync/</code>: sync contracts, retry queue, reference-service client.</li>
-<li><code>core-maps/</code>: bounds and simplification.</li>
-<li><code>reference-server/</code>: locally runnable owner-controlled contract-test server.</li>
+<li><code>app/</code>: Compose UI, foreground service, database, BLE, maps, Health Connect, sync client.</li>
+<li><code>core-domain/</code>, <code>core-recording/</code>, <code>core-analytics/</code>, <code>core-export/</code>, <code>core-sensors/</code>, <code>core-sync/</code>, <code>core-maps/</code>: platform-independent logic.</li>
+<li><code>backend/</code>: persistent sync and account service. <code>reference-server/</code>: in-memory contract-test server.</li>
 <li><code>benchmarks/</code>: deterministic benchmark harness and recorded results.</li>
-<li><code>docs/</code>: architecture, algorithms, interoperability, security, testing and verification.</li>
-<li><code>tools/generate_portal.py</code>: reproducible offline documentation portal generator.</li>
+<li><code>docs/</code>: architecture, algorithms, API, ADRs, diagrams, interoperability, operations, security, testing, user guides, verification.</li>
+<li><code>tools/</code>: portal generator (<code>generate_portal.py</code>), diagram renderer (<code>render_diagrams.sh</code>), licence inventory, OpenAPI validator, golden fixture generators.</li>
+<li><code>portal/</code>: generated offline documentation (regenerate with <code>python3 tools/generate_portal.py</code>).</li>
 </ul>
 <h2>Mandatory boundary rules</h2>
-<p>Do not copy proprietary implementation, assets, credentials or access-control mechanisms. Do not contact proprietary backends or use real user data. Do not claim equivalence. Keep original observations immutable unless the user explicitly deletes an activity.</p></main></body></html>
+<p>Do not copy proprietary implementation, assets, credentials or access-control mechanisms. Do not contact proprietary backends or use real user data. Do not claim equivalence. Keep original observations immutable unless the user explicitly deletes an activity. The reference study is recorded in <code>docs/reference/reference-derived-understanding.md</code> and <code>docs/reference/reference-reconciliation.md</code> (apktool and jadx output kept outside the repository, structure only); REA and ArtCraft-REA were not available and nothing is attributed to them.</p></main></body></html>

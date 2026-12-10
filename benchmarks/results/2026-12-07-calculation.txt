@@ -1,0 +1,6 @@
+# Raw output of ./gradlew :benchmarks:run at a7878d6 (working tree with FEAT-007 documentation changes), 2026-12-07T18:08:51Z
+# Host: 8 CPUs, AMD EPYC 7R13 Processor, JDK 17.0.2, shared build sandbox, no device. Synthetic deterministic data, JVM only.
+benchmark=calculation points=100000 accepted=100000 rejected=0 elapsedMs=79 memoryDeltaMb=3.42
+benchmark=gpx-export points=100000 bytes=12512480 elapsedMs=317
+benchmark=gpx-import points=100000 elapsedMs=890
+environment=jvm-17.0.2 host-utc-2026-12-07T18:08:46.216358896Z deterministic-synthetic

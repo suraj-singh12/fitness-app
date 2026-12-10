@@ -1,0 +1,78 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/reference/reference-derived-understanding.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__adr__0016-local-database-encryption.html">docs/adr/0016-local-database-encryption.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a></nav><main><h1>Reference-derived understanding</h1>
+<p>This document records what a bounded, static study of the owner-supplied reference package taught us about how a mature fitness app is organised, and how our own design responds. It is written in original prose. It contains no code, no string text, no colours, no assets and no brand material from the reference, and nothing in the repository was derived by copying any of those.</p>
+<h2>Evidence classes</h2>
+<p>Every statement below carries one of these labels.</p>
+<table>
+<tr><td>Label</td><td>Meaning</td></tr>
+<tr><td>Directly observed</td><td>A fact read by the study from the package metadata (manifest, resource table names, archive listing) in this session.</td></tr>
+<tr><td>Static reference evidence</td><td>A conclusion drawn from those names and counts without running the app. It says what the structure suggests, not how it behaves.</td></tr>
+<tr><td>Public documentation</td><td>Taken from Android documentation, public standards or published research, not from the reference.</td></tr>
+<tr><td>Engineering inference</td><td>Our own reasoning. It may be wrong and has not been checked against the reference&#x27;s behaviour.</td></tr>
+<tr><td>Independent implementation</td><td>What this repository does, built from our own requirements.</td></tr>
+</table>
+<h2>Scope and method</h2>
+<ul>
+<li>Directly observed: the package is an XAPK archive whose SHA-256 matches the value the owner supplied (<code>ed9211266b9969bd407ab3ed6345057c4ea2213633515ef68b425cb9978226c3</code>). It holds one base APK and split APKs for screen density, CPU architecture and about 20 languages.</li>
+<li>Directly observed: one split (<code>armeabi-v7a</code>) fails its CRC check on extraction. The base APK passes its integrity test. The split was not needed and was ignored.</li>
+<li>Method: the archive was unpacked outside the repository. The Android SDK tool <code>aapt2</code> listed the manifest and the resource table. Only identifiers (component names, permission names, resource names) were read.</li>
+<li>Not done: no decompilation, no disassembly, no execution, no network contact with any reference service, no bypass of any protection. <code>apktool</code> and <code>jadx</code> were not installed at the time of this first study. They were obtained later from their public releases (see <code>reference-tool-availability.md</code> and <code>reference-reconciliation.md</code>). The two tools named by the owner as REA and ArtCraft-REA are not present in this environment, so they were not used. The owner&#x27;s earlier investigation package was not available either.</li>
+<li>The unpacked files of this first study were deleted. Nothing from the archive is in this repository.</li>
+<li>Later study (task-pr14-completion, FEAT-001): the XAPK was decoded with apktool 3.0.3 and decompiled with jadx 1.5.7 for orientation only. The output stays outside the repository in <code>/projects/sandbox/.tc/ref/work</code>. Only structure was used: manifest, resource names and package names. No code, strings or assets were copied, the app was not run, and no endpoint shapes were recovered (<code>reference-reconciliation.md</code>). The &quot;Not done&quot; line above describes the first study only.</li>
+<li>The owner&#x27;s note that the archive was shared by link was not followed up: the file already supplied locally was used.</li>
+</ul>
+<h2>Findings</h2>
+<h3>Feature organisation</h3>
+<ul>
+<li>Directly observed: the manifest declares about 500 components (activities, services, receivers, providers). Some belong to platform libraries, billing and support tooling. Most are grouped under feature-named packages.</li>
+<li>Directly observed: the largest feature-named groups are settings (about 47 components), clubs, recording UI, gear, chats, challenges, activity detail, segments, profile, photos and competitions. Smaller groups cover goals, routes, insights, fitness trends, onboarding, sharing, widgets, strength training, athlete workouts, health data integration, subscriptions and an assistant.</li>
+<li>Static reference evidence: the product is organised around a core of record, view and analyse, with a much larger social and commercial layer around it (clubs, chats, challenges, competitions, subscriptions).</li>
+<li>Engineering inference: for a private, independent app the core is what matters. Social features, subscriptions and advertising are outside our scope and are not built.</li>
+<li>Independent implementation: our modules follow the core only: recording, activity detail and analysis, training (workouts, plans, goals), profile and zones, sensors, import and export, sync.</li>
+</ul>
+<h3>Navigation structure</h3>
+<ul>
+<li>Directly observed: the main navigation menu has five destinations, named in the resource ids as home, maps, record, groups and you. A separate menu exists for the &quot;you&quot; area. A single navigation graph resource is used for the newer navigation.</li>
+<li>Static reference evidence: a bottom bar with the record action in the middle, and a personal area that collects profile, history and settings.</li>
+<li>Public documentation: Material Design guidance recommends a bottom navigation bar for three to five top-level destinations of equal importance.</li>
+<li>Independent implementation: five tabs named Today, Activities, Record, Training and You. We did not copy the reference destinations. &quot;Maps&quot; and &quot;Groups&quot; are replaced by Activities (a searchable history) and Training (workouts, plans, goals), because those match our scope. Record sits in the middle position.</li>
+</ul>
+<h3>Recording screen</h3>
+<ul>
+<li>Directly observed: resource names show the recording screen distinguishes five GPS states (acquiring, good, weak, no signal, off), offers to add a sensor, shows an auto-paused indicator, has an expanded statistics view, supports a lap action alongside start, pause, resume and finish, and has spoken announcements for pause and resume. Display options keep the screen on and show recording while locked. There is a safety feature that shares a live link with chosen contacts. There is turn-by-turn direction text for route following and &quot;ahead of pace / behind pace&quot; wording.</li>
+<li>Directly observed: a message about recovering an interrupted activity exists, so recovery is a first-class case.</li>
+<li>Static reference evidence: recording is a foreground service with a rich live display, and recovery after interruption is an explicit user-visible flow.</li>
+<li>Engineering inference: users need the GPS state stated in words before they press start, a clear paused state, and a visible way back after interruption.</li>
+<li>Independent implementation: our Record tab states GPS readiness before start, shows time, distance, pace, heart rate (hidden when stale), climb and sample count from <code>RecordingStateCenter</code>, shows the paused and interrupted states, and asks for confirmation before discard. Workout step guidance (current step, time or distance left, next step) is our own feature. Not built, and shown nowhere: lap button, audio announcements, live link sharing, turn-by-turn, auto-pause indicator, an add-sensor shortcut on the screen (sensors are reached through the classic tools screen).</li>
+</ul>
+<h3>Activity-type taxonomy</h3>
+<ul>
+<li>Directly observed: about 55 activity types have display names, from running, riding and walking variants (trail run, gravel ride, mountain bike ride, e-bike, handcycle, virtual versions) to water, winter, racket, gym and studio sports.</li>
+<li>Static reference evidence: types are a flat list with specialised variants of the core sports, and a few sports have their own naming hints and share wording.</li>
+<li>Engineering inference: a small core with a way to add sports later is enough for our scope.</li>
+<li>Independent implementation: twelve sports today in <code>core-domain</code> (run, trail run, indoor run, ride, gravel ride, mountain bike, e-bike, indoor ride, walk, hike, workout, other), added by FEAT-008 with a schema v12 migration (<code>docs/algorithms/sport-taxonomy.md</code>). Water, winter, racket and gym sports from the reference list are not built.</li>
+</ul>
+<h3>Permissions and health data</h3>
+<ul>
+<li>Directly observed: the manifest requests fine and coarse location, foreground service location, activity recognition, Bluetooth scan and connect, notifications, camera, microphone, contacts, media access, billing and advertising identifiers. It reads many Health Connect record types (steps, sleep, resting heart rate, heart-rate variability, respiratory rate, skin temperature, VO2 max, weight, active calories) and writes exercise, distance and calories.</li>
+<li>Engineering inference: much of this serves social, media and commercial features we do not have.</li>
+<li>Independent implementation: we request only location, foreground service location, notifications, Bluetooth scan and connect, and Health Connect write permissions for exercise, distance and heart rate. We do not request contacts, camera, microphone, media or advertising identifiers.</li>
+</ul>
+<h3>Progress and training intelligence</h3>
+<ul>
+<li>Directly observed: resource names show a fitness trend view with selectable time ranges (one, two, three and six months, one year, two years), fitness level headings, personal records on the profile, best-effort detail screens and goal screens.</li>
+<li>Static reference evidence: trend views over time ranges and best efforts are central to the analysis area.</li>
+<li>Public documentation: the models we use are published: Banister impulse-response, exponentially weighted training load, Edwards zone-weighted TRIMP, session RPE, critical power and speed. See <code>docs/algorithms/</code>.</li>
+<li>Independent implementation: <code>core-analytics</code> implements those models with golden tests. The Today and Training tabs show weekly totals, goal progress and plan adherence. The Training tab opens Insights with acute and chronic load, balance, monotony, strain, personal bests and critical speed as numbers with explicit insufficiency states. A load history chart and a time-in-zone chart are not built (OI-137).</li>
+</ul>
+<h2>What this study did not establish</h2>
+<ul>
+<li>How any screen looks or feels, how fast it is, or how reliable recovery is in practice. Those need a running app and were out of reach.</li>
+<li>Any server behaviour, data model or algorithm of the reference. None were observed and none were assumed.</li>
+<li>Whether the reference&#x27;s behaviour is better than ours on any measure.</li>
+</ul>
+<h2>Provenance</h2>
+<ul>
+<li>The reference was used for orientation (what areas exist, how many top-level destinations, what a recording screen needs to say). No source text was used. Every design choice above is recorded as our own.</li>
+<li>If the owner supplies further reference material, add findings here with an evidence label and a date, and keep unpacked files outside the repository.</li>
+</ul></main></body></html>

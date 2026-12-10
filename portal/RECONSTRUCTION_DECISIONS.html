@@ -4,16 +4,16 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <tr><td>Decision</td><td>Rationale</td><td>Consequence/status</td></tr>
 <tr><td>Independent identity `com.recoveredfitness.app`</td><td>Avoid impersonation and package/signature collision</td><td>intentional incompatibility with reference accounts/deep links</td></tr>
 <tr><td>Kotlin multi-module architecture</td><td>Maintainable native Android plus pure JVM verification</td><td>implemented</td></tr>
-<tr><td>Programmatic Views rather than immediate Compose migration</td><td>Prioritize correctness mechanisms and avoid broad UI rewrite during schema stabilization</td><td>functional UI; production design remains partial</td></tr>
-<tr><td>SQLiteOpenHelper rather than immediate Room migration</td><td>Explicit transactions/migrations during rapid schema evolution</td><td>schema v8 implemented; Room remains future candidate</td></tr>
+<tr><td>Compose UI (replaced the programmatic Views in FEAT-006 and FEAT-008)</td><td>State-driven screens with testable view models once state contracts stabilized</td><td>implemented; device and accessibility acceptance pending</td></tr>
+<tr><td>SQLiteOpenHelper rather than immediate Room migration</td><td>Explicit transactions/migrations during rapid schema evolution</td><td>schema v14 implemented; Room remains future candidate</td></tr>
 <tr><td>Incremental recording rows</td><td>Eliminate whole-session JSON write amplification</td><td>implemented/tested/benchmarked</td></tr>
 <tr><td>Dual wall/monotonic time</td><td>Wall time for user timestamps, monotonic elapsed realtime for pause arithmetic</td><td>implemented/tested</td></tr>
 <tr><td>Sport-specific calculation policies</td><td>One threshold is inappropriate for walk/run/ride</td><td>implemented; field calibration pending</td></tr>
 <tr><td>Platform `LocationManager`</td><td>No proprietary SDK/credential dependency</td><td>accuracy differs from fused commercial implementations; runtime validation pending</td></tr>
-<tr><td>osmdroid/OpenStreetMap</td><td>Maintained open renderer without proprietary map SDK credentials</td><td>implemented; online tiles disabled by default for privacy; offline packaging pending</td></tr>
-<tr><td>GPX/TCX first, FIT deferred</td><td>XML formats implementable now; FIT requires licensing/specification review</td><td>FIT externally blocked pending owner ADR</td></tr>
+<tr><td>MapLibre Native (ADR 0013)</td><td>Maintained open renderer without proprietary map SDK credentials</td><td>implemented; online tiles disabled by default for privacy; offline packaging pending</td></tr>
+<tr><td>GPX/TCX first, FIT as an independent subset (ADR 0011)</td><td>The Garmin SDK is not used; the FIT codec is written from public format knowledge</td><td>implemented against own vectors; owner review of ADR 0011 and real file tests pending</td></tr>
 <tr><td>Official BLE/Health Connect APIs</td><td>Standards-based integration without proprietary backend access</td><td>implemented; hardware/provider acceptance pending</td></tr>
-<tr><td>Owner-controlled reference sync only</td><td>Offline-first privacy and no proprietary backend contact</td><td>local contract service/tests implemented; production sync externally blocked</td></tr>
+<tr><td>Owner-controlled sync only: contract-test `reference-server/` and the persistent `backend/` (ADR 0010, 0014)</td><td>Offline-first privacy and no proprietary backend contact</td><td>backend implemented and tested on PostgreSQL; production deployment awaits owner decision</td></tr>
 <tr><td>Disable backup and cleartext</td><td>Precise location/health data are sensitive</td><td>static hardening implemented</td></tr>
 <tr><td>No analytics/social/community fakes</td><td>Backend-dependent features must not be misrepresented</td><td>social/clubs/challenges outside current scope</td></tr>
 </table></main></body></html>

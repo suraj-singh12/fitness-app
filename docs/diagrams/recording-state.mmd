@@ -1,10 +1,15 @@
 stateDiagram-v2
   [*] --> IDLE
-  IDLE --> RECORDING: Start(type)
-  STOPPED --> RECORDING: Start(type)
-  RECORDING --> PAUSED: Pause(wall, monotonic)
-  PAUSED --> RECORDING: Resume(wall, monotonic)
-  RECORDING --> STOPPED: Stop finalizes or discard
-  PAUSED --> STOPPED: Stop finalizes or discard
-  RECORDING --> RECORDING: Accepted location sample
+  IDLE --> RECORDING: Start(type, wall, monotonic, boot id) opens segment 0
+  STOPPED --> RECORDING: Start(type, wall, monotonic, boot id)
+  RECORDING --> PAUSED: Pause(type MANUAL or AUTO) closes segment, opens pause interval
+  PAUSED --> RECORDING: Resume closes pause interval, opens segment, adds break
+  RECORDING --> RECORDING: Accepted sample moves anchor, O(1) live metrics
+  RECORDING --> RECORDING: Restore after restart adds SYSTEM pause, discontinuity and break
+  PAUSED --> PAUSED: Restore after restart keeps pause, rebases clock after reboot
+  RECORDING --> STOPPED: Stop closes segment, finalize in one transaction
+  PAUSED --> STOPPED: Stop closes pause interval, finalize in one transaction
+  RECORDING --> STOPPED: Discard needs explicit confirmation
+  PAUSED --> STOPPED: Discard needs explicit confirmation
+  PAUSED --> PAUSED: Location samples ignored
   STOPPED --> [*]

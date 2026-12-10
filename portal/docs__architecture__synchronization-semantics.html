@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/architecture/synchronization-semantics.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a><a href="docs__adr__0010-backend-stack.html">docs/adr/0010-backend-stack.md</a><a href="docs__adr__0011-fit-independent-subset.html">docs/adr/0011-fit-independent-subset.md</a><a href="docs__adr__0012-backup-encryption-and-token-storage.html">docs/adr/0012-backup-encryption-and-token-storage.md</a><a href="docs__adr__0013-maplibre-renderer.html">docs/adr/0013-maplibre-renderer.md</a><a href="docs__adr__0014-document-sync.html">docs/adr/0014-document-sync.md</a><a href="docs__adr__0015-account-scoped-sync-ownership.html">docs/adr/0015-account-scoped-sync-ownership.md</a><a href="docs__adr__0016-local-database-encryption.html">docs/adr/0016-local-database-encryption.md</a><a href="docs__algorithms__activity-calculations.html">docs/algorithms/activity-calculations.md</a><a href="docs__algorithms__plan-calendar.html">docs/algorithms/plan-calendar.md</a><a href="docs__algorithms__sport-taxonomy.html">docs/algorithms/sport-taxonomy.md</a><a href="docs__algorithms__training-analytics.html">docs/algorithms/training-analytics.md</a><a href="docs__api__README.html">docs/api/README.md</a><a href="docs__architecture__canonical-data-model.html">docs/architecture/canonical-data-model.md</a><a href="docs__architecture__data-architecture.html">docs/architecture/data-architecture.md</a><a href="docs__architecture__interface-documentation.html">docs/architecture/interface-documentation.md</a></nav><main><h1>Synchronization semantics</h1>
+<p>Contract: <code>docs/api/openapi.yaml</code>. Rationale: ADR 0008, 0014, 0015.</p>
+<h2>Ownership and isolation</h2>
+<table>
+<tr><td>Data</td><td>Owner</td><td>Uploaded when</td></tr>
+<tr><td>Activity with no `sync_membership` row</td><td>this device only (local-only)</td><td>the user confirms the consent dialog, or never</td></tr>
+<tr><td>Activity recorded while signed in with sync on</td><td>the signed in account (`NEW_WHILE_SYNCING`)</td><td>queued when saved</td></tr>
+<tr><td>Activity pulled from the feed</td><td>the account that sent it (`PULLED`)</td><td>already on the server; later edits and deletes are queued for that account only</td></tr>
+<tr><td>Workouts, plans, goal, profile</td><td>the device; sent to the signed in account</td><td>edited after sign in, or included in the consent dialog</td></tr>
+</table>
+<p>The queue (<code>sync_outbox</code>), known versions (<code>sync_versions</code>) and cursors (<code>sync_state</code>) are keyed by scope = hash of server address and email. Only the current scope is read or written. A feed entry (edit or delete) for an activity that has no membership in the current scope never changes it.</p>
+<h2>Flows</h2>
+<ul>
+<li>**First sign in or switch**: authenticate on a candidate session, then swap tokens, switch scope, end the old session. Local activities are offered, not uploaded.</li>
+<li>**Cancel or failure**: the offer can be declined; a failed or interrupted sign in changes nothing.</li>
+<li>**Sign out**: see ADR 0015. Local activities are kept unless the user also removes acknowledged ones.</li>
+<li>**Delete synchronized data**: server turns activities and documents into tombstones with new revisions (other devices learn of it), erases streams and content, blanks the profile, keeps account and sessions. The device keeps its copies as local-only and the scope starts from empty bookkeeping.</li>
+<li>**Delete account**: server deletes everything and all sessions. The device drops the account&#x27;s bookkeeping, keeps copies as local-only unless removal was chosen.</li>
+<li>Deleting a local-only activity, or one that belongs to another account, sends nothing to the signed in account.</li>
+</ul>
+<h2>Idempotency</h2>
+<p>Every change has a stable id and a version. The server answers a repeated change with <code>DUPLICATE</code>. The outbox keeps one oldest unfinished entry per activity, in order. A completed entry is deleted, a repeated sync run therefore sends nothing. Membership and versions are per scope, so returning to an account does not upload again.</p>
+<h2>Error classification</h2>
+<table>
+<tr><td>Kind</td><td>Source</td><td>Handling</td></tr>
+<tr><td>NETWORK</td><td>`IOException`</td><td>retry with backoff, jitter, budget</td></tr>
+<tr><td>TIMEOUT</td><td>`SocketTimeoutException`, HTTP 408</td><td>same</td></tr>
+<tr><td>UNAUTHORIZED</td><td>HTTP 401</td><td>refresh once (single flight), else `AUTH_REQUIRED`; entries stay queued</td></tr>
+<tr><td>FORBIDDEN</td><td>HTTP 403</td><td>a proxy or gateway may answer it, so the batch is retried with backoff `RetryPolicy.refusalAttempts` (3) times, then every entry moves to FAILED (wrong server, route or permission)</td></tr>
+<tr><td>NOT_FOUND</td><td>HTTP 404</td><td>same as 403</td></tr>
+<tr><td>CONFLICT</td><td>HTTP 409</td><td>terminal at once for the whole request: entries move to FAILED, no retry</td></tr>
+<tr><td>RATE_LIMITED</td><td>HTTP 429</td><td>retry; `Retry-After` (seconds or HTTP date) is a minimum delay, at most 6 h</td></tr>
+<tr><td>SERVER</td><td>HTTP 5xx, unreadable response</td><td>retry with backoff, jitter, budget</td></tr>
+<tr><td>VALIDATION</td><td>other 4xx (400, 413, 422) and `REJECTED` results</td><td>the one change moves to FAILED; the others in the batch continue</td></tr>
+</table>
+<h2>Backoff, budget and terminal state</h2>
+<p><code>RetryPolicy</code>: delay = <code>30 s * 2^(attempt-1)</code>, capped at 64 min, spread by +/- 20 percent. Budget: 8 attempts per entry. At the budget the entry becomes FAILED with the classified reason (<code>[SERVER] gave up after 8 attempts: ...</code>). A FAILED entry blocks later changes of the same activity so order is preserved. The Sync section shows pending and failed counts and the reasons; **Retry failed** gives all failed entries a fresh budget and runs a sync; **Discard failed** removes them (activities stay on the device).</p>
+<p>The WorkManager worker returns <code>retry</code> for an offline outcome at most 4 times (<code>SyncWorker.MAX_WORKER_ATTEMPTS = 5</code>) and then <code>failure</code>. Entries keep their own budgets and next-attempt times; the next change, app start or Sync now resumes. AUTH_REQUIRED and terminal failures return <code>success</code> and wait for the user.</p>
+<h2>Not covered</h2>
+<ul>
+<li>Session RPE and laps are stored locally (schema v12) but are not in the sync contract (OI-155). The activity DTO has no field for them and the backend rejects unknown content hashes, so adding them is a contract version change.</li>
+<li>Documents are not owned per account (OI-154).</li>
+<li>The retry kinds, the 8-attempt budget, jitter, Retry-After and the 403/404 retry above apply to the activity outbox only. <code>DocumentSyncEngine</code> (workouts, plans, goal, profile) reports a retryable failure as <code>OFFLINE_RETRY</code> without a kind, budget or Retry-After, bounded only by the worker&#x27;s five runs (OI-160).</li>
+</ul></main></body></html>

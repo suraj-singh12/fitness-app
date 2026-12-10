@@ -1,16 +1,23 @@
 flowchart TB
-  UI[Android Views UI] -->|intents/observes| RS[RecordingService]
+  UI[Compose UI: AppActivity, AppShell, view models] -->|intents / observes| RS[RecordingService]
   RS --> RSM[RecordingStateMachine]
-  RS --> DB[(SQLite schema v8)]
+  RS --> RW[RecordingWorker persistence thread]
+  RW --> DB[(SQLite schema v14)]
   RS --> LOC[LocationManager GPS/network]
-  UI --> MAP[osmdroid MapView]
-  UI --> BLE[BleHeartRateClient]
+  RS --> SC[RecordingStateCenter]
+  SC --> UI
+  UI --> MAP[MapLibre MapView]
+  UI --> BLE[BleHeartRateClient and LiveSensorHub]
   UI --> HC[HealthConnectManager]
-  UI --> SYNC[Manual reference sync]
+  UI --> ANA[core-analytics insights]
   RSM --> CALC[ActivityCalculator]
   CALC --> DB
-  BLE --> HRP[HeartRateMeasurementParser]
-  HRP --> DB
-  SYNC --> QUEUE[UploadQueue]
-  QUEUE --> REF[Owner-controlled reference server]
-  EXP[GPX/TCX codecs] --> DB
+  BLE --> PARSE[core-sensors parsers]
+  PARSE --> DB
+  DB --> OUT[sync_outbox scoped per account and server]
+  OUT --> WM[WorkManager SyncWorker]
+  WM --> ENG[SyncEngine and DocumentSyncEngine]
+  ENG --> TV[TokenVault Keystore]
+  ENG -->|HTTPS| BE[backend: Ktor and PostgreSQL]
+  EXP[GPX/TCX/FIT codecs, privacy zones, full export] --> DB
+  REF[reference-server: contract tests only] -.-> ENG

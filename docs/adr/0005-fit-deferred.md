@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by ADR 0011 (independent minimal implementation after licence review)
 
 ## Decision
 

@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>docs/adr/0010-backend-stack.md</title><style>
+body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br><a href="START_HERE.html">START_HERE.md</a><a href="FEATURE_MATRIX.html">FEATURE_MATRIX.md</a><a href="OUTSTANDING_ISSUES.html">OUTSTANDING_ISSUES.md</a><a href="RECOVERY_STATE.html">RECOVERY_STATE.md</a><a href="RECONSTRUCTION_DECISIONS.html">RECONSTRUCTION_DECISIONS.md</a><a href="MASTER_PROJECT_HANDOFF.html">MASTER_PROJECT_HANDOFF.md</a><a href="docs__adr__0001-independent-application-identity.html">docs/adr/0001-independent-application-identity.md</a><a href="docs__adr__0002-offline-first-local-data.html">docs/adr/0002-offline-first-local-data.md</a><a href="docs__adr__0003-pure-core-modules.html">docs/adr/0003-pure-core-modules.md</a><a href="docs__adr__0004-map-renderer-privacy.html">docs/adr/0004-map-renderer-privacy.md</a><a href="docs__adr__0005-fit-deferred.html">docs/adr/0005-fit-deferred.md</a><a href="docs__adr__0006-time-semantics-and-recording-segments.html">docs/adr/0006-time-semantics-and-recording-segments.md</a><a href="docs__adr__0007-shared-analytics-module.html">docs/adr/0007-shared-analytics-module.md</a><a href="docs__adr__0008-sync-protocol-and-conflict-resolution.html">docs/adr/0008-sync-protocol-and-conflict-resolution.md</a><a href="docs__adr__0009-identifier-scheme.html">docs/adr/0009-identifier-scheme.md</a></nav><main><h1>ADR 0010: Backend stack</h1>
+<h2>Status</h2>
+<p>Accepted</p>
+<h2>Context</h2>
+<p>Stage 8 needs a persistent backend that implements the sync contract from ADR 0008 and 0009 and replaces <code>reference-server</code> as the real service. The owner runs it themselves, so operational simplicity matters more than horizontal scale. The contract code (<code>core-sync</code>) is Kotlin on the JVM.</p>
+<h2>Decision</h2>
+<p>A single deployable (modular monolith) in the Gradle module <code>backend</code>, written in Kotlin.</p>
+<table>
+<tr><td>Concern</td><td>Choice</td><td>Reason</td></tr>
+<tr><td>HTTP</td><td>Ktor 2.3 on Netty</td><td>Kotlin native, small, no reflection-heavy container</td></tr>
+<tr><td>Database</td><td>PostgreSQL 16 through plain JDBC and HikariCP</td><td>SQL stays explicit and reviewable; no ORM mapping layer for a small schema</td></tr>
+<tr><td>Migrations</td><td>Flyway (`db/migration/V*.sql`)</td><td>Matches the repository rule that schema changes need explicit migrations</td></tr>
+<tr><td>Password hashing</td><td>bcrypt (`at.favre.lib:bcrypt`), cost 12 by default</td><td>Mature, memory-light enough for small hosts. Argon2id is stronger against GPUs but needs a native library; revisit if deployment targets allow it. Passwords are limited to 72 bytes because bcrypt ignores the rest</td></tr>
+<tr><td>Sessions</td><td>Opaque random 256-bit access and refresh tokens, stored only as SHA-256 digests, with revocation</td><td>A database lookup per request is acceptable at this scale and allows immediate revocation, which stateless JWTs do not</td></tr>
+<tr><td>Refresh</td><td>Rotation on every use. A reused (already rotated) refresh token revokes the session</td><td>Detects stolen refresh tokens</td></tr>
+<tr><td>Conflict logic</td><td>`core-sync` `ConflictResolver` called unchanged</td><td>One implementation shared with tests and clients</td></tr>
+<tr><td>Contract tests</td><td>`reference-server` stays as a small in-memory fixture</td><td>Cheap tests for clients that need no database</td></tr>
+</table>
+<p>Data model choices:</p>
+<ul>
+<li>Every owned table has <code>user_id</code> in its primary key and every query filters on it. Another account&#x27;s resource ids therefore resolve to 404, never 403, so existence is not disclosed.</li>
+<li>Activities keep queryable columns plus a <code>doc</code> JSON column holding the contract JSON without streams, so the codec in <code>core-sync</code> stays the single mapping. Streams are stored as <code>bigint[]</code> and <code>double precision[]</code> per kind (JSON null becomes SQL NULL).</li>
+<li>Per-user revisions come from <code>sync_counters</code>. A push locks that row, so a user&#x27;s pushes are serial and revisions have no gaps. Different users never block each other.</li>
+<li>Deleting turns the row into a tombstone and erases name, notes, document and streams. Tombstones are kept forever for now. ADR 0008 allows pruning after 90 days, but a prune job and the full-resync signal are not built (see OI-126).</li>
+<li>Goals, workouts and plans are named JSON documents in one table (<code>user_documents</code>). They are not synchronised through the change feed yet.</li>
+</ul>
+<p>Operational choices: configuration only through environment variables, structured JSON logs that contain method, templated path, status, duration and user id and never headers, query strings or bodies, in-memory rate limiting per process (auth endpoints per client address, other endpoints per user), request size limits (64 KiB default, 20 MiB for sync).</p>
+<h2>Consequences</h2>
+<ul>
+<li>Rate limiting is per process, so running several instances multiplies the limits. Use a single instance or add a proxy limit.</li>
+<li>bcrypt truncation is mitigated by the length check, not removed.</li>
+<li>Registration reveals whether an email exists (409). This is accepted for a self-hosted single-owner system and is rate limited.</li>
+<li>Email verification, password reset and multi-factor authentication do not exist.</li>
+</ul></main></body></html>
