@@ -4,11 +4,13 @@ This is the current-state entry point. Read it after `README.md` and `START_HERE
 
 ## Product continuation tracker
 
+For the native Focused Performance candidate, use [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22) and the [offline review](evidence/focused-performance-native/README.md). PR #22 depends on the engineering work in draft PR #17. Keep both PRs open through the owner acceptance gate.
+
 The Focused Performance native branch is stacked on PR #17 at `8a3d4ee30629f19059275863f53ac2b44d0b8374` and uses the [approved R5 design](https://github.com/suraj-singh12/fitness-app/tree/2462b970f01775b22c1ef07163cd5c883a9f9071/design/focused-performance). See [native implementation and acceptance](docs/design/focused-performance-native.md) for scope and evidence. [#21](https://github.com/suraj-singh12/fitness-app/issues/21) remains the owner acceptance gate.
 
-Resume from [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch `codex/product-continuation`, targeting `product/integration`. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c` recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.
+The engineering baseline is [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch `codex/product-continuation`, targeting `product/integration`. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c` recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.
 
-The bounded pre-acceptance candidate is `1b5e912e2e7679e674f2821ba65175969d208f7b`. [Final verification](docs/verification/final-verification.md) records checks and [artifact checksums](docs/verification/artifact-checksums.md) records the staged files and private delivery blocker. The prior candidate `58f863f40db864a94af3e907953c7b1b876a24e3` passed 570 tests and 114 backend HTTP checks. Its staged packages and private draft release were preserved.
+The earlier bounded pre-acceptance candidate was `1b5e912e2e7679e674f2821ba65175969d208f7b`. [Final verification](docs/verification/final-verification.md) records checks and [artifact checksums](docs/verification/artifact-checksums.md) records the staged files and private delivery blocker. The prior candidate `58f863f40db864a94af3e907953c7b1b876a24e3` passed 570 tests and 114 backend HTTP checks. Its staged packages and private draft release were preserved.
 
 | Work | Current implementation |
 |---|---|

@@ -1,5 +1,7 @@
 # Evidence index
 
+The [Focused Performance native candidate report](../design/focused-performance-native.md) records the later Android implementation and evidence for issues #19 and #20.
+
 Every piece of verification evidence in the repository, with what it proves and what it does not. Statuses use the six classes of `final-verification.md`. Nothing here is device evidence. No device evidence exists.
 
 | Evidence | Location | What it shows | Class | Limits |
