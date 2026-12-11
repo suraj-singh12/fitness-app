@@ -38,6 +38,18 @@ class GradeAdjustedPaceTest {
         assertTrue(result.quality.coverage in 0.8..1.0)
     }
 
+    @Test fun stationaryDriftCannotProduceAnEstimatedRunningPace() {
+        val points = (0..150).map { i ->
+            val angle = i * kotlin.math.PI / 3
+            GeoPoint(i * 1000L, 2 * kotlin.math.sin(angle) / 111195, 2 * kotlin.math.cos(angle) / 111195, 100.0, 5f)
+        }
+        fun activity(method: String) = InsightInput("drift", null, ActivityType.RUN, 0, 150_000, 150_000, null, false,
+            emptyList(), { points }, { emptyList() }, { emptyList() },
+            com.recoveredfitness.core.domain.CalculationProvenance(method, emptyMap(), "synthetic"))
+        assertEquals(500.0, (GradeAdjustedPace.estimate(activity("activity-calc/2")) as Metric.Value).value, 0.1)
+        assertTrue(GradeAdjustedPace.estimate(activity("activity-calc/3")) is Metric.Insufficient)
+    }
+
     @Test fun insufficientElevationAndUnsupportedSportsHaveNoEstimate() {
         assertTrue(GradeAdjustedPace.estimate(run(0.10, missing = true)) is Metric.Insufficient)
         assertTrue(GradeAdjustedPace.estimate(run(0.45)) is Metric.Insufficient)

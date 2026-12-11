@@ -75,8 +75,13 @@ class ActivityAccumulator(private val policy: CalculationPolicy, private val ret
     private val trajectory = Trajectory(policy)
     private var lastIntervalMillis: Long? = null
     private var filteredAltitude: Double? = null
-    private var legacySpeed: Double? = null
-    val liveSpeedMetersPerSecond: Double? get() = if (policy.adaptive) trajectory.liveSpeed else legacySpeed
+    /** Unsmooth interval values for saved analysis. A segment start has no velocity. */
+    var intervalSpeedMetersPerSecond: Double? = null
+        private set
+    var intervalDistanceMeters = 0.0
+        private set
+    val analysisAltitudeMeters: Double? get() = filteredAltitude
+    val liveSpeedMetersPerSecond: Double? get() = if (policy.adaptive) trajectory.liveSpeed else intervalSpeedMetersPerSecond
 
     var startsNewTrackSegment = false
         private set
@@ -111,7 +116,8 @@ class ActivityAccumulator(private val policy: CalculationPolicy, private val ret
         if (prior == null || startsNewTrackSegment) {
             if (prior != null) trackBreaks = trackBreaks.add(acceptedCount - 1)
             trajectory.restart(point)
-            legacySpeed = null
+            intervalSpeedMetersPerSecond = null
+            intervalDistanceMeters = 0.0
             referenceAltitude = point.altitudeMeters
             filteredAltitude = point.altitudeMeters
             lastIntervalMillis = null
@@ -140,7 +146,8 @@ class ActivityAccumulator(private val policy: CalculationPolicy, private val ret
         val segmentDistance = step?.distance ?: chord
         val span = step?.spanMillis ?: dtMillis
         val speed = step?.speed ?: (segmentDistance / (dtMillis / 1000.0))
-        if (!policy.adaptive) legacySpeed = speed
+        intervalSpeedMetersPerSecond = speed
+        intervalDistanceMeters = segmentDistance
         val segmentStartDistance = distance
         distance += segmentDistance
         maxSpeed = max(maxSpeed, speed)

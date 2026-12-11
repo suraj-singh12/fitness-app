@@ -1,6 +1,6 @@
 # Training analytics algorithms
 
-Module: `core-analytics` (ADR 0007). Method versions: `smoothing/1`, `stationary/1`, `best-effort/1`, `zones/1`, `load/1`, `trend/1`, `physiology/1`, `critical/1`, `power/1`. The orchestration layer is `insights/3` (model-specific load trends). Gated distance, elevation gain/loss and splits are defined in `activity-calculations.md` (`activity-calc/2`); this document adds the golden verification for them.
+Module: `core-analytics` (ADR 0007). Method versions: `smoothing/1`, `stationary/1`, `best-effort/1`, `zones/1`, `load/1`, `trend/1`, `physiology/1`, `critical/1`, `power/1`. The orchestration layer is `insights/3` (model-specific load trends). Gated distance, elevation gain/loss and splits are defined in `activity-calculations.md` (v3 for new recordings, historical method for saved records); this document adds the golden verification for them.
 
 All results are `Metric<T>`: `Value(value, Quality(coverage, confidence, methodVersion, notes))` or `Insufficient(reason, missing)`. Metrics are descriptive. None of them is a medical statement, a readiness score or an injury prediction. Heart rate, power, RPE and calories are never estimated when absent.
 
@@ -72,7 +72,7 @@ Critical speed (2-parameter distance-time model): d = CS x t + D', ordinary leas
 
 ## Grade-adjusted pace (GAP)
 
-`gap-minetti/1` estimates flat-equivalent pace in seconds per kilometre for outdoor runs and trail runs. For grade g = rise / horizontal metres, the running cost is C(g) = 155.4g⁵ − 30.4g⁴ − 43.3g³ + 46.3g² + 19.5g + 3.6 J/kg/m. Accumulate consecutive eligible moving edges in roughly 50 m windows (30 m minimum). Each accepted window contributes seconds × C(0) / C(g) of flat-equivalent time. Divide the sum by covered horizontal distance in kilometres. [Minetti et al., 2002](https://doi.org/10.1152/japplphysiol.01177.2001)
+New recordings use `gap-minetti/2` with the stored method’s accepted interval distance, time, filtered height and discontinuities. Historical activities retain the `gap-minetti/1` edge calculation. Both methods estimate flat-equivalent pace in seconds per kilometre for outdoor runs and trail runs. For grade g = rise / horizontal metres, the running cost is C(g) = 155.4g⁵ − 30.4g⁴ − 43.3g³ + 46.3g² + 19.5g + 3.6 J/kg/m. Accumulate consecutive eligible moving edges in roughly 50 m windows (30 m minimum). Each accepted window contributes seconds × C(0) / C(g) of flat-equivalent time. Divide the sum by covered horizontal distance in kilometres. [Minetti et al., 2002](https://doi.org/10.1152/japplphysiol.01177.2001)
 
 An edge breaks the window when it spans a recorded pause, has non-increasing or out-of-window time, exceeds the 10 s gap, fails the sport speed/accuracy gates or has missing elevation. Discard windows outside ±30% grade. A result needs at least 200 m of accepted windows and 80% of active time. Activity detail shows measured pace separately. GPS altitude, uneven surfaces and the original treadmill study limit interpretation. Device and field calibration remain pending.
 

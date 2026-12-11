@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
@@ -71,6 +72,9 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithText("Edit, export and share").performScrollTo().performClick()
         rule.onNodeWithTag("export-all").performScrollTo().assertIsDisplayed()
         capture("export-options")
+        rule.onNodeWithTag("export-all").performClick()
+        val exports = java.io.File(instrumentation.targetContext.getExternalFilesDir(null), "exports")
+        rule.waitUntil(10_000) { listOf("gpx", "tcx", "fit").all { exports.resolve("activity-$id.$it").length() > 0L } }
         rule.onNodeWithText("Back to activities").performScrollTo().performClick()
         rule.onNodeWithTag("activity-$id").assertIsDisplayed()
         capture("activities-populated")
@@ -80,6 +84,14 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithTag("tab-today").performClick()
         rule.onNodeWithText("Last 7 days").performScrollTo().assertIsDisplayed()
         capture("today-populated")
+        rule.onNodeWithTag("tab-activities").performClick()
+        rule.onNodeWithText("Add activity").performClick()
+        rule.onNodeWithTag("add-manual").performClick()
+        rule.onNodeWithTag("manual-entry").assertIsDisplayed()
+        capture("manual-entry")
+        rule.onNodeWithTag("manual-minutes").performScrollTo().performTextInput("30")
+        rule.onNodeWithTag("manual-save").performScrollTo().performClick()
+        rule.waitUntil(10_000) { app.container.activities.listActivities().any { it.manual } }
     }
 
     private fun capture(name: String, routeTag: String? = null) {
@@ -88,19 +100,23 @@ class FocusedRecordingInstrumentedTest {
         val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
         val route = routeTag?.let { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         instrumentation.waitForIdleSync()
-        val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try {
-            if (route != null) {
-                val ink = Color.rgb(7, 83, 60)
-                val xStart = (route.left.toInt() + 12).coerceAtLeast(0)
-                val xEnd = (route.right.toInt() - 12).coerceAtMost(image.width)
-                val yStart = (route.top.toInt() + 38).coerceAtLeast(0)
-                val yEnd = (route.bottom.toInt() - 38).coerceAtMost(image.height)
-                check((xStart until xEnd step 2).any { x ->
-                    (yStart until yEnd step 2).any { y -> image.getPixel(x, y) == ink }
-                }) { "The offline route was not visible in $name" }
-            }
-            directory.resolve("$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        } finally { image.recycle() }
+        // A dismissed platform dialog can still be fading over the composed detail.
+        // Read screen pixels after the route is actually painted, retaining the same ink check.
+        rule.waitUntil(5_000) {
+            val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                val visible = route == null || run {
+                    val xStart = (route.left.toInt() + 12).coerceAtLeast(0)
+                    val xEnd = (route.right.toInt() - 12).coerceAtMost(image.width)
+                    val yStart = (route.top.toInt() + 38).coerceAtLeast(0)
+                    val yEnd = (route.bottom.toInt() - 38).coerceAtMost(image.height)
+                    (xStart until xEnd step 2).any { x ->
+                        (yStart until yEnd step 2).any { y -> image.getPixel(x, y) == Color.rgb(7, 83, 60) }
+                    }
+                }
+                if (visible) directory.resolve("$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                visible
+            } finally { image.recycle() }
+        }
     }
 }

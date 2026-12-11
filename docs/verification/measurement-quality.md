@@ -22,6 +22,8 @@ The same analytic paths were run through the baseline accumulator before tuning.
 
 The initial low-pass filter applied to all fast-sampled heights undercounted the 40 m climb by 2.34 m and failed the existing independent elevation golden fixture. Restricting the filter to rapid vertical excursions restored that climb and the golden fixture without changing its tolerance.
 
+A separate 150 s stationary trace exposes a downstream false positive. The legacy grade-adjusted pace calculation interpreted the noisy chords as an approximately 500 s/km run. Version 3 produces insufficient movement for a pace estimate. Saved-chart regression coverage compares speed during acceleration with the accepted interval distance and duration.
+
 On a 2 to 4 m/s step with alternating ±0.2 m/s provider noise, v3 entered the ±0.5 m/s band in 2 s. During seconds 32 through 55 its mean absolute error was 0.053 m/s, peak error was 0.078 m/s, and peak pace error was 4.95 s/km. Its peak-to-peak range was 0.132 m/s versus 0.4 m/s for the supplied sensor. The former recorder displayed a whole-session average, whose deviation from current speed averaged 1.180 m/s in that window. The change in metric definition matters. A stopped phase, restart and temporary provider-speed loss run in the same test. The irregular sampling test checks 80 segments, reversals and 240 invalid duplicate, backward or inaccurate observations.
 
 Run `./gradlew :core-recording:test --tests '*MeasurementReplayTest'`. The individual trace rows are in the JUnit XML standard output. Other tests exercise pace/HR/power targets, checkpoint restore, version selection, sensor disconnection fallback, manual and automatic pauses, and late, partial or multi-boundary splits.

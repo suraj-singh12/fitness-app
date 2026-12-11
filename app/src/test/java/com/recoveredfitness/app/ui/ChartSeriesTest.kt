@@ -16,6 +16,19 @@ import org.junit.Test
 class ChartSeriesTest {
     private val points = (0..10).map { GeoPoint(it * 10_000L, 51.5 + it * 0.0009, 0.0, 10.0 * it, 5f, null) }
 
+    @Test fun `saved speed chart reflects validated distance during acceleration`() {
+        val positions = listOf(0, 2, 4, 8, 12).mapIndexed { index, meters ->
+            GeoPoint(index * 1000L, meters / 111194.92664, 0.0, horizontalAccuracyMeters = 1f)
+        }
+        val charts = ChartSeriesBuilder.build(positions, emptyList())
+        val speeds = charts.series.single { it.key == "speed" }.values
+        assertNull(speeds.first())
+        for (index in 1 until positions.size) {
+            val intervalKmh = (charts.distanceMeters[index] - charts.distanceMeters[index - 1]) * 3.6
+            assertEquals(intervalKmh, speeds[index]!!.toDouble(), 0.0001)
+        }
+    }
+
     @Test fun `distance grows monotonically and matches the haversine length`() {
         val c = ChartSeriesBuilder.build(points, emptyList())
         assertEquals(points.size, c.distanceMeters.size)

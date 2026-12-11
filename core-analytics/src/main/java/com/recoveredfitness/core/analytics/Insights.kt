@@ -190,7 +190,7 @@ object Insights {
             if (accumulator.add(point, index in breaks)) {
                 previous?.let {
                     val start = (it.timestampMillis - a.startedAtMillis) / 1000.0
-                    if (start >= 0) readings += Sample(start, accumulator.liveSpeedMetersPerSecond)
+                    if (start >= 0) readings += Sample(start, accumulator.intervalSpeedMetersPerSecond)
                 }
                 previous = point
             }

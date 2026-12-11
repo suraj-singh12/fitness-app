@@ -26,8 +26,8 @@ object ChartSeriesBuilder {
             val accepted = accumulator.add(point, index in breaks)
             if (accepted && accumulator.startsNewTrackSegment && index > 0) trackBreaks += index
             distance += accumulator.metrics().distanceMeters
-            speed += accumulator.liveSpeedMetersPerSecond?.takeIf { accepted }?.let { (it * 3.6).toFloat() }
-            elevation += point.altitudeMeters?.takeIf { accepted }?.toFloat()
+            speed += accumulator.intervalSpeedMetersPerSecond?.takeIf { accepted }?.let { (it * 3.6).toFloat() }
+            elevation += (if (policy.adaptive) accumulator.analysisAltitudeMeters else point.altitudeMeters)?.takeIf { accepted }?.toFloat()
         }
         val sortedHr = heartRates.sortedBy { it.first }
         val hr = points.map { p ->

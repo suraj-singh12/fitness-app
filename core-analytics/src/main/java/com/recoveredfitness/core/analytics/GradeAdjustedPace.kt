@@ -1,7 +1,7 @@
 package com.recoveredfitness.core.analytics
 
 import com.recoveredfitness.core.domain.ActivityType
-import com.recoveredfitness.core.recording.CalculationPolicy
+import com.recoveredfitness.core.recording.ActivityAccumulator
 import com.recoveredfitness.core.recording.GeoMath
 import kotlin.math.abs
 
@@ -20,7 +20,7 @@ object GradeAdjustedPace {
         if (activity.manual || activity.type.indoor || activity.type.family != ActivityType.RUN)
             return insufficient("available for outdoor runs with recorded elevation", "outdoor running track")
         if (activity.activeSec <= 0.0) return insufficient("no active time", "run duration")
-        val policy = CalculationPolicy.forActivity(activity.type)
+        val policy = activity.measurements.policy
         val pauses = activity.pauseRanges().sortedBy { it.start }
         var pause = 0
         var distance = 0.0
@@ -45,15 +45,27 @@ object GradeAdjustedPace {
         }
 
         val points = activity.points()
+        val track = if (policy.adaptive) ActivityAccumulator(policy) else null
+        val breaks = activity.measurements.breaks(points, activity.pauses)
+        var lastAccepted = points.firstOrNull()
+        lastAccepted?.let { track?.add(it) }
         var lastTimestamp = activity.startedAtMillis
         for (index in 1 until points.size) {
-            val a = points[index - 1]
             val b = points[index]
+            val a = if (track != null) lastAccepted ?: points[index - 1] else points[index - 1]
+            val altitudeA = if (track == null) a.altitudeMeters else track.analysisAltitudeMeters
+            if (track != null) {
+                if (!track.add(b, index in breaks)) continue
+                lastAccepted = b
+                if (track.startsNewTrackSegment) {
+                    finishWindow()
+                    continue
+                }
+            }
             val millis = b.timestampMillis - a.timestampMillis
             val start = (a.timestampMillis - activity.startedAtMillis) / 1000.0
             val end = (b.timestampMillis - activity.startedAtMillis) / 1000.0
-            val altitudeA = a.altitudeMeters
-            val altitudeB = b.altitudeMeters
+            val altitudeB = if (track == null) b.altitudeMeters else track.analysisAltitudeMeters
             if (a.timestampMillis < lastTimestamp || millis !in 1..MAX_GAP_MILLIS || end > activity.elapsedSec) {
                 finishWindow()
                 continue
@@ -67,9 +79,9 @@ object GradeAdjustedPace {
                 finishWindow()
                 continue
             }
-            val meters = GeoMath.distanceMeters(a, b)
-            val seconds = millis / 1000.0
-            val speed = meters / seconds
+            val meters = track?.intervalDistanceMeters ?: GeoMath.distanceMeters(a, b)
+            val speed = track?.intervalSpeedMetersPerSecond ?: (meters * 1000.0 / millis)
+            val seconds = if (speed > 0.0) meters / speed else 0.0
             if (speed < policy.movingSpeedThresholdMetersPerSecond || speed > policy.maximumPlausibleSpeedMetersPerSecond) {
                 finishWindow()
                 continue
@@ -84,7 +96,7 @@ object GradeAdjustedPace {
         if (coveredMeters < MIN_TOTAL_METERS || coverage < MIN_COVERAGE)
             return insufficient("needs at least 200 m and elevation for 80% of active time", "usable GPS and elevation")
         return Metric.Value(flatSeconds * 1000.0 / coveredMeters,
-            Quality(coverage, confidenceFromCoverage(coverage), VERSION, listOf("Terrain estimate from the recorded elevation. Actual pace is unchanged.")))
+            Quality(coverage, confidenceFromCoverage(coverage), if (policy.adaptive) "gap-minetti/2" else VERSION, listOf("Terrain estimate from the recorded elevation. Actual pace is unchanged.")))
     }
 
     private fun runningCost(grade: Double): Double =
