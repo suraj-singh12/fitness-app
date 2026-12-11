@@ -1,50 +1,26 @@
 # Activity calculation algorithms
 
-## Inputs and validation
+## Measurement contract
 
-`ActivityCalculator` consumes ordered `GeoPoint` observations containing epoch timestamp, latitude, longitude and optional altitude, horizontal accuracy and sensor speed. Domain construction rejects non-finite values, impossible coordinates, negative accuracy/speed and negative timestamps. Calculation additionally rejects duplicate or non-increasing timestamps, accuracy worse than the sport policy limit, and movement implying implausible speed since the last accepted sample.
+New GPS recordings use `activity-calc/3`. The Android adapter takes a copy of each fix and the single recording worker makes the state transitions. The worker checks coordinate ranges, chronological order, location quality and sport-specific plausibility before a point reaches production checkpoint storage. No rejected coordinates or sensor diagnostics are added to the database. The input hash covers accepted source observations and manual or recovery boundary indices. The existing timing envelope pins the method for an unfinished recording. A checkpoint without the version completes with v2. Historical summaries stay as originally saved.
 
-## Sport policy
+### Position, distance and speed
 
-Policies are independent engineering parameters, not proprietary reproductions:
+| Input or decision | Rule |
+|---|---|
+| Freshness | Reject fixes older than 10 s or more than 2 s in the future. Android elapsed-realtime timestamps, when supplied, must advance within the boot. Validate the epoch time for storage and exchange. |
+| Horizontal quality | Reject accuracy over 50 m. Mark accuracy over 20 m or missing as degraded at ingestion. Geodesic distance uses haversine on a 6,371,000 m sphere, including antimeridian handling. |
+| Motion plausibility | Sport ceilings in m/s are 12 for walk/hike, 15 for run, 45 for ride and 35 otherwise. Moving thresholds are respectively 0.35, 0.5, 1.0 and 0.5. |
+| Position-only motion | Keep an anchor until displacement resolves against the larger endpoint uncertainty (capped at 20 m). Once motion resolves, a positive directional dot product and sport-appropriate speed allow subsequent small steps. This limits delay on slow straight movement without averaging away a supported corner. |
+| Provider velocity | Accept finite nonnegative speed. When reported, Android speed uncertainty must be within the greater of 0.6 m/s or 25% of the speed. The trajectory also checks disagreement against the endpoint displacement and time interval. With two plausible moving velocity observations, use their trapezoidal distance estimate only for a disagreement greater than 0.5 m/s and within positional uncertainty. |
+| Signal loss | A gap longer than five recent sampling intervals and longer than 10 s with horizontal accuracy (60 s without it) resets position and altitude anchors. A prior observed interval is required to infer an outage. Missing time stays in elapsed and active recording time. No distance or moving time is inferred over the gap. |
+| Live display | The estimate uses a time-weighted exponential response with a 1.8 s time constant. This smooths speed separately from accumulated distance. The recorder and workout guidance prefer a recent sport-compatible running footpod or cycling wheel speed within the sport limit (5 s expiry). Otherwise they use the fresh track estimate (10 s expiry). Unresolved pace is unavailable. Wheel speed depends on wheel calibration. |
+| Explicit pause | Preserve the pending break until a valid point is accepted. Auto-pause uses its own transient motion evidence and existing sport hysteresis, including while auto-paused. A manual pause still requires explicit Resume. A missing observation cannot advance an auto-pause timer. |
+| Height | Android altitude with reported vertical uncertainty greater than 10 m is withheld. The climb accumulator uses a 2 m deadband. Rapid altitude changes above 1 m/s at intervals below 8 s receive a 2.5 s low-pass response. Slower coherent climbs use measured height directly. Missing altitude and breaks reset the reference in v3. |
+| Time and rates | Monotonic segments and typed pauses supply elapsed and active recording durations at save. Moving duration uses the resolved track and is bounded by active time. Moving averages exclude nonmoving time. The track maximum is an accepted interval estimate. No calorie or physiological estimate is generated from location alone. |
+| Consumers | Live distance, workout progression, laps and saved splits share the accumulator. Charts, best efforts and speed-stream analytics select the saved method. Cartography breaks the line at discontinuities. Exchange uses stored summaries and split/lap records, with v3 cumulative distance for positioned stream records and separate GPX/TCX track sections at detected breaks. |
 
-| Sport | Maximum plausible speed | Moving threshold |
-|---|---:|---:|
-| Walk/hike | 12 m/s | 0.35 m/s |
-| Run | 15 m/s | 0.50 m/s |
-| Ride | 45 m/s | 1.00 m/s |
-| Other | 35 m/s | 0.50 m/s |
-
-One global threshold is deliberately not used for all sports. These values are conservative implementation choices and require field calibration before production acceptance.
-
-## Geographic distance
-
-Distance uses the haversine spherical-earth approximation with radius 6,371,000 m. Longitude differences are normalized across the antimeridian using `((b-a)+540)%360-180`. This avoids artificial large jumps at ±180°. Spherical error is small for consumer activity distances but is not ellipsoidal geodesy.
-
-## Incremental evaluation
-
-`ActivityAccumulator` implements all rules below one point at a time. `ActivityCalculator.calculate` feeds it a whole list, and the recording state machine feeds it each accepted sample, so live and final numbers come from the same code. Adding a point costs O(1) apart from emitting completed splits. A test compares the live result with the batch result on a 3,000 point noisy track with pauses.
-
-## Time during recording
-
-Elapsed, active and paused recording time come from monotonic segments and typed pause intervals, not from sample timestamps (ADR 0006). The metrics below are calculated from sample timestamps.
-
-## Duration, speed and pace
-
-- Elapsed duration: last accepted timestamp minus first accepted timestamp.
-- Pause duration: supplied pause-boundary indices remove elapsed time across explicit pause/resume breaks.
-- Active duration: elapsed minus pause duration, clamped at zero.
-- Moving duration: non-pause segment time whose segment speed meets the sport moving threshold.
-- Average speed: distance divided by elapsed time when positive.
-- Average moving speed: distance divided by moving time when positive.
-- Pace: inverse moving speed in seconds per kilometre; unavailable when speed is zero.
-- Maximum speed: maximum finite accepted segment speed.
-
-Segment speed is not sensor speed. Sensor speed is preserved as an observation but calculations remain explainable from position/time.
-
-## Elevation
-
-Gain/loss uses a 2 m noise band. The reference altitude restarts at a pause boundary, so an altitude change while paused or across an interruption is not counted. Altitude movement smaller than the band does not update the reference altitude. This suppresses small GPS/barometric oscillations but can undercount rolling terrain. Missing altitude contributes neither gain nor loss.
+The algorithm does not estimate missing geometry or use a barometer. Without horizontal accuracy, small displacements carry less protection from drift. Sensor and GPS speeds can disagree, and the movement start time within an unresolved anchor interval is uncertain. The slow-motion threshold bounds how much of that interval can count as moving. Provider speed uncertainty and vertical uncertainty gate acquisition and are not retained as extra location history. Reproducibility begins at the persisted input. See the [quantitative verification](../verification/measurement-quality.md).
 
 ## Pause boundaries
 
@@ -68,7 +44,7 @@ The implementation handles empty/single-point input, duplicated timestamps, out-
 
 ## Provenance
 
-Each finalized activity stores `activity-calc/2`, the policy parameters and a SHA-256 of the input points and break indices (`ActivityProvenance`). Bump the method version when a rule changes results.
+Each new recording stores `activity-calc/3`, the policy parameters and a SHA-256 of the input points and break indices (`ActivityProvenance`). Bump the method version when a rule changes results.
 
 ## Verification
 

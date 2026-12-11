@@ -159,9 +159,21 @@ jobs:
             fi
             adb shell pm clear "$pkg"
           fi
+          adb shell svc wifi disable
+          adb shell svc data disable
+          if [[ "$VIDEO_ONLY" != true ]]; then
+            adb shell pm revoke "$pkg" android.permission.ACCESS_FINE_LOCATION
+            adb shell pm revoke "$pkg" android.permission.ACCESS_COARSE_LOCATION
+            capture location-permission -e class 'com.recoveredfitness.app.ShellInstrumentedTest#locationUnavailable' -e locationCase permission
+          fi
           adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
           adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
           adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          if [[ "$VIDEO_ONLY" != true ]]; then
+            adb shell cmd location set-location-enabled false
+            capture location-provider -e class 'com.recoveredfitness.app.ShellInstrumentedTest#locationUnavailable' -e locationCase provider
+            adb shell cmd location set-location-enabled true
+          fi
           collect_screens() {
             adb shell run-as "$pkg" ls files/acceptance | tr -d '\r' | while IFS= read -r shot; do
               [[ "$shot" == *.png ]] || continue
@@ -183,7 +195,7 @@ jobs:
             wait "$video_pid" || true
           }
           start_video navigation
-          capture standard -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true || status=1
+          capture standard -e class 'com.recoveredfitness.app.ShellInstrumentedTest#fiveTabsOpen' -e captureAcceptance true || status=1
           collect_screens || status=1
           end_video
           start_video recording
@@ -211,11 +223,11 @@ jobs:
             fi
             adb shell wm size 720x1600
             adb shell cmd uimode night yes
-            capture dark -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -dark || status=1
+            capture dark -e class 'com.recoveredfitness.app.ShellInstrumentedTest#fiveTabsOpen' -e captureAcceptance true -e captureSuffix -dark || status=1
             collect_screens || status=1
             adb shell wm size 640x1440
             adb shell settings put system font_scale 2.0
-            capture large-text -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true -e captureSuffix -large || status=1
+            capture large-text -e class 'com.recoveredfitness.app.ShellInstrumentedTest#fiveTabsOpen' -e captureAcceptance true -e captureSuffix -large || status=1
             collect_screens || status=1
           fi
           exit "$status"

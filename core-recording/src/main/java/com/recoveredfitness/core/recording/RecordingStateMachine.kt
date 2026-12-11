@@ -52,7 +52,8 @@ data class RecordingSnapshot(
     val bootId: String? = null,
     /** Last event or sample seen, used to bound the gap when the process dies. */
     val anchorAtMillis: Long? = null,
-    val anchorMonotonicMillis: Long? = null
+    val anchorMonotonicMillis: Long? = null,
+    val measurementVersion: String = ActivityProvenance.METHOD_VERSION
 ) {
     private val openSegment: RecordingSegment? get() = segments.lastOrNull()?.takeIf { it.activeMillis == null }
     private val openPause: PauseInterval? get() = pauses.lastOrNull()?.takeIf { it.durationMillis == null }
@@ -77,6 +78,9 @@ data class RecordingSnapshot(
         return activeMillisAt(monotonicNowMillis) + pausedMillisAt(monotonicNowMillis)
     }
 }
+
+internal fun RecordingSnapshot.calculationPolicy(): CalculationPolicy =
+    CalculationPolicy.forActivity(activityType ?: ActivityType.OTHER).copy(adaptive = measurementVersion == ActivityProvenance.METHOD_VERSION)
 
 class RecordingStateMachine(initial: RecordingSnapshot = RecordingSnapshot(RecordingState.IDLE)) {
     var snapshot: RecordingSnapshot = initial
@@ -224,7 +228,7 @@ class RecordingStateMachine(initial: RecordingSnapshot = RecordingSnapshot(Recor
 
     private companion object {
         fun rebuildAccumulator(snapshot: RecordingSnapshot): ActivityAccumulator {
-            val acc = ActivityAccumulator(CalculationPolicy.forActivity(snapshot.activityType ?: ActivityType.OTHER))
+            val acc = ActivityAccumulator(snapshot.calculationPolicy())
             snapshot.points.forEachIndexed { i, p -> acc.add(p, snapshot.breakBeforeSourceIndices.contains(i)) }
             return acc
         }

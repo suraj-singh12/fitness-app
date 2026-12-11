@@ -32,12 +32,12 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithText("Recording settings").performClick()
         rule.onNodeWithText("Keep screen on while recording").assertIsDisplayed()
         capture("record-preferences")
-        rule.onNodeWithText("Done").performScrollTo().performClick()
+        rule.onNodeWithText("Done").assertIsDisplayed().performClick()
         rule.onNodeWithTag("record-start").assertIsDisplayed().performClick()
         rule.waitUntil(20_000) { RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING }
         val id = checkNotNull(RecordingStateCenter.snapshot.value.sessionId)
         rule.onNodeWithTag("tab-today").assertDoesNotExist()
-        rule.waitUntil(30_000) { RecordingStateCenter.live.value.acceptedCount >= 3 }
+        rule.waitUntil(30_000) { RecordingStateCenter.live.value.acceptedCount >= 6 }
         capture("recording")
         rule.onNodeWithText("Map").performClick()
         rule.onNodeWithTag("record-map").assertIsDisplayed()

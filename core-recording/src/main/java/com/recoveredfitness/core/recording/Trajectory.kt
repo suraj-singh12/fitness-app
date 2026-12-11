@@ -9,30 +9,32 @@ import kotlin.math.max
 internal class Trajectory(private val policy: CalculationPolicy) {
     data class Step(val distance: Double, val spanMillis: Long, val speed: Double)
     private var anchor: GeoPoint? = null
-    private var previousBearingVector: Pair<Double, Double>? = null
+    private var previousNorth = 0.0
+    private var previousEast = 0.0
     var liveSpeed: Double? = null
         private set
 
     fun restart(point: GeoPoint) {
         anchor = point
-        previousBearingVector = null
+        previousNorth = 0.0
+        previousEast = 0.0
         liveSpeed = null
     }
 
-    fun step(previous: GeoPoint, point: GeoPoint): Step {
+    fun step(previous: GeoPoint, point: GeoPoint, chord: Double): Step {
         val origin = anchor ?: previous
-        val displacement = GeoMath.distanceMeters(origin, point)
+        val displacement = if (origin === previous) chord else GeoMath.distanceMeters(origin, point)
         val dtMillis = point.timestampMillis - previous.timestampMillis
         val spanMillis = point.timestampMillis - origin.timestampMillis
         val dt = dtMillis / 1000.0
-        val rawSpeed = GeoMath.distanceMeters(previous, point) / dt
+        val rawSpeed = chord / dt
         val uncertainty = max(origin.horizontalAccuracyMeters ?: 0f, point.horizontalAccuracyMeters ?: 0f).toDouble()
         val threshold = uncertainty.coerceAtMost(20.0)
         // Use a local direction vector solely to test continuity once motion is resolved.
         val north = point.latitudeDegrees - previous.latitudeDegrees
         val east = ((point.longitudeDegrees - previous.longitudeDegrees + 540) % 360 - 180) *
             kotlin.math.cos(Math.toRadians(point.latitudeDegrees))
-        val aligned = previousBearingVector?.let { (n, e) -> n * north + e * east > 0 } == true
+        val aligned = previousNorth * north + previousEast * east > 0
         val reported = point.sensorSpeedMetersPerSecond?.toDouble()?.takeIf {
             it <= policy.maximumPlausibleSpeedMetersPerSecond && abs(it - rawSpeed) * dt <= max(1.0, uncertainty * 2)
         }
@@ -51,10 +53,9 @@ internal class Trajectory(private val policy: CalculationPolicy) {
             else -> displacement
         }
         val speed = if (resolved) distance / (spanMillis / 1000.0) else 0.0
-        if (resolved) {
-            anchor = point
-            previousBearingVector = if (speed >= moving) north to east else null
-        } else previousBearingVector = null
+        if (resolved) anchor = point
+        previousNorth = if (speed >= moving) north else 0.0
+        previousEast = if (speed >= moving) east else 0.0
         // Parked time before the first resolvable displacement is unknown. Limit the
         // interval attributed to that displacement by the slowest reportable motion.
         val movingSpan = if (distance > 0) minOf(spanMillis, (1000 * distance / moving).toLong().coerceAtLeast(dtMillis)) else dtMillis
@@ -84,8 +85,9 @@ class MotionEvidence(type: com.recoveredfitness.core.domain.ActivityType) {
             return provider
         }
         val dt = (point.timestampMillis - previous.timestampMillis) / 1000.0
-        if (dt <= 0 || GeoMath.distanceMeters(previous, point) > dt * policy.maximumPlausibleSpeedMetersPerSecond) return null
-        trajectory.step(previous, point)
+        val chord = GeoMath.distanceMeters(previous, point)
+        if (dt <= 0 || chord > dt * policy.maximumPlausibleSpeedMetersPerSecond) return null
+        trajectory.step(previous, point, chord)
         last = point
         return trajectory.liveSpeed
     }

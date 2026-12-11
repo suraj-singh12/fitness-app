@@ -13,6 +13,7 @@ import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.PauseInterval
 import com.recoveredfitness.core.domain.PauseType
 import com.recoveredfitness.core.domain.RecordingSegment
+import com.recoveredfitness.core.recording.ActivityProvenance
 import com.recoveredfitness.core.recording.RecordingSnapshot
 import com.recoveredfitness.core.recording.RecordingState
 import org.json.JSONArray
@@ -174,7 +175,7 @@ class RecordingCheckpointStore(private val database: RecoveredFitnessDatabase, p
                 sessionId = sessionId,
                 interruptionRecoverable = true
             )
-            if (c.isNull(9)) legacyTiming(base, c.getLong(10)) else TimingJson.decode(base, c.getString(9))
+            if (c.isNull(9)) legacyTiming(base.copy(measurementVersion = ActivityProvenance.PREVIOUS_VERSION), c.getLong(10)) else TimingJson.decode(base, c.getString(9))
         }
     }
 
@@ -254,6 +255,7 @@ class RecordingCheckpointStore(private val database: RecoveredFitnessDatabase, p
 /** JSON form of the timing structures held in `recording_sessions.timing`. */
 object TimingJson {
     fun encode(s: RecordingSnapshot): String = JSONObject().apply {
+        put("measurementVersion", s.measurementVersion)
         put("bootId", s.bootId ?: JSONObject.NULL)
         put("anchorAt", s.anchorAtMillis ?: JSONObject.NULL)
         put("anchorMono", s.anchorMonotonicMillis ?: JSONObject.NULL)
@@ -283,6 +285,9 @@ object TimingJson {
             Discontinuity(it.getLong("at"), DiscontinuityKind.valueOf(it.getString("kind")), it.getLong("gap"), it.getString("detail"))
         }
         return base.copy(
+            measurementVersion = o.optString("measurementVersion", ActivityProvenance.PREVIOUS_VERSION).also {
+                require(it == ActivityProvenance.METHOD_VERSION || it == ActivityProvenance.PREVIOUS_VERSION) { "unsupported measurement version" }
+            },
             segments = segments, pauses = pauses, discontinuities = discontinuities,
             bootId = if (o.isNull("bootId")) null else o.getString("bootId"),
             anchorAtMillis = o.longOrNull("anchorAt"), anchorMonotonicMillis = o.longOrNull("anchorMono")

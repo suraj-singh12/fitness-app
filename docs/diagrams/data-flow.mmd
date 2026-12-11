@@ -11,14 +11,18 @@ sequenceDiagram
   S->>M: Start(type,time)
   loop location updates
     S->>W: enqueue Sample(GeoPoint), bounded to 600
-    W->>M: Sample(GeoPoint)
-    W->>D: append sample row and checkpoint
+    W->>C: Assess quality and continuity using pinned method
+    opt Accepted fix
+      W->>M: Sample(GeoPoint)
+      W->>D: Append accepted row and update checkpoint
+      W-->>A: Distance, live estimate, movement and segment breaks
+    end
   end
   U->>A: Stop and save
   A->>S: ACTION_STOP
   S->>W: enqueue Stop (service stays foreground)
   W->>M: Stop(time)
-  W->>C: calculate(samples)
+  W->>C: Finalize accepted observations, timing and segment breaks
   W->>D: transaction(summary+samples+laps)
   W->>D: clear checkpoint
   W->>D: append sync_outbox change for the signed-in account and server

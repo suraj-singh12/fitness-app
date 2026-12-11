@@ -10,9 +10,11 @@ object ActivityProvenance {
     /** Bump when any rule in [ActivityAccumulator] changes in a way that alters results. */
     const val METHOD_VERSION = "activity-calc/3"
 
+    const val PREVIOUS_VERSION = "activity-calc/2"
+
     fun create(type: ActivityType, policy: CalculationPolicy, points: List<GeoPoint>, breakBeforeSourceIndices: Set<Int>): CalculationProvenance =
         CalculationProvenance(
-            METHOD_VERSION,
+            if (policy.adaptive) METHOD_VERSION else PREVIOUS_VERSION,
             linkedMapOf(
                 "activityType" to type.name,
                 "breakIndices" to breakBeforeSourceIndices.sorted().joinToString(","),

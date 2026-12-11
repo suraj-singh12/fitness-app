@@ -88,18 +88,22 @@ class ActivityAccumulator(private val policy: CalculationPolicy, private val ret
         return policy.adaptive && gap > maxOf(if (point.horizontalAccuracyMeters != null) 10_000L else 60_000L, cadence * 5)
     }
 
-    fun accepts(point: GeoPoint, breakBefore: Boolean = false): Boolean {
+    fun accepts(point: GeoPoint, breakBefore: Boolean = false): Boolean =
+        accepts(point, breakBefore, last?.let { GeoMath.distanceMeters(it, point) } ?: 0.0)
+
+    private fun accepts(point: GeoPoint, breakBefore: Boolean, chord: Double): Boolean {
         if ((point.horizontalAccuracyMeters ?: 0f) > policy.maximumAcceptedAccuracyMeters) return false
         val prior = last ?: return true
         val dt = (point.timestampMillis - prior.timestampMillis) / 1000.0
         return dt > 0 && (breakBefore || pendingBreak || outage(point) ||
-            GeoMath.distanceMeters(prior, point) <= policy.maximumPlausibleSpeedMetersPerSecond * dt)
+            chord <= policy.maximumPlausibleSpeedMetersPerSecond * dt)
     }
 
     fun add(point: GeoPoint, breakBefore: Boolean = false): Boolean {
         if (breakBefore) pendingBreak = true
-        if (!accepts(point)) { rejectedCount++; return false }
         val prior = last
+        val chord = prior?.let { GeoMath.distanceMeters(it, point) } ?: 0.0
+        if (!accepts(point, pendingBreak, chord)) { rejectedCount++; return false }
         val gap = outage(point)
         acceptedCount++
         if (retainAcceptedPoints) accepted += point
@@ -116,13 +120,13 @@ class ActivityAccumulator(private val policy: CalculationPolicy, private val ret
             else currentSplitMillis += point.timestampMillis - prior.timestampMillis
         } else {
             val interval = point.timestampMillis - prior.timestampMillis
-            accumulate(prior, point)
+            accumulate(prior, point, chord)
             point.altitudeMeters?.let { altitude ->
                 val verticalRate = prior.altitudeMeters?.let { kotlin.math.abs(altitude - it) * 1000 / interval }
                 val weight = if (policy.adaptive && interval < 8_000L && verticalRate != null && verticalRate > 1.0) 1.0 - kotlin.math.exp(-interval / 2500.0) else 1.0
                 filteredAltitude = filteredAltitude?.let { it + weight * (altitude - it) } ?: altitude
                 updateElevation(checkNotNull(filteredAltitude))
-            } ?: run { referenceAltitude = null; filteredAltitude = null }
+            } ?: run { if (policy.adaptive) { referenceAltitude = null; filteredAltitude = null } }
             lastIntervalMillis = interval
         }
         pendingBreak = false
@@ -130,13 +134,13 @@ class ActivityAccumulator(private val policy: CalculationPolicy, private val ret
         return true
     }
 
-    private fun accumulate(a: GeoPoint, b: GeoPoint) {
+    private fun accumulate(a: GeoPoint, b: GeoPoint, chord: Double) {
         val dtMillis = (b.timestampMillis - a.timestampMillis).coerceAtLeast(0)
-        val step = if (policy.adaptive) trajectory.step(a, b) else null
-        val segmentDistance = step?.distance ?: GeoMath.distanceMeters(a, b)
+        val step = if (policy.adaptive) trajectory.step(a, b, chord) else null
+        val segmentDistance = step?.distance ?: chord
         val span = step?.spanMillis ?: dtMillis
         val speed = step?.speed ?: (segmentDistance / (dtMillis / 1000.0))
-        legacySpeed = speed
+        if (!policy.adaptive) legacySpeed = speed
         val segmentStartDistance = distance
         distance += segmentDistance
         maxSpeed = max(maxSpeed, speed)

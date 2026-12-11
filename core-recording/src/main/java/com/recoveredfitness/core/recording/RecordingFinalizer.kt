@@ -18,7 +18,7 @@ object RecordingFinalizer {
         if (type == null || started == null || sessionId == null) {
             return FinalizeOutcome.Insufficient(snapshot.points.size, "recording has no identity, type or start time")
         }
-        val policy = CalculationPolicy.forActivity(type)
+        val policy = snapshot.calculationPolicy()
         val result = ActivityCalculator(policy).calculate(snapshot.points, snapshot.breakBeforeSourceIndices)
         if (result.acceptedPoints.size < 2) {
             return FinalizeOutcome.Insufficient(snapshot.points.size, "fewer than 2 usable location samples (${snapshot.points.size} received, ${result.acceptedPoints.size} accepted)")
@@ -26,7 +26,7 @@ object RecordingFinalizer {
         val ended = snapshot.endedAtMillis ?: snapshot.anchorAtMillis ?: started
         val segments = snapshot.segments
         val track = result.metrics
-        val metrics = if (segments.isNotEmpty() && segments.all { it.activeMillis != null }) {
+        val metrics = if (policy.adaptive && segments.isNotEmpty() && segments.all { it.activeMillis != null }) {
             val active = segments.sumOf { checkNotNull(it.activeMillis) }
             val elapsed = active + snapshot.pauses.sumOf { it.durationMillis ?: 0 }
             val moving = track.movingMillis.coerceAtMost(active)
