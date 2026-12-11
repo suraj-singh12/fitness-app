@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.recoveredfitness.app.ui.Fmt
 import com.recoveredfitness.app.ui.TrainingUi
+import com.recoveredfitness.app.ui.components.FocusPanel
+import com.recoveredfitness.app.ui.components.ScreenTitle
 import com.recoveredfitness.app.ui.components.AppCard
 import com.recoveredfitness.app.ui.components.EmptyState
 import com.recoveredfitness.app.ui.components.SectionTitle
@@ -80,6 +82,7 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var scheduling by rememberSaveable { mutableStateOf<String?>(null) }
+    var manageId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var goalOpen by rememberSaveable { mutableStateOf(false) }
     var km by rememberSaveable(ui.goalMeters) { mutableStateOf(ui.goalMeters?.let { Fmt.kilometres(it) } ?: "") }
@@ -95,7 +98,7 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
         return
     }
     Column(Modifier.fillMaxSize().verticalScroll(overviewScroll).padding(16.dp).testTag("training"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Training", style = MaterialTheme.typography.titleLarge)
+        ScreenTitle("Training")
         if (!ui.loaded) { Text("Loading training…"); return@Column }
         if (!goalOpen) ui.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         val entries = ui.adherence?.entries.orEmpty()
@@ -103,18 +106,18 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
             it.workout != null && (it.status == AdherenceStatus.TODAY || it.status == AdherenceStatus.UPCOMING ||
                 it.status == AdherenceStatus.PARTIAL && it.entry.date == today)
         }.minByOrNull { it.entry.date }
-        AppCard {
-            Text("Next workout", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        FocusPanel {
+            if (next != null) Text("Next workout", style = MaterialTheme.typography.labelLarge)
             if (next?.workout != null) {
                 val workout = checkNotNull(next.workout)
                 Text(workout.name, style = MaterialTheme.typography.headlineMedium)
                 Text(workoutSummary(workout))
                 Text(if (next.entry.date == today) "Today" else next.entry.date.toString(), style = MaterialTheme.typography.bodySmall)
                 if (canStartWorkout && workout.sport.recordable) Button(onClick = { onStartWorkout(workout) }, modifier = Modifier.fillMaxWidth()) { Text("Start workout") }
-                if (onWorkoutPreview != null) TextButton(onClick = { onWorkoutPreview(workout) }) { Text("View workout") }
+                if (onWorkoutPreview != null) FilledTonalButton(onClick = { onWorkoutPreview(workout) }) { Text("View workout") }
             } else {
                 Text("Plan your next session", style = MaterialTheme.typography.headlineSmall)
-                Text("Build a workout or choose a day in the calendar.")
+                Text("Choose the intervals, targets and recovery for your workout.")
                 Button(onClick = { editId = null; editorOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("New workout") }
             }
         }
@@ -126,7 +129,7 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
         }
         if (monthView) PlanCalendarSection(ui, today, onSchedule = onScheduleInPlan, onReschedule = onReschedule, onSkip = onSkip, onRecoveryWeek = onPlanRecovery,
             onOpenActivity = onOpenActivity, onThresholds = onPlanThresholds, onCreatePlan = onCreatePlan)
-        else if (entries.isEmpty()) EmptyState("Nothing scheduled", "Create a workout below, then schedule it on a day.")
+        else if (entries.isEmpty()) Text("No sessions scheduled.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
             ui.adherence?.adherenceFraction?.let { Text("Adherence: %.0f%% of due sessions completed (%d completed, %d partial, %d missed)".format(it * 100, ui.adherence.completed, ui.adherence.partial, ui.adherence.missed) + if (ui.adherence.skipped > 0) ", ${ui.adherence.skipped} skipped" else "") }
             entries.filter { !it.entry.date.isBefore(today.minusDays(14)) }.forEach { e ->
@@ -144,8 +147,7 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
             }
         }
 
-        SectionTitle("Workout library")
-        if (ui.workouts.isEmpty()) EmptyState("No workouts yet", "Add a workout with timed or distance-based steps.")
+        if (ui.workouts.isNotEmpty()) SectionTitle("Workout library")
         ui.workouts.forEach { workout ->
             AppCard {
                 Text(workout.name, style = MaterialTheme.typography.titleMedium)
@@ -153,7 +155,10 @@ fun TrainingScreen(ui: TrainingUi, today: LocalDate, onSaveWorkout: (Workout) ->
                 if (onWorkoutPreview != null) TextButton(onClick = { onWorkoutPreview(workout) }) { Text("View workout") }
                 if (canStartWorkout && workout.sport.recordable) FilledTonalButton(onClick = { onStartWorkout(workout) }, modifier = Modifier.fillMaxWidth()) { Text("Record this") }
                 OutlinedButton(onClick = { scheduling = workout.id }, modifier = Modifier.fillMaxWidth()) { Text("Schedule") }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { manageId = if (manageId == workout.id) null else workout.id }) {
+                    Text(if (manageId == workout.id) "Hide options" else "Manage workout")
+                }
+                if (manageId == workout.id) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { editId = workout.id; editorOpen = true }, modifier = Modifier.weight(1f)) { Text("Edit workout") }
                     TextButton(onClick = { deleting = workout.id }, modifier = Modifier.weight(1f)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }

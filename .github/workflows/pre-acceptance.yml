@@ -84,6 +84,12 @@ jobs:
           cp app/build/outputs/apk/debug/app-x86_64-debug.apk "$output/fitness-x86_64-debug.apk"
           cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "$output/fitness-arm64-v8a-debug.apk"
           cp app/build/outputs/apk/androidTest/debug/*.apk "$output/instrumentation.apk"
+          if [[ "$VIDEO_ONLY" != true ]]; then
+            previous="$RUNNER_TEMP/previous-candidate"
+            git worktree add --detach "$previous" 34df3d9d2dad18549fadf957109c74f5d4609678
+            (cd "$previous" && ./gradlew --no-daemon --max-workers=4 :app:assembleDebug)
+            cp "$previous/app/build/outputs/apk/debug/app-x86_64-debug.apk" "$output/previous.apk"
+          fi
           cd "$output"
           printf '%s\n' "$CANDIDATE" > SOURCE_REVISION.txt
           sha256sum fitness-*-debug.apk > SHA256SUMS.txt
@@ -122,7 +128,11 @@ jobs:
           done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install -g "$output/fitness-universal-debug.apk"
+          if [[ "$VIDEO_ONLY" != true ]]; then
+            adb install -g "$output/previous.apk"
+          else
+            adb install -g "$output/fitness-universal-debug.apk"
+          fi
           adb install -g "$output/instrumentation.apk"
           adb shell getprop ro.build.fingerprint > "$output/android-build.txt"
           runner='com.recoveredfitness.app.test/androidx.test.runner.AndroidJUnitRunner'
@@ -136,6 +146,10 @@ jobs:
           adb shell pm list instrumentation > "$output/instrumentation-packages.txt"
           status=0
           if [[ "$VIDEO_ONLY" != true ]]; then
+            capture upgrade-before -e class 'com.recoveredfitness.app.CandidateUpgradeTest#seedPreviousApk' -e upgradePhase before
+            adb install -r -g "$output/fitness-universal-debug.apk"
+            capture upgrade-after -e class 'com.recoveredfitness.app.CandidateUpgradeTest#verifyRetainedActivity' -e upgradePhase after
+            adb shell pm clear "$pkg"
             adb shell am start -W -n "$pkg/.ui.AppActivity" > "$output/startup.txt"
             adb shell am force-stop "$pkg"
             if ! capture persistence -e class com.recoveredfitness.app.InstrumentedPersistenceTest; then
@@ -160,10 +174,19 @@ jobs:
           adb shell wm size 780x1688
           adb shell settings put system font_scale 1.0
           adb shell cmd uimode night no
-          timeout 145 adb exec-out screenrecord --output-format=h264 --size 540x1168 --bit-rate 1800000 --time-limit 140 - > "$output/native-stream.h264" 2>"$output/video-capture.txt" &
-          video_pid=$!
+          start_video() {
+            timeout 185 adb exec-out screenrecord --output-format=h264 --size 540x1168 --bit-rate 1800000 --time-limit 180 - > "$output/$1.h264" 2>>"$output/video-capture.txt" &
+            video_pid=$!
+          }
+          end_video() {
+            adb shell pkill -INT -x screenrecord || true
+            wait "$video_pid" || true
+          }
+          start_video navigation
           capture standard -e class com.recoveredfitness.app.ShellInstrumentedTest -e captureAcceptance true || status=1
           collect_screens || status=1
+          end_video
+          start_video recording
           (
             for i in $(seq 0 60); do
               latitude="$(awk -v n="$i" 'BEGIN { printf "%.6f", 37.4275 + n * 0.000035 }')"
@@ -175,11 +198,12 @@ jobs:
           capture record -e class com.recoveredfitness.app.FocusedRecordingInstrumentedTest -e emulatedLocation true || status=1
           collect_screens || status=1
           kill "$gps_pid" 2>/dev/null || true
+          end_video
+          start_video training
           capture training -e class com.recoveredfitness.app.FocusedTrainingInstrumentedTest || status=1
           collect_screens || status=1
-          kill -TERM "$video_pid" 2>/dev/null || true
-          wait "$video_pid" || true
-          test -s "$output/native-stream.h264" || status=1
+          end_video
+          for capture in navigation recording training; do test -s "$output/$capture.h264" || status=1; done
           if [[ "$VIDEO_ONLY" != true ]]; then
             if [[ "$(adb get-state 2>/dev/null || true)" != device ]]; then
               adb reconnect offline || true
@@ -233,6 +257,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: focused-performance-android-video-${{ inputs.candidate }}
-          path: ${{ runner.temp }}/acceptance/native-stream.h264
+          path: ${{ runner.temp }}/acceptance/*.h264
           retention-days: 30
           if-no-files-found: warn

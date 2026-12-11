@@ -86,7 +86,7 @@ class AppActivity : ComponentActivity(), ShellHost {
         val cadencePower = app.sensorClient.live.scan(LiveCadencePower(null, 0, null, 0)) { acc, r ->
             if (r == null) LiveCadencePower(null, 0, null, 0) else acc.copy(
                 cadence = r.cadence?.let { c -> c.toInt() } ?: acc.cadence, cadenceAtMillis = if (r.cadence != null) r.timestampMillis else acc.cadenceAtMillis,
-                powerWatts = r.powerWatts ?: acc.powerWatts, powerAtMillis = if (r.powerWatts != null) r.timestampMillis else acc.powerAtMillis)
+                speedReading = r, powerWatts = r.powerWatts ?: acc.powerWatts, powerAtMillis = if (r.powerWatts != null) r.timestampMillis else acc.powerAtMillis)
         }.stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
         val sensorsAccess = object : SensorsAccess {
             private val client = app.sensorClient

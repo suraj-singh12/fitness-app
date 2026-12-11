@@ -57,6 +57,8 @@ import com.recoveredfitness.app.maps.TrackMaps
 import com.recoveredfitness.app.recording.RecordingStateCenter
 import com.recoveredfitness.app.ui.Fmt
 import com.recoveredfitness.app.ui.RecordViewModel
+import com.recoveredfitness.app.ui.components.FocusPanel
+import com.recoveredfitness.app.ui.components.ScreenTitle
 import com.recoveredfitness.app.ui.components.AppCard
 import com.recoveredfitness.app.ui.components.SectionTitle
 import com.recoveredfitness.app.ui.components.StatTile
@@ -85,7 +87,8 @@ interface RecordActions {
 }
 
 data class LiveHr(val bpm: Int, val timestampMillis: Long)
-data class LiveCadencePower(val cadence: Int?, val cadenceAtMillis: Long, val powerWatts: Int?, val powerAtMillis: Long) {
+data class LiveCadencePower(val cadence: Int?, val cadenceAtMillis: Long, val powerWatts: Int?, val powerAtMillis: Long,
+    val speedReading: com.recoveredfitness.core.sensors.LiveSensorReading? = null) {
     companion object { const val STALE_MILLIS = 5_000L }
     fun cadenceNow(now: Long): Int? = cadence?.takeIf { now - cadenceAtMillis in 0..STALE_MILLIS }
     fun powerNow(now: Long): Int? = powerWatts?.takeIf { now - powerAtMillis in 0..STALE_MILLIS }
@@ -137,7 +140,7 @@ fun RecordScreen(
             Column(Modifier.weight(1f)) {
                 val heading = if (!active) "Record" else if (saving) "Saving activity" else if (!paused) "Recording"
                     else if (snapshot.pauses.lastOrNull()?.type == PauseType.AUTO) "Auto-paused (stationary)" else "Paused"
-                Text(heading, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
+                Text(heading, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
                 if (active) Text(sportName(currentSport), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -147,14 +150,16 @@ fun RecordScreen(
                 Surface(onClick = { chooser = "sport" }, shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.fillMaxWidth().testTag("select-record-sport")) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Selected sport", style = MaterialTheme.typography.labelMedium)
-                        Text(sportName(type), style = MaterialTheme.typography.headlineSmall)
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Sport", style = MaterialTheme.typography.labelLarge)
+                            Text(sportName(type), style = MaterialTheme.typography.headlineMedium)
+                        }
+                        Icon(Icons.Filled.KeyboardArrowDown, "Choose sport")
                     }
                 }
                 val matching = workouts.filter { it.sport == type }
                 if (matching.isNotEmpty()) OutlinedButton(onClick = { chooser = "workout" }, modifier = Modifier.fillMaxWidth()) { Text(selected?.name ?: freeLabel(type)) }
-                else Text(freeLabel(type), style = MaterialTheme.typography.titleMedium)
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(if (location == LocationAccess.READY) "Location is on" else "Location needed", style = MaterialTheme.typography.titleSmall)
@@ -189,34 +194,28 @@ fun RecordScreen(
                         val context = LocalContext.current
                         var interactive by rememberSaveable { mutableStateOf(TrackMaps.onlineTilesEnabled(context)) }
                         val map = remember(context, interactive) { TrackMaps.create(context, interactive) }
-                        LaunchedEffect(map, snapshot.points) { map.setTrack(snapshot.points, livePosition = true) }
+                        LaunchedEffect(map, snapshot.points) { map.setTrack(snapshot.points, livePosition = true, breaks = live.routeBreaks) }
                         androidx.compose.runtime.key(interactive) {
                             AndroidView(factory = { map.view }, modifier = Modifier.fillMaxWidth().height(255.dp).testTag("record-map"))
                         }
                         TextButton(onClick = { interactive = !interactive }) { Text(if (interactive) "Show route only" else "Open interactive map") }
-                        Text("The recorded route remains available without a basemap.", style = MaterialTheme.typography.bodySmall)
                     } else Text("A route will appear after a location is accepted.")
                 }
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Active time", style = MaterialTheme.typography.labelLarge)
-                    val time = Fmt.duration(snapshot.activeMillisAt(mono))
-                    BoxWithConstraints {
-                        val fit = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.toSp() } / (time.length * 0.62f)
-                        Text(time, maxLines = 1, style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = minOf(50f, fit.value).sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"
-                        ))
-                    }
+                val cycling = currentSport.family == ActivityType.RIDE
+                val speed = if (paused) null else live.speedAt(now, currentSport, sensors?.speedReading)
+                FocusPanel {
+                    Text(if (cycling) "Current speed" else "Current pace", style = MaterialTheme.typography.titleMedium)
+                    val value = if (cycling) speed?.let(Fmt::speedKmh) ?: Fmt.NONE
+                        else Fmt.pace(speed?.takeIf { it >= 0.3 }?.let { 1000.0 / it })
+                    Text("$value ${if (cycling) "km/h" else "/km"}", style = MaterialTheme.typography.displaySmall.copy(
+                        fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    StatTile("Distance", if (distancesAvailable) Fmt.kilometres(live.metrics.distanceMeters) else Fmt.NONE, "km", Modifier.weight(1f))
+                    StatTile("Active time", Fmt.duration(snapshot.activeMillisAt(mono)), modifier = Modifier.weight(1.3f))
                 }
                 HorizontalDivider()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile("Distance", if (distancesAvailable) Fmt.kilometres(live.metrics.distanceMeters) else Fmt.NONE, if (distancesAvailable) "km" else "", Modifier.weight(1f))
-                    val cycling = currentSport.family == ActivityType.RIDE
-                    StatTile(if (cycling) "Average speed" else "Average pace",
-                        if (!distancesAvailable) Fmt.NONE else if (cycling) Fmt.speedKmh(live.metrics.averageSpeedMetersPerSecond) else Fmt.pace(live.metrics.averagePaceSecondsPerKilometer),
-                        if (!distancesAvailable) "" else if (cycling) "km/h" else "/km", Modifier.weight(1f))
-                }
-                HorizontalDivider()
-                Text("Elapsed time  ${Fmt.duration(snapshot.elapsedMillisAt(now, mono))}", Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodyMedium)
+                if (paused || snapshot.pauses.isNotEmpty()) Text("Elapsed time  ${Fmt.duration(snapshot.elapsedMillisAt(now, mono))}", style = MaterialTheme.typography.bodyMedium)
                 visibleWorkout?.guidance?.let { guide ->
                     AppCard {
                         Text("Workout guidance", style = MaterialTheme.typography.labelLarge)
@@ -299,7 +298,7 @@ private fun freeLabel(sport: ActivityType) = when (sport.family) {
 @Composable
 private fun RecordChoice(title: String, close: () -> Unit, content: @Composable () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text(title) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { content() } },
         confirmButton = { TextButton(onClick = close) { Text("Done") } })
 }
 

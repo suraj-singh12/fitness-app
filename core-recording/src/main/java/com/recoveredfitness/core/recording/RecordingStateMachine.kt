@@ -85,6 +85,11 @@ class RecordingStateMachine(initial: RecordingSnapshot = RecordingSnapshot(Recor
 
     /** O(1) live metrics maintained incrementally per accepted sample. */
     fun liveMetrics(): ActivityMetrics = accumulator.metrics()
+    fun accepts(point: GeoPoint): Boolean = accumulator.accepts(point, snapshot.points.size in snapshot.breakBeforeSourceIndices)
+    val routeBreaks: Set<Int> get() = accumulator.routeBreaks
+    val liveSpeed: Double? get() = accumulator.liveSpeedMetersPerSecond.takeIf {
+        snapshot.state == RecordingState.RECORDING && snapshot.points.size !in snapshot.breakBeforeSourceIndices
+    }
     fun liveSplits(): List<Split> = accumulator.splits()
     val liveRejectedPointCount: Int get() = accumulator.rejectedCount
     val liveAcceptedPointCount: Int get() = accumulator.acceptedCount

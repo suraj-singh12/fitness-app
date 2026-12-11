@@ -117,6 +117,7 @@ class ToolsComposeTest {
         c.activities.saveActivity(UiTestSupport.run("rt", name = "Hill run"))
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-rt").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Edit, export and share").performScrollTo().performClick()
         rule.onNodeWithTag("save-route").performScrollTo().performClick(); rule.waitForIdle()
         val route = c.routes.listRoutes().single()
         assertEquals("Hill run route", route.second); assertEquals(41, c.routes.loadRoute(route.first)!!.points.size)
@@ -139,6 +140,7 @@ class ToolsComposeTest {
         c.activities.saveActivity(UiTestSupport.run("hc"))
         show(c, Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-hc").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Edit, export and share").performScrollTo().performClick()
         return c
     }
 
@@ -225,6 +227,7 @@ class ToolsComposeTest {
         rule.onNodeWithTag("open-insights").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("totals").performScrollTo().assertIsDisplayed()
         assertTrue(rule.onAllNodes(hasText("1 activities, 1.80 km", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithText("Weekly and sport breakdown").performScrollTo().performClick()
         assertTrue(rule.onAllNodes(hasText("Run: 1 activities, longest 1.80 km")).fetchSemanticsNodes().isNotEmpty())
     }
 }

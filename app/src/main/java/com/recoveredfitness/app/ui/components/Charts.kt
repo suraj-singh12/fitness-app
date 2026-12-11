@@ -67,6 +67,7 @@ fun InteractiveChart(series: Series, charts: ActivityCharts, cursor: Int?, onCur
             for (g in 0..3) drawLine(grid, Offset(0f, size.height * g / 3f), Offset(size.width, size.height * g / 3f), 1f)
             val path = Path(); var pen = false
             series.values.forEachIndexed { i, v ->
+                if (i in charts.breaks) pen = false
                 if (v == null) { pen = false } else {
                     val x = size.width * fraction(i); val y = size.height - (v - lo) / (hi - lo) * size.height
                     if (pen) path.lineTo(x, y) else { path.moveTo(x, y); pen = true }

@@ -8,7 +8,7 @@ import com.recoveredfitness.core.domain.GeoPoint
 class CanvasTrackMapView(context: Context) : TrackMapView {
     private val canvas = TrackCanvasView(context)
     override val view: View get() = canvas
-    override fun setTrack(points: List<GeoPoint>, livePosition: Boolean) = canvas.setTrack(points)
+    override fun setTrack(points: List<GeoPoint>, livePosition: Boolean, breaks: Set<Int>) = canvas.setTrack(points, breaks)
     override fun setCursor(point: GeoPoint?) = canvas.setCursor(point)
     override fun setOnlineTilesEnabled(enabled: Boolean) {}
 }

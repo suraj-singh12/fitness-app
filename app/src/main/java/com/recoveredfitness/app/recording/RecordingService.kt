@@ -56,11 +56,13 @@ class RecordingService : Service(), LocationListener {
     private var finished = false // main thread only: no notification refresh once the service is finishing
     private var droppedNotified = false // main thread only
     private var autoPause: AutoPauseDetector? = null // worker thread only
+    private var motion: com.recoveredfitness.core.recording.MotionEvidence? = null
     private val prefs by lazy { RecordingPrefs(this) }
 
     private val cuePlayback = WorkoutCuePlayback(this)
     private val syncSettings by lazy { SyncSettings(this) }
     private var guidanceGeneration = 0
+    private var lastFixNanos = 0L
 
     // Schedule the next tick only after the worker returns, so a storage stall cannot pile up timer commands.
     private val cueTick = object : Runnable {
@@ -82,8 +84,9 @@ class RecordingService : Service(), LocationListener {
         val client = (application as? RecoveredFitnessApplication)?.sensorClient
         val hr = client?.measurement?.value?.takeIf { clock - it.timestampMillis in 0..10_000L }?.measurement?.heartRateBpm
         val power = client?.live?.value?.takeIf { clock - it.timestampMillis in 0..5_000L }?.powerWatts
-        val pace = controller.snapshot.points.lastOrNull()?.takeIf { clock - it.timestampMillis in 0..10_000L }
-            ?.sensorSpeedMetersPerSecond?.takeIf { it > 0.3f }?.let { 1000.0 / it }
+        val pace = controller.snapshot.activityType?.let { type ->
+            RecordingStateCenter.live.value.speedAt(clock, type, client?.live?.value)
+        }?.takeIf { it >= 0.3 }?.let { 1000.0 / it }
         return LiveValues(hr, pace, power)
     }
 
@@ -136,7 +139,10 @@ class RecordingService : Service(), LocationListener {
         worker.command {
             val recoveredAuto = controller.snapshot.let { it.interruptionRecoverable && it.pausedByAuto() }
             val changed = if (paused) controller.pause() else !recoveredAuto && controller.resume()
-            if (changed) autoPause = null
+            if (changed) {
+                autoPause = null
+                motion = null
+            }
             val active = controller.isActive
             val guided = active && controller.hasWorkout
             main.post {
@@ -292,17 +298,26 @@ class RecordingService : Service(), LocationListener {
         // Main thread: copy what is needed out of the Location, then hand everything else to the worker in arrival order.
         val now = System.currentTimeMillis()
         val time = location.time
-        val accuracy = if (location.hasAccuracy()) location.accuracy else null
-        val speed = if (location.hasSpeed()) location.speed else null
+        val fixNanos = location.elapsedRealtimeNanos
+        if (fixNanos > 0) {
+            val age = android.os.SystemClock.elapsedRealtimeNanos() - fixNanos
+            if (age !in -2_000_000_000L..10_000_000_000L || fixNanos <= lastFixNanos) return
+            lastFixNanos = fixNanos
+        }
+        if (time < 0 || location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0) return
+        val accuracy = if (location.hasAccuracy()) location.accuracy.takeIf { it.isFinite() && it >= 0 } ?: return else null
+        val speed = location.speed.takeIf { location.hasSpeed() && it.isFinite() && it >= 0 &&
+            (!location.hasSpeedAccuracy() || location.speedAccuracyMetersPerSecond in 0f..maxOf(0.6f, it * 0.25f)) }
         val point = GeoPoint(
             timestampMillis = time,
             latitudeDegrees = location.latitude,
             longitudeDegrees = location.longitude,
-            altitudeMeters = if (location.hasAltitude()) location.altitude else null,
+            altitudeMeters = location.altitude.takeIf { location.hasAltitude() && it.isFinite() &&
+                (!location.hasVerticalAccuracy() || location.verticalAccuracyMeters in 0f..10f) },
             horizontalAccuracyMeters = accuracy,
             sensorSpeedMetersPerSecond = speed
         )
-        val accepted = worker.sample { processLocation(point, now, speed?.toDouble()) }
+        val accepted = worker.sample { processLocation(point, now) }
         if (!accepted && !droppedNotified) {
             droppedNotified = true
             RecordingStateCenter.postNotice("Storage is too slow to keep up. Some location samples were skipped.")
@@ -310,31 +325,36 @@ class RecordingService : Service(), LocationListener {
     }
 
     /** Worker thread. */
-    private fun processLocation(point: GeoPoint, receivedAtMillis: Long, speed: Double?) {
+    private fun processLocation(point: GeoPoint, receivedAtMillis: Long) {
         val assessment = LocationQualityGate.assess(point.timestampMillis, receivedAtMillis, point.horizontalAccuracyMeters)
         if (assessment.quality == LocationQuality.REJECTED) {
             autoPause = null
+            motion = null
             return
         }
-        handleAutoPause(point, speed)
+        if (controller.snapshot.state == RecordingState.RECORDING && !controller.accepts(point)) return
+        handleAutoPause(point)
         if (controller.snapshot.state != RecordingState.RECORDING) return
         controller.onSample(point)
         updateNotification()
     }
 
     /** Runs for recording and for AUTO-paused samples, so movement can end a pause the detector started. Manual pauses are never ended here. */
-    private fun handleAutoPause(point: GeoPoint, speed: Double?) {
+    private fun handleAutoPause(point: GeoPoint) {
         val state = controller.snapshot.state
         if (state != RecordingState.RECORDING && state != RecordingState.PAUSED) return
         val snapshot = controller.snapshot
         if (state == RecordingState.RECORDING && !prefs.autoPause || state == RecordingState.PAUSED && !snapshot.pausedByAuto()) {
             autoPause = null
+            motion = null
             return
         }
         val detector = autoPause ?: AutoPauseDetector(
             AutoPauseConfig.forActivity(snapshot.activityType ?: ActivityType.OTHER), snapshot.pausedByAuto()
         ).also { autoPause = it }
-        val decision = detector.onSample(point.timestampMillis, speed, point.horizontalAccuracyMeters, state == RecordingState.RECORDING)
+        val type = snapshot.activityType ?: return
+        val evidence = motion ?: com.recoveredfitness.core.recording.MotionEvidence(type).also { motion = it }
+        val decision = detector.onSample(point.timestampMillis, evidence.observe(point), point.horizontalAccuracyMeters, state == RecordingState.RECORDING)
         try {
             when (decision) {
                 AutoPauseDecision.PAUSE -> if (controller.pause(PauseType.AUTO)) {
@@ -346,6 +366,7 @@ class RecordingService : Service(), LocationListener {
             }
         } catch (error: Exception) {
             autoPause = null
+            motion = null
             throw error
         }
     }

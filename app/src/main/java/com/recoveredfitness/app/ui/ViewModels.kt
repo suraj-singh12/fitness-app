@@ -39,7 +39,8 @@ data class TodayUi(
     val goalMeters: Double? = null, val todayWorkouts: List<Workout> = emptyList(), val todayDone: Boolean = false,
     val latest: ActivitySummary? = null, val adherence: AdherenceSummary? = null,
     /** Sessions from the last 7 days that were planned and not done, with the plan that holds them, so the athlete can move or skip them. */
-    val missed: List<MissedSession> = emptyList(), val documentOwner: String = ""
+    val missed: List<MissedSession> = emptyList(), val documentOwner: String = "",
+    val dailyDistance: List<Pair<LocalDate, Double>> = emptyList()
 )
 
 data class MissedSession(val planId: String, val entryId: String, val date: LocalDate, val workoutName: String)
@@ -67,8 +68,12 @@ class TodayViewModel(private val c: AppContainer, private val today: () -> Local
         val owner = c.syncSettings.documentOwner()
         val ui = readDocuments(c, owner) {
             val all = c.activities.listActivities()
-            val weekStart = nowMillis() - 7L * 24 * 3_600_000
-            val week = all.filter { it.startedAtMillis >= weekStart }
+            val date = today()
+            val days = (6L downTo 0L).map { date.minusDays(it) }
+            val weekStart = days.first().atStartOfDay(zone).toInstant().toEpochMilli()
+            val week = all.filter { it.startedAtMillis in weekStart..nowMillis() }
+            val byDay = week.groupBy { java.time.Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
+            val dailyDistance = days.map { day -> day to byDay[day].orEmpty().sumOf { it.metrics.distanceMeters } }
             val workouts = c.training.workouts().associateBy { it.id }
             val adherence = PlanAdherence.evaluate(c.training.plans().flatMap { it.entries }, workouts, all, today(), zone)
             val todays = adherence.entries.filter { it.entry.date == today() }
@@ -77,7 +82,7 @@ class TodayViewModel(private val c: AppContainer, private val today: () -> Local
                 plans.firstOrNull { p -> p.entries.any { it.id == e.entry.id } }?.let { MissedSession(it.id, e.entry.id, e.entry.date, e.workout?.name ?: "Workout no longer exists") }
             }.sortedByDescending { it.date }
             TodayUi(true, week.size, week.sumOf { it.metrics.distanceMeters }, week.sumOf { it.metrics.movingMillis }, c.goals.weeklyDistanceGoal()?.targetValue,
-                todays.filter { it.status != AdherenceStatus.SKIPPED }.sortedBy { it.status == AdherenceStatus.COMPLETED }.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() }, missed, owner)
+                todays.filter { it.status != AdherenceStatus.SKIPPED }.sortedBy { it.status == AdherenceStatus.COMPLETED }.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() }, missed, owner, dailyDistance)
         }
         if (ui != null && owner == c.syncSettings.documentOwner()) mutable.value = ui
     }
@@ -114,7 +119,11 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
     fun load() = viewModelScope.launch {
         val (activity, charts) = withContext(c.io) {
             val a = c.activities.loadActivity(id)
-            a to a?.let { ChartSeriesBuilder.build(it.points, c.sensors.heartRatesForSession(id).map { s -> s.timestampMillis to s.beatsPerMinute }) }
+            a to a?.let {
+                val recorded = com.recoveredfitness.core.recording.RecordedMeasurements(it.summary.type, it.provenance)
+                ChartSeriesBuilder.build(it.points, c.sensors.heartRatesForSession(id).map { s -> s.timestampMillis to s.beatsPerMinute },
+                    policy = recorded.policy, breaks = recorded.breaks(it.points, it.timing.pauses))
+            }
         }
         mutable.update { it.copy(loaded = true, activity = activity, charts = charts) }
         if (activity == null) return@launch
@@ -264,9 +273,9 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
         val owner = c.syncSettings.documentOwner()
         val ui = readDocuments(c, owner) {
             val workouts = c.training.workouts(); val plans = c.training.plans(); val all = c.activities.listActivities()
-            val weekStart = nowMillis() - 7L * 24 * 3_600_000
+            val weekStart = today().minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
             TrainingUi(true, workouts, plans, PlanAdherence.evaluate(plans.flatMap { it.entries }, workouts.associateBy { it.id }, all, today(), zone),
-                c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis >= weekStart }.sumOf { it.metrics.distanceMeters },
+                c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis in weekStart..nowMillis() }.sumOf { it.metrics.distanceMeters },
                 activities = all, recoveryWeeks = plans.flatMap { it.recoveryWeekStarts }.toSet(), thresholds = loadThresholds(), documentOwner = owner)
         }
         if (ui != null && owner == c.syncSettings.documentOwner()) mutable.update { ui.copy(message = it.message) }

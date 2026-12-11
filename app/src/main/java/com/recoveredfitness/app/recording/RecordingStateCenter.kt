@@ -10,7 +10,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Live numbers maintained incrementally by the recording controller; the UI never recomputes them from the sample list. */
-data class LiveRecording(val metrics: ActivityMetrics, val rejectedPointCount: Int, val sampleCount: Int, val acceptedCount: Int = sampleCount)
+data class LiveRecording(val metrics: ActivityMetrics, val rejectedPointCount: Int, val sampleCount: Int, val acceptedCount: Int = sampleCount,
+    val speedMetersPerSecond: Double? = null, val speedAtMillis: Long? = null, val routeBreaks: Set<Int> = emptySet()) {
+    fun speedAt(now: Long, type: com.recoveredfitness.core.domain.ActivityType, sensor: com.recoveredfitness.core.sensors.LiveSensorReading?): Double? {
+        val source = when (type.family) {
+            com.recoveredfitness.core.domain.ActivityType.RUN -> "rsc"
+            com.recoveredfitness.core.domain.ActivityType.RIDE -> "csc"
+            else -> null
+        }
+        val limit = com.recoveredfitness.core.recording.CalculationPolicy.forActivity(type).maximumPlausibleSpeedMetersPerSecond
+        val external = sensor?.takeIf { it.source == source && now - it.timestampMillis in 0..5000 }
+            ?.speedMetersPerSecond?.takeIf { it in 0.0..limit }
+        return external ?: speedMetersPerSecond?.takeIf { speedAtMillis != null && now - speedAtMillis in 0..10_000 }
+    }
+}
 
 internal data class LiveWorkout(
     val owner: String,

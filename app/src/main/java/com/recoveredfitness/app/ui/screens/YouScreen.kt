@@ -39,6 +39,8 @@ import com.recoveredfitness.app.data.AthleteProfile
 import com.recoveredfitness.app.ui.YouUi
 import com.recoveredfitness.app.ui.Fmt
 import com.recoveredfitness.app.ui.Tool
+import com.recoveredfitness.app.ui.components.FocusPanel
+import com.recoveredfitness.app.ui.components.ScreenTitle
 import com.recoveredfitness.app.ui.components.AppCard
 import com.recoveredfitness.app.ui.components.SectionTitle
 
@@ -115,13 +117,13 @@ fun YouScreen(ui: YouUi, host: YouHost, onSaveProfile: (AthleteProfile) -> Unit,
         return
     }
     Column(Modifier.fillMaxSize().verticalScroll(overviewScroll).padding(16.dp).testTag("you"), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("You", style = MaterialTheme.typography.titleLarge)
-        AppCard {
-            Text("Your training profile", style = MaterialTheme.typography.headlineMedium)
-            Text(if (ui.sync.signedIn) "Sync is on" else "Training is stored on this device", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ScreenTitle("You")
+        FocusPanel {
+            Text("Athlete profile", style = MaterialTheme.typography.headlineMedium)
+            Text(if (ui.sync.signedIn) "Sync is on" else "Saved on this device")
             val inputs = listOfNotNull(ui.profile.maxHeartRate?.let { "$it bpm max heart rate" }, ui.profile.ftpWatts?.let { "$it W cycling FTP" })
             if (inputs.isNotEmpty()) Text(inputs.joinToString(" · "))
-            OutlinedButton(onClick = { page = YouPage.PROFILE }, modifier = Modifier.fillMaxWidth()) { Text("View athlete profile") }
+            androidx.compose.material3.FilledTonalButton(onClick = { page = YouPage.PROFILE }, modifier = Modifier.fillMaxWidth()) { Text("View athlete profile") }
         }
         SectionTitle("Preferences")
         YouPage.entries.filter { it != YouPage.PROFILE && (it != YouPage.RECORDING || recording != null) }.forEach { entry ->

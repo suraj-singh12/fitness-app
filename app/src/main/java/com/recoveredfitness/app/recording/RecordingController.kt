@@ -52,6 +52,7 @@ class RecordingController(
     private val lapRecorder = LapRecorder()
     internal val hasWorkout: Boolean get() = workout != null
     val snapshot: RecordingSnapshot get() = machine.snapshot
+    fun accepts(point: GeoPoint) = machine.accepts(point)
     val isActive: Boolean get() = snapshot.state == RecordingState.RECORDING || snapshot.state == RecordingState.PAUSED
 
     /** Loads an interrupted recording, records the interruption with a discontinuity marker and persists that marker. */
@@ -225,7 +226,7 @@ class RecordingController(
     }
 
     private fun publish() {
-        val live = LiveRecording(machine.liveMetrics(), machine.liveRejectedPointCount, machine.snapshot.points.size, machine.liveAcceptedPointCount)
+        val live = LiveRecording(machine.liveMetrics(), machine.liveRejectedPointCount, machine.snapshot.points.size, machine.liveAcceptedPointCount, machine.liveSpeed, snapshot.points.lastOrNull()?.timestampMillis, machine.routeBreaks)
         publisher(machine.snapshot, live)
     }
 }

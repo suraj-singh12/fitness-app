@@ -40,7 +40,8 @@ data class ExchangeSample(
     val heartRateBpm: Int? = null,
     val cadenceRpm: Int? = null,
     val powerWatts: Int? = null,
-    val distanceMeters: Double? = null
+    val distanceMeters: Double? = null,
+    val startsSegment: Boolean = false
 ) {
     init {
         require(timestampMillis >= 0) { "timestamp must be epoch milliseconds" }
@@ -96,8 +97,14 @@ object ExchangeMapper {
             while (lo <= hi) { val mid = (lo + hi) ushr 1; if (list[mid].timestampMillis <= t) { found = mid; lo = mid + 1 } else hi = mid - 1 }
             return if (found >= 0 && t - list[found].timestampMillis <= MAX_SENSOR_AGE_MILLIS) Math.round(list[found].value).toInt() else null
         }
-        val samples = activity.points.map { p ->
-            ExchangeSample(p.timestampMillis, p.latitudeDegrees, p.longitudeDegrees, p.altitudeMeters, latest(hr, p.timestampMillis), latest(cad, p.timestampMillis), latest(pw, p.timestampMillis))
+        val recorded = com.recoveredfitness.core.recording.RecordedMeasurements(activity.summary.type, activity.provenance)
+        val breaks = recorded.breaks(activity.points, activity.timing.pauses)
+        val accumulator = com.recoveredfitness.core.recording.ActivityAccumulator(recorded.policy)
+        val samples = activity.points.mapIndexed { index, p ->
+            val accepted = accumulator.add(p, index in breaks)
+            ExchangeSample(p.timestampMillis, p.latitudeDegrees, p.longitudeDegrees, p.altitudeMeters, latest(hr, p.timestampMillis), latest(cad, p.timestampMillis), latest(pw, p.timestampMillis),
+                distanceMeters = accumulator.metrics().distanceMeters.takeIf { recorded.policy.adaptive && accepted },
+                startsSegment = index > 0 && accepted && accumulator.startsNewTrackSegment)
         }
         val s = activity.summary
         val laps = if (activity.laps.isNotEmpty()) {

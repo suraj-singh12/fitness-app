@@ -173,7 +173,6 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, backLabel: String = "Back
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("insights"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = onBack) { Text(backLabel) }
         Text("Insights", style = MaterialTheme.typography.headlineMedium)
-        Text("Training trends and performance from your recorded activities.", style = MaterialTheme.typography.bodyMedium)
         if (!ui.loaded) { Text("Calculating"); return@Column }
         var loadSource by rememberSaveable { mutableStateOf(LoadSource.SESSION_RPE) }
         val load = ui.loads.getValue(loadSource)
@@ -188,8 +187,12 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, backLabel: String = "Back
                         val cur = ui.weekly.last(); val prev = ui.weekly[ui.weekly.size - 2]
                         Text(weekComparison(cur, prev), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("weekly-comparison"))
                     }
-                    (ui.weekly + ui.monthly).forEach { p -> Text("${p.periodKey}: ${p.activityCount} activities, ${Fmt.kilometres(p.distanceMeters)} km, ${Fmt.duration(p.movingMillis)}", style = MaterialTheme.typography.bodySmall) }
-                    ui.recordsBySport.forEach { (type, n, longest) -> Text("${type.label}: $n activities, longest ${Fmt.kilometres(longest)} km", style = MaterialTheme.typography.bodySmall) }
+                    var history by rememberSaveable { mutableStateOf(false) }
+                    TextButton(onClick = { history = !history }) { Text(if (history) "Hide breakdown" else "Weekly and sport breakdown") }
+                    if (history) {
+                        (ui.weekly + ui.monthly).forEach { p -> Text("${p.periodKey}: ${p.activityCount} activities, ${Fmt.kilometres(p.distanceMeters)} km, ${Fmt.duration(p.movingMillis)}", style = MaterialTheme.typography.bodySmall) }
+                        ui.recordsBySport.forEach { (type, n, longest) -> Text("${type.label}: $n activities, longest ${Fmt.kilometres(longest)} km", style = MaterialTheme.typography.bodySmall) }
+                    }
                 }
             }
         }

@@ -1,5 +1,8 @@
 package com.recoveredfitness.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.semantics.contentDescription
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +58,8 @@ import com.recoveredfitness.app.ui.DetailUi
 import com.recoveredfitness.app.ui.Fmt
 import com.recoveredfitness.app.ui.SortOrder
 import com.recoveredfitness.app.ui.TodayUi
+import com.recoveredfitness.app.ui.components.FocusPanel
+import com.recoveredfitness.app.ui.components.ScreenTitle
 import com.recoveredfitness.app.ui.components.AppCard
 import com.recoveredfitness.app.ui.components.EmptyState
 import com.recoveredfitness.app.ui.components.InteractiveChart
@@ -74,14 +79,16 @@ fun TodayScreen(
 ) {
     val running = recording.state == RecordingState.RECORDING || recording.state == RecordingState.PAUSED
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("today"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Today", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        ScreenTitle("Today", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.getDefault())))
         if (!ui.loaded) { Text("Loading activities…"); return@Column }
         val upcoming = ui.todayWorkouts.firstOrNull()?.takeUnless { ui.todayDone }
         val firstLaunch = ui.latest == null && ui.goalMeters == null && ui.todayWorkouts.isEmpty() && ui.missed.isEmpty()
         if (firstLaunch && !running) {
-            Text("Your first activity starts here.", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 24.dp).semantics { heading() })
-            Text("Record a run, walk or ride and follow your progress over time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onRecord, modifier = Modifier.fillMaxWidth()) { Text("Record an activity") }
+            FocusPanel {
+                Text("Your first activity starts here.", style = MaterialTheme.typography.headlineLarge)
+                Text("Record a run, walk or ride.", style = MaterialTheme.typography.bodyLarge)
+                FilledTonalButton(onClick = onRecord, modifier = Modifier.heightIn(min = 48.dp)) { Text("Record an activity") }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (onImport != null) TextButton(onClick = onImport, modifier = Modifier.weight(1f)) { Text("Import an activity") }
                 TextButton(onClick = onOpenTraining, modifier = Modifier.weight(1f)) { Text("Train with a plan") }
@@ -102,13 +109,13 @@ fun TodayScreen(
                 }
             }
         } else if (!running) {
-            Text("Ready when you are.", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
             Button(onClick = onRecord, modifier = Modifier.fillMaxWidth()) { Text("Record an activity") }
         }
         if (ui.weekActivities > 0 || ui.goalMeters != null) {
             SectionTitle("Last 7 days")
             if (ui.weekActivities > 0) {
                 Text("${Fmt.kilometres(ui.weekMeters)} km", style = MaterialTheme.typography.headlineMedium)
+                if (ui.dailyDistance.any { it.second > 0 }) WeekDistance(ui.dailyDistance)
                 Text("${ui.weekActivities} ${if (ui.weekActivities == 1) "activity" else "activities"} · ${Fmt.duration(ui.weekMovingMillis)} moving time")
             }
             ui.goalMeters?.takeIf { it > 0 }?.let { goal ->
@@ -137,6 +144,26 @@ fun TodayScreen(
 }
 
 @Composable
+private fun WeekDistance(days: List<Pair<java.time.LocalDate, Double>>) {
+    val peak = days.maxOf { it.second }.coerceAtLeast(1.0)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        days.forEach { (date, metres) ->
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {
+                contentDescription = "$date, ${Fmt.kilometres(metres)} kilometres"
+            }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().height(if (metres > 0) (50 * metres / peak).dp.coerceAtLeast(3.dp) else 1.dp)
+                        .background(if (metres > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            MaterialTheme.shapes.small))
+                }
+                Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
 fun ActivityRow(a: ActivitySummary, onClick: () -> Unit) {
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("activity-${a.id}"),
         color = MaterialTheme.colorScheme.background, shape = MaterialTheme.shapes.small) {
@@ -144,7 +171,8 @@ fun ActivityRow(a: ActivitySummary, onClick: () -> Unit) {
             Text(a.name ?: Fmt.sportLabel(a.type.name), style = MaterialTheme.typography.titleMedium)
             val day = Fmt.dateTime(a.startedAtMillis)
             val distance = a.metrics.distanceMeters.takeIf { it > 0 }?.let { "${Fmt.kilometres(it)} km" }
-            Text(listOfNotNull(day, distance, Fmt.duration(a.metrics.activeMillis)).joinToString(" · "),
+            Text(day, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(listOfNotNull(distance, Fmt.duration(a.metrics.activeMillis), a.type.label.takeIf { a.name != null }).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -181,9 +209,8 @@ fun ActivitiesScreen(
     val rows = ui.visible
     val filtered = ui.query.isNotBlank() || ui.filter != null || ui.sort != SortOrder.NEWEST
     Column(Modifier.fillMaxSize().padding(16.dp).testTag("activities"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Activities", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text(if (ui.all.isEmpty()) "Your activities" else "Activity history", style = MaterialTheme.typography.headlineMedium)
-        if (ui.all.isNotEmpty()) Text("${rows.size} of ${ui.all.size} activities", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ScreenTitle("Activities")
+        if (filtered && ui.all.isNotEmpty()) Text("${rows.size} of ${ui.all.size} activities", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             OutlinedButton(onClick = { filters = true }, modifier = Modifier.weight(1f)) { Text(if (filtered) "Filters applied" else "Search & filter") }
             if (onAddManual != null || onImport != null) FilledTonalButton(onClick = { add = true }, modifier = Modifier.weight(1f)) { Text("Add activity") }
@@ -236,12 +263,12 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         var interactive by rememberSaveable(s.id) { mutableStateOf(TrackMaps.onlineTilesEnabled(context)) }
         val map = remember(s.id, interactive) { if (hasTrack) TrackMaps.create(context, interactive) else null }
         if (map != null) androidx.compose.runtime.key(interactive) {
-            AndroidView(factory = { map.view.also { map.setTrack(activity.points) } },
+            AndroidView(factory = { map.view.also { map.setTrack(activity.points, breaks = ui.charts?.breaks.orEmpty()) } },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(205.dp).bringIntoViewRequester(routePosition).testTag("route-map"))
             TextButton(onClick = { interactive = !interactive }) { Text(if (interactive) "Show route only" else "Open interactive map") }
         }
         else Text(if (s.manual) "Entered by hand, so there is no track, map or chart." else "This activity has no location track.", modifier = Modifier.testTag("no-track"))
-        SectionTitle("Key statistics")
+        HorizontalDivider()
         val metrics = s.metrics
         val cycling = s.type.family == ActivityType.RIDE
         val recordedActive = activity.timing.segments.takeIf { it.isNotEmpty() && it.all { segment -> segment.activeMillis != null } }
@@ -253,7 +280,7 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile(if (cycling) "Average speed" else "Average pace", if (metrics.distanceMeters <= 0) Fmt.NONE else if (cycling) Fmt.speedKmh(metrics.averageSpeedMetersPerSecond) else Fmt.pace(metrics.averagePaceSecondsPerKilometer),
+            StatTile(if (cycling) "Moving speed" else "Moving pace", if (metrics.distanceMeters <= 0) Fmt.NONE else if (cycling) Fmt.speedKmh(metrics.averageMovingSpeedMetersPerSecond) else Fmt.pace(metrics.averagePaceSecondsPerKilometer),
                 if (metrics.distanceMeters <= 0) "" else if (cycling) "km/h" else "/km", Modifier.weight(1f))
             StatTile("Elapsed time", Fmt.duration(recordedElapsed ?: metrics.elapsedMillis), modifier = Modifier.weight(1f))
         }
@@ -269,13 +296,17 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
         androidx.compose.runtime.LaunchedEffect(map, cursorPoint) { map?.setCursor(cursorPoint) }
         SectionTitle("Splits")
         if (s.splits.isEmpty()) Text("No complete split data.") else s.splits.forEach {
-            Text("Split ${it.index}: ${Fmt.kilometres(it.distanceMeters)} km in ${Fmt.duration(it.durationMillis)}" + if (it.complete) "" else " (partial)")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (it.complete) "Split ${it.index}" else "Partial split", style = MaterialTheme.typography.titleSmall)
+                Text("${Fmt.kilometres(it.distanceMeters)} km  ·  ${Fmt.duration(it.durationMillis)}")
+            }
         }
         if (activity.laps.isNotEmpty()) {
             SectionTitle("Laps")
             activity.laps.forEach { l ->
                 val pace = l.averageSpeedMetersPerSecond.takeIf { it > 0 }?.let { 1000.0 / it }
-                Text("Lap ${l.index}: ${Fmt.duration(l.activeMillis)}, ${Fmt.kilometres(l.distanceMeters)} km, ${Fmt.pace(pace)} /km", modifier = Modifier.testTag("lap-${l.index}"))
+                val rate = if (cycling) "${Fmt.speedKmh(l.averageSpeedMetersPerSecond)} km/h" else "${Fmt.pace(pace)} /km"
+                Text("Lap ${l.index}  ·  ${Fmt.duration(l.activeMillis)}  ·  ${Fmt.kilometres(l.distanceMeters)} km  ·  $rate", modifier = Modifier.testTag("lap-${l.index}"))
             }
         }
         SectionTitle("Effort")
@@ -297,41 +328,47 @@ fun ActivityDetailScreen(ui: DetailUi, onBack: () -> Unit, onCursor: (Int?) -> U
             ActivityAnalysis(ui.analysis)
             ActivityZonesAndPower(ui.analysis)
         }
-        SectionTitle("Details")
-        var name by rememberSaveable(s.id) { mutableStateOf(s.name ?: "") }
-        var notes by rememberSaveable(s.id) { mutableStateOf(s.notes ?: "") }
-        OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        Button(onClick = { onSave(name, notes) }) { Text("Save details") }
-        ui.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        if (hasTrack) OutlinedButton(onClick = onSaveRoute, modifier = Modifier.testTag("save-route")) { Text("Save track as route") }
-        if (onExport != null || onShare != null) {
-            SectionTitle("Export")
-            var hideEnds by rememberSaveable(s.id) { mutableStateOf(false) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(hideEnds, { hideEnds = it }, modifier = Modifier.testTag("hide-ends"))
-                Text("Hide the start and end of the route (distance set in You > Privacy)")
-            }
-            ActivityFileExporter.limitation(s.type)?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("export-limitation")) }
-            Text(ActivityFileExporter.LIMITS_NOTE, style = MaterialTheme.typography.bodySmall)
-            if (onExport != null) OutlinedButton(onClick = { onExport(hideEnds) }, modifier = Modifier.testTag("export-all")) { Text("Export GPX, TCX and FIT") }
-            if (onShare != null) {
-                OutlinedButton(onClick = { onShare(ExportFormat.GPX, hideEnds) }, modifier = Modifier.testTag("share-gpx")) { Text("Share GPX") }
-                OutlinedButton(onClick = { onShare(ExportFormat.FIT, hideEnds) }, modifier = Modifier.testTag("share-fit")) { Text("Share FIT") }
-            }
+        var manageOpen by rememberSaveable(s.id) { mutableStateOf(false) }
+        TextButton(onClick = { manageOpen = !manageOpen }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (manageOpen) "Hide activity options" else "Edit, export and share")
         }
-        ui.health?.let { h ->
-            SectionTitle("Health Connect")
-            AppCard(Modifier.testTag("health")) {
-                Text("Provider: ${h.availability}. Permissions: ${if (h.granted) "granted" else "not granted"}. ${if (h.exported) "Already exported from this device." else "Not exported."}")
-                Text("Sends this activity, its distance and its heart rate to the Health Connect app on this phone, only when you press the button.", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (h.availability == "available" && !h.granted) OutlinedButton(onClick = onHealthPermissions, modifier = Modifier.testTag("health-permissions")) { Text("Grant permissions") }
-                    Button(onClick = onHealthExport, enabled = h.availability == "available" && h.granted && !h.exported, modifier = Modifier.testTag("health-export")) { Text("Export") }
+        if (manageOpen) {
+            SectionTitle("Details")
+            var name by rememberSaveable(s.id) { mutableStateOf(s.name ?: "") }
+            var notes by rememberSaveable(s.id) { mutableStateOf(s.notes ?: "") }
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { onSave(name, notes) }) { Text("Save details") }
+            ui.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            if (hasTrack) OutlinedButton(onClick = onSaveRoute, modifier = Modifier.testTag("save-route")) { Text("Save track as route") }
+            if (onExport != null || onShare != null) {
+                SectionTitle("Export")
+                var hideEnds by rememberSaveable(s.id) { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(hideEnds, { hideEnds = it }, modifier = Modifier.testTag("hide-ends"))
+                    Text("Hide the start and end of the route (distance set in You > Privacy)")
+                }
+                ActivityFileExporter.limitation(s.type)?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("export-limitation")) }
+                Text(ActivityFileExporter.LIMITS_NOTE, style = MaterialTheme.typography.bodySmall)
+                if (onExport != null) OutlinedButton(onClick = { onExport(hideEnds) }, modifier = Modifier.testTag("export-all")) { Text("Export GPX, TCX and FIT") }
+                if (onShare != null) {
+                    OutlinedButton(onClick = { onShare(ExportFormat.GPX, hideEnds) }, modifier = Modifier.testTag("share-gpx")) { Text("Share GPX") }
+                    OutlinedButton(onClick = { onShare(ExportFormat.FIT, hideEnds) }, modifier = Modifier.testTag("share-fit")) { Text("Share FIT") }
                 }
             }
+            ui.health?.let { h ->
+                SectionTitle("Health Connect")
+                AppCard(Modifier.testTag("health")) {
+                    Text("Provider: ${h.availability}. Permissions: ${if (h.granted) "granted" else "not granted"}. ${if (h.exported) "Already exported from this device." else "Not exported."}")
+                    Text("Sends this activity, its distance and its heart rate to the Health Connect app on this phone, only when you press the button.", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (h.availability == "available" && !h.granted) OutlinedButton(onClick = onHealthPermissions, modifier = Modifier.testTag("health-permissions")) { Text("Grant permissions") }
+                        Button(onClick = onHealthExport, enabled = h.availability == "available" && h.granted && !h.exported, modifier = Modifier.testTag("health-export")) { Text("Export") }
+                    }
+                }
+            }
+            OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete activity") }
         }
-        OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete activity") }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Delete activity?") },
         text = { Text("This deletes the saved activity and its sensor data from this device. It cannot be undone.") },

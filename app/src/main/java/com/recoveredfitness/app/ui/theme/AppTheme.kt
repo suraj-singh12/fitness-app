@@ -14,26 +14,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF07533C), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE1EEE3), onPrimaryContainer = Color(0xFF07533C),
-    secondary = Color(0xFF733C10), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFBECD4),
-    onSecondaryContainer = Color(0xFF733C10),
-    background = Color(0xFFF8F9F5), onBackground = Color(0xFF17241E),
-    surface = Color.White, onSurface = Color(0xFF17241E),
-    surfaceVariant = Color(0xFFEDF2EC), onSurfaceVariant = Color(0xFF495D51),
-    outline = Color(0xFF718176), outlineVariant = Color(0xFFCED8CF), error = Color(0xFFA1262D)
+    tertiaryContainer = Color(0xFF203342), onTertiaryContainer = Color.White,
+    primary = Color(0xFFAA391B), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE5D9), onPrimaryContainer = Color(0xFFAA391B),
+    secondary = Color(0xFF38475B), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6EBF1),
+    onSecondaryContainer = Color(0xFF38475B),
+    background = Color(0xFFFAF9F6), onBackground = Color(0xFF19232C),
+    surface = Color.White, onSurface = Color(0xFF19232C),
+    surfaceVariant = Color(0xFFF1F0EB), onSurfaceVariant = Color(0xFF4A5962),
+    outline = Color(0xFF707D85), outlineVariant = Color(0xFFD4D6D3), error = Color(0xFFA1262D)
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFA4E1BC), onPrimary = Color(0xFF10291D),
-    primaryContainer = Color(0xFF223B2D), onPrimaryContainer = Color(0xFFA4E1BC),
-    secondary = Color(0xFFFFD6A0), onSecondary = Color(0xFF422E1A),
-    secondaryContainer = Color(0xFF422E1A), onSecondaryContainer = Color(0xFFFFD6A0),
-    background = Color(0xFF101A15), onBackground = Color(0xFFF0F7EF),
-    surface = Color(0xFF19271F), onSurface = Color(0xFFF0F7EF),
-    surfaceVariant = Color(0xFF1B2C22), onSurfaceVariant = Color(0xFFB5C8B9),
-    outline = Color(0xFF82958A), outlineVariant = Color(0xFF354A3D), error = Color(0xFFFFACAA)
+    tertiaryContainer = Color(0xFF273B4B), onTertiaryContainer = Color.White,
+    primary = Color(0xFFFFB298), onPrimary = Color(0xFF461808),
+    primaryContainer = Color(0xFF562B20), onPrimaryContainer = Color(0xFFFFB298),
+    secondary = Color(0xFFBCD1EA), onSecondary = Color(0xFF233448),
+    secondaryContainer = Color(0xFF233448), onSecondaryContainer = Color(0xFFBCD1EA),
+    background = Color(0xFF131A20), onBackground = Color(0xFFF2F3F3),
+    surface = Color(0xFF1B252E), onSurface = Color(0xFFF2F3F3),
+    surfaceVariant = Color(0xFF25313B), onSurfaceVariant = Color(0xFFBBC6CF),
+    outline = Color(0xFF88949D), outlineVariant = Color(0xFF37434D), error = Color(0xFFFFACAA)
 )
 
 private val defaults = Typography()

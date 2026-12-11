@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.recoveredfitness.app.recording.RecordingStateCenter
@@ -25,6 +26,13 @@ class FocusedRecordingInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         assumeTrue(InstrumentationRegistry.getArguments().getString("emulatedLocation") == "true")
         rule.onNodeWithTag("tab-record").performClick()
+        rule.onNodeWithTag("select-record-sport").performClick()
+        rule.onNodeWithText("Ride").performScrollTo().performClick()
+        rule.onNodeWithText("Outdoor ride").assertIsDisplayed()
+        rule.onNodeWithText("Recording settings").performClick()
+        rule.onNodeWithText("Keep screen on while recording").assertIsDisplayed()
+        capture("record-preferences")
+        rule.onNodeWithText("Done").performScrollTo().performClick()
         rule.onNodeWithTag("record-start").assertIsDisplayed().performClick()
         rule.waitUntil(20_000) { RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING }
         val id = checkNotNull(RecordingStateCenter.snapshot.value.sessionId)
@@ -56,9 +64,22 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithContentDescription("Active time ${com.recoveredfitness.app.ui.Fmt.duration(active)}").assertIsDisplayed()
         rule.onNodeWithContentDescription("Elapsed time ${com.recoveredfitness.app.ui.Fmt.duration(elapsed)}").assertIsDisplayed()
         capture("activity-detail", routeTag = "route-map")
-        rule.onNodeWithText("Back to activities").performClick()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
+        rule.onNodeWithText("Charts").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Speed chart").performScrollTo().assertIsDisplayed()
+        capture("performance-chart")
+        rule.onNodeWithText("Edit, export and share").performScrollTo().performClick()
+        rule.onNodeWithTag("export-all").performScrollTo().assertIsDisplayed()
+        capture("export-options")
+        rule.onNodeWithText("Back to activities").performScrollTo().performClick()
         rule.onNodeWithTag("activity-$id").assertIsDisplayed()
         capture("activities-populated")
+        rule.onNodeWithText("Search & filter").performClick()
+        capture("history-filters")
+        rule.onNodeWithText("Show results").performScrollTo().performClick()
+        rule.onNodeWithTag("tab-today").performClick()
+        rule.onNodeWithText("Last 7 days").performScrollTo().assertIsDisplayed()
+        capture("today-populated")
     }
 
     private fun capture(name: String, routeTag: String? = null) {

@@ -2,7 +2,6 @@ package com.recoveredfitness.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -33,7 +32,8 @@ fun AppCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 fun StatTile(label: String, value: String, unit: String = "", modifier: Modifier = Modifier) {
     Column(modifier.semantics(mergeDescendants = true) { contentDescription = "$label $value $unit".trim() }) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row { Text(value, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface); if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text(value, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"))
+        if (unit.isNotEmpty()) Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -46,4 +46,21 @@ fun UnavailableNote(feature: String, reason: String) {
 @Composable
 fun EmptyState(title: String, hint: String) {
     AppCard { Text(title, style = MaterialTheme.typography.titleSmall); Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+@Composable
+fun ScreenTitle(text: String, context: String? = null) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
+        context?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+        Text(text, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+    }
+}
+
+@Composable
+fun FocusPanel(content: @Composable () -> Unit) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer, shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    }
 }
