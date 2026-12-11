@@ -26,7 +26,7 @@ A separate 150 s stationary trace exposes a downstream false positive. The legac
 
 On a 2 to 4 m/s step with alternating ±0.2 m/s provider noise, v3 entered the ±0.5 m/s band in 2 s. During seconds 32 through 55 its mean absolute error was 0.053 m/s, peak error was 0.078 m/s, and peak pace error was 4.95 s/km. Its peak-to-peak range was 0.132 m/s versus 0.4 m/s for the supplied sensor. The former recorder displayed a whole-session average, whose deviation from current speed averaged 1.180 m/s in that window. The change in metric definition matters. A stopped phase, restart and temporary provider-speed loss run in the same test. The irregular sampling test checks 80 segments, reversals and 240 invalid duplicate, backward or inaccurate observations.
 
-Run `./gradlew :core-recording:test --tests '*MeasurementReplayTest'`. The individual trace rows are in the JUnit XML standard output. Other tests exercise pace/HR/power targets, checkpoint restore, version selection, sensor disconnection fallback, manual and automatic pauses, and late, partial or multi-boundary splits.
+Run `./gradlew :core-recording:test --tests '*MeasurementReplayTest'`. The individual trace rows are in the JUnit XML standard output. For a fresh paired comparison, build the two revision classpaths described below and run `python3 tools/measurement/replay_synthetic.py BASELINE_CLASSPATH CANDIDATE_CLASSPATH`. This compiles a single Java 17 adapter against v2 and runs the same observations through both revisions, including explicit pause boundaries. Other tests exercise pace/HR/power targets, checkpoint restore, version selection, sensor disconnection fallback, manual and automatic pauses, and late, partial or multi-boundary splits.
 
 ## Public device records
 
@@ -47,3 +47,10 @@ The existing 100,000-point benchmark accepted all points in three paired JVM 17 
 ## Field acceptance
 
 Use a disposable profile and record the APK hash, hardware, OS, sensor models and wheel circumference. Record a stationary start, a measured walk/run loop with surveyed turns, a ride and a known climb. Repeat under open sky and urban obstruction. Include a manual pause with movement, automatic stop/start, a signal outage, device lock, background service interruption, and sensor disconnect/reconnect. Compare distance against the measured course, speed against a calibrated independent instrument, and ascent against surveyed height. Record elapsed, active and moving times separately. Use matched runs with equivalent screen state, radios and sampling settings for battery and thermal comparisons. Report per-trial errors and uncertainty, including discarded trials and their reasons. Follow [the full device procedure](../testing/physical-device-acceptance.md).
+
+| Device trial | Procedure and evidence to attach to #2 / #7 |
+|---|---|
+| Stillness and slow movement | Leave the phone still for 5 min. Walk a measured 100 m slowly, stop, turn back and repeat. Record false distance, false moving seconds, distance error and time to first usable pace. |
+| Route and speed | Run and ride a measured loop three times per build, alternating build order. Include a marked right turn and an obstructed section. Record lap distance at each marker, acquisition/reacquisition time, missing intervals, and error against calibrated speed if available. |
+| Height and battery | Traverse a surveyed climb and return to the same point. Compare gain, loss and final height. For energy, repeat a matched hour with the same phone, display, radios and thermal starting conditions. Record battery consumption and temperature on both builds. |
+| Interruption and connected features | While manually paused, move the phone, lock it and interrupt the app. Reopen, check the saved lap and ID, explicitly resume and finish. Repeat with automatic pause, a connected sensor disconnect/reconnect and a disposable Health Connect permission grant/revocation. Record actual outcomes, OS and firmware. |

@@ -17,7 +17,7 @@ class ReplayTrace {
                 String[] f = row.split(",", -1);
                 accumulator.add(new GeoPoint(Long.parseLong(f[0]), Double.parseDouble(f[1]), Double.parseDouble(f[2]),
                         f[3].isEmpty() ? null : Double.valueOf(f[3]), f[4].isEmpty() ? null : Float.valueOf(f[4]),
-                        f[5].isEmpty() ? null : Float.valueOf(f[5])), false);
+                        f[5].isEmpty() ? null : Float.valueOf(f[5])), f.length > 6 && Boolean.parseBoolean(f[6]));
             }
         }
         var m = accumulator.metrics();

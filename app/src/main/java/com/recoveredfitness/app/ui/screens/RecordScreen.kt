@@ -98,7 +98,7 @@ data class LiveCadencePower(val cadence: Int?, val cadenceAtMillis: Long, val po
 fun RecordScreen(
     vm: RecordViewModel, actions: RecordActions, heartRate: LiveHr?, ticking: Boolean = true,
     sensors: LiveCadencePower? = null, onMinimize: (() -> Unit)? = null, onSensors: (() -> Unit)? = null,
-    locationRevision: Int = 0
+    locationRevision: Int = 0, onRecover: (() -> Unit)? = null
 ) {
     val snapshot by RecordingStateCenter.snapshot.collectAsState()
     val live by RecordingStateCenter.live.collectAsState()
@@ -146,7 +146,13 @@ fun RecordScreen(
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!active) {
+            if (!active && onRecover != null) {
+                FocusPanel {
+                    Text("Interrupted recording", style = MaterialTheme.typography.headlineSmall)
+                    Text("Your activity is still on this device.", style = MaterialTheme.typography.bodyLarge)
+                }
+                if (location != LocationAccess.READY) Text(actions.gpsStatus())
+            } else if (!active) {
                 Surface(onClick = { chooser = "sport" }, shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.fillMaxWidth().testTag("select-record-sport")) {
@@ -246,11 +252,11 @@ fun RecordScreen(
         }
         HorizontalDivider()
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (!active) Button(onClick = { actions.start(type, selected?.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("record-start")) {
+            if (!active) Button(onClick = { if (onRecover != null) onRecover() else actions.start(type, selected?.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("record-start")) {
                 Text(when (location) {
                     LocationAccess.APP_SETTINGS -> "Open app settings"
                     LocationAccess.DEVICE_SETTINGS -> "Turn on location"
-                    else -> "Start"
+                    else -> if (onRecover != null) "Recover recording" else "Start"
                 })
             } else {
                 Button(onClick = { if (paused) actions.resume() else actions.pause() }, enabled = !saving && !recoveredAuto, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {

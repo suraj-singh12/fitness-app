@@ -198,16 +198,17 @@ jobs:
           capture standard -e class 'com.recoveredfitness.app.ShellInstrumentedTest#fiveTabsOpen' -e captureAcceptance true || status=1
           collect_screens || status=1
           end_video
-          start_video recording
-          (
+          feed_location() {
             for i in $(seq 0 60); do
               latitude="$(awk -v n="$i" 'BEGIN { printf "%.6f", 37.4275 + n * 0.000035 }')"
               adb emu geo fix -122.1697 "$latitude" 30 8 5 >/dev/null || exit 1
               sleep 1
             done
-          ) &
+          }
+          start_video recording
+          feed_location &
           gps_pid=$!
-          capture record -e class com.recoveredfitness.app.FocusedRecordingInstrumentedTest -e emulatedLocation true || status=1
+          capture record -e class 'com.recoveredfitness.app.FocusedRecordingInstrumentedTest#recordsPausesResumesAndSavesWithOneSession' -e emulatedLocation true || status=1
           collect_screens || status=1
           kill "$gps_pid" 2>/dev/null || true
           end_video
@@ -215,7 +216,16 @@ jobs:
           capture training -e class com.recoveredfitness.app.FocusedTrainingInstrumentedTest || status=1
           collect_screens || status=1
           end_video
-          for capture in navigation recording training; do test -s "$output/$capture.h264" || status=1; done
+          start_video recovery
+          feed_location &
+          gps_pid=$!
+          capture recovery-before -e class 'com.recoveredfitness.app.FocusedRecordingInstrumentedTest#pauseBeforeProcessStop' -e recoveryPhase before || status=1
+          adb shell am force-stop "$pkg"
+          capture recovery-after -e class 'com.recoveredfitness.app.FocusedRecordingInstrumentedTest#recoverAfterProcessStop' -e recoveryPhase after || status=1
+          collect_screens || status=1
+          kill "$gps_pid" 2>/dev/null || true
+          end_video
+          for capture in navigation recording training recovery; do test -s "$output/$capture.h264" || status=1; done
           if [[ "$VIDEO_ONLY" != true ]]; then
             if [[ "$(adb get-state 2>/dev/null || true)" != device ]]; then
               adb reconnect offline || true

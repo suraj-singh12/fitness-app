@@ -43,7 +43,9 @@ import kotlinx.coroutines.flow.stateIn
 /** Launcher activity: five-tab Compose shell. It only observes RecordingStateCenter and sends commands to RecordingService. */
 class AppActivity : ComponentActivity(), ShellHost {
     private lateinit var container: AppContainer
-    private var pendingStart: Triple<ActivityType, String?, String>? = null
+    /** A recovery request may attach to an existing session only. Starting a new session requires a sport. */
+    private data class RecordingRequest(val sport: ActivityType?, val workout: String?, val owner: String)
+    private var pendingStart: RecordingRequest? = null
     private var pendingPassphrase: CharArray? = null
     private var pendingBackupOwner = ""
 
@@ -77,9 +79,9 @@ class AppActivity : ComponentActivity(), ShellHost {
         super.onCreate(savedInstanceState)
         val app = application as RecoveredFitnessApplication
         container = app.container
-        savedInstanceState?.getString("recordingStartSport")?.let { sport ->
-            val owner = savedInstanceState.getString("recordingStartOwner") ?: return@let
-            pendingStart = Triple(ActivityType.parse(sport), savedInstanceState.getString("recordingStartWorkout"), owner)
+        savedInstanceState?.getString("recordingStartOwner")?.let { owner ->
+            val type = savedInstanceState.getString("recordingStartSport")?.let(ActivityType::parse)
+            pendingStart = RecordingRequest(type, savedInstanceState.getString("recordingStartWorkout"), owner)
         }
         if (savedInstanceState == null) lifecycleScope.launch(container.io) { clearSharedFiles() }
         val hr = app.sensorClient.measurement.map { m -> m?.let { LiveHr(it.measurement.heartRateBpm, it.timestampMillis) } }.stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -128,7 +130,7 @@ class AppActivity : ComponentActivity(), ShellHost {
 
     override fun onSaveInstanceState(outState: Bundle) {
         pendingStart?.let { (sport, workout, owner) ->
-            outState.putString("recordingStartSport", sport.name)
+            outState.putString("recordingStartSport", sport?.name)
             outState.putString("recordingStartWorkout", workout)
             outState.putString("recordingStartOwner", owner)
         }
@@ -156,7 +158,11 @@ class AppActivity : ComponentActivity(), ShellHost {
         runCatching { startActivity(intent) }.onFailure { RecordingStateCenter.postNotice("Open Settings on your device to enable location.") }
     }
 
-    override fun start(type: ActivityType, workoutId: String?) {
+    override fun start(type: ActivityType, workoutId: String?) = requestRecording(type, workoutId)
+
+    override fun recoverSession() = requestRecording(null, null)
+
+    private fun requestRecording(type: ActivityType?, workoutId: String?) {
         when (locationAccess()) {
             com.recoveredfitness.app.ui.screens.LocationAccess.APP_SETTINGS,
             com.recoveredfitness.app.ui.screens.LocationAccess.DEVICE_SETTINGS -> { openLocationSettings(); return }
@@ -166,11 +172,15 @@ class AppActivity : ComponentActivity(), ShellHost {
         val owner = container.syncSettings.documentOwner()
         if (needed.isNotEmpty()) {
             if (!hasLocation()) getPreferences(MODE_PRIVATE).edit().putBoolean("location_asked", true).apply()
-            pendingStart = Triple(type, workoutId, owner)
+            pendingStart = RecordingRequest(type, workoutId, owner)
             permissions.launch(needed)
         } else sendStart(type, workoutId, owner)
     }
-    private fun sendStart(type: ActivityType, workoutId: String?, owner: String) {
+    private fun sendStart(type: ActivityType?, workoutId: String?, owner: String) {
+        if (type == null) {
+            startService(serviceIntent(RecordingService.ACTION_REATTACH))
+            return
+        }
         startService(serviceIntent(RecordingService.ACTION_START)
             .putExtra(RecordingService.EXTRA_ACTIVITY_TYPE, type.name)
             .putExtra(RecordingService.EXTRA_WORKOUT_ID, workoutId)

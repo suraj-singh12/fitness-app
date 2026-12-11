@@ -23,6 +23,7 @@ class MemoryTokens : TokenStore { override var accessToken: String? = null; over
 class FakeHost : ShellHost {
     val calls = mutableListOf<String>()
     override fun exportActivity(id: String, hideEnds: Boolean, onDone: (String?) -> Unit) { calls += "export:$id:hide=$hideEnds"; onDone("Exported test files") }
+    override fun recoverSession() { calls += "recover" }
     override fun start(type: ActivityType, workoutId: String?) { calls += "start:$type:$workoutId" }
     override fun pause() { calls += "pause" }
     override fun resume() { calls += "resume" }

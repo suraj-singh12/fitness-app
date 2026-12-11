@@ -125,11 +125,13 @@ class RecordingCheckpointStore(private val database: RecoveredFitnessDatabase, p
         is RecoveryResult.Failed -> throw RecoveryFailedException(r.sessionId, r.reason)
     }
 
+    fun activeSessionId(): String? = database.readableDatabase.rawQuery(
+        "SELECT id FROM recording_sessions WHERE state IN ('RECORDING','PAUSED') ORDER BY updated_at DESC LIMIT 1", null
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+
     fun recover(): RecoveryResult {
         val db = database.writableDatabase
-        val sessionId = db.rawQuery("SELECT id FROM recording_sessions WHERE state IN ('RECORDING','PAUSED') ORDER BY updated_at DESC LIMIT 1", null).use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        } ?: return RecoveryResult.None
+        val sessionId = activeSessionId() ?: return RecoveryResult.None
         return try {
             RecoveryResult.Recovered(read(sessionId))
         } catch (e: Exception) {

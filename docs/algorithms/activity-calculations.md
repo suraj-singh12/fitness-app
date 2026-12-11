@@ -4,6 +4,8 @@
 
 New GPS recordings use `activity-calc/3`. The Android adapter takes a copy of each fix and the single recording worker makes the state transitions. The worker checks coordinate ranges, chronological order, location quality and sport-specific plausibility before a point reaches production checkpoint storage. No rejected coordinates or sensor diagnostics are added to the database. The input hash covers accepted source observations and manual or recovery boundary indices. The existing timing envelope pins the method for an unfinished recording. A checkpoint without the version completes with v2. Historical summaries stay as originally saved.
 
+Android documents elapsed realtime as boot-local and monotonic, including during deep sleep. Provider speed can use additional evidence such as satellite Doppler. The speed and vertical accuracy accessors report estimated 68th-percentile uncertainty when present. The inclusion thresholds below are local engineering choices. [Android 16 Location API source](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-16.0.0_r1/core/java/android/location/Location.java)
+
 ### Position, distance and speed
 
 | Input or decision | Rule |
@@ -23,6 +25,8 @@ New GPS recordings use `activity-calc/3`. The Android adapter takes a copy of ea
 The anchor approach preserves the measured coordinate at a resolved turn. A fixed-window coordinate average would round the corner. A covariance-based trajectory filter would require a calibrated uncertainty and motion model for each device and sport. The public traces available here do not provide that calibration.
 
 The algorithm does not estimate missing geometry or use a barometer. Without horizontal accuracy, small displacements carry less protection from drift. Sensor and GPS speeds can disagree, and the movement start time within an unresolved anchor interval is uncertain. The slow-motion threshold bounds how much of that interval can count as moving. Provider speed uncertainty and vertical uncertainty gate acquisition and are not retained as extra location history. Reproducibility begins at the persisted input. See the [quantitative verification](../verification/measurement-quality.md).
+
+After a process stop, Today and Record check for an unfinished local session using only its ID. Reopening attaches the service to that session. The recovery action cannot create a replacement activity or resume a manual pause.
 
 ## Pause boundaries
 

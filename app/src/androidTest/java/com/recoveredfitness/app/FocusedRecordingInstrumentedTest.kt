@@ -5,6 +5,7 @@ import android.graphics.Color
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -92,6 +93,58 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithTag("manual-minutes").performScrollTo().performTextInput("30")
         rule.onNodeWithTag("manual-save").performScrollTo().performClick()
         rule.waitUntil(10_000) { app.container.activities.listActivities().any { it.manual } }
+    }
+
+    @Test fun pauseBeforeProcessStop() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("recoveryPhase") == "before")
+        rule.onNodeWithTag("tab-record").performClick()
+        rule.onNodeWithTag("record-start").performClick()
+        rule.waitUntil(30_000) { RecordingStateCenter.live.value.acceptedCount >= 4 }
+        val countBeforeBackground = RecordingStateCenter.live.value.acceptedCount
+        shell("input keyevent KEYCODE_HOME")
+        rule.waitUntil(15_000) { RecordingStateCenter.live.value.acceptedCount >= countBeforeBackground + 2 }
+        shell("am start -W -n com.recoveredfitness.app/.ui.AppActivity")
+        rule.onNodeWithText("Pause").assertIsDisplayed()
+        rule.onNodeWithTag("lap-button").performClick()
+        rule.waitUntil(5_000) { RecordingStateCenter.laps.value.size == 1 }
+        rule.onNodeWithText("Pause").performClick()
+        rule.waitUntil(5_000) { RecordingStateCenter.snapshot.value.state == RecordingState.PAUSED }
+        val id = checkNotNull(RecordingStateCenter.snapshot.value.sessionId)
+        instrumentation.targetContext.filesDir.resolve("interrupted-test-session").writeText("$id\n${android.os.Process.myPid()}")
+    }
+
+    @Test fun recoverAfterProcessStop() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("recoveryPhase") == "after")
+        val (id, previousPid) = instrumentation.targetContext.filesDir.resolve("interrupted-test-session").readLines()
+        check(android.os.Process.myPid() != previousPid.toInt())
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Open interrupted recording").fetchSemanticsNodes().isNotEmpty() }
+        capture("recovery-today")
+        rule.onNodeWithText("Open interrupted recording").performClick()
+        rule.onNodeWithText("Recover recording").assertIsDisplayed()
+        capture("interrupted-recording")
+        rule.onNodeWithText("Recover recording").performClick()
+        rule.waitUntil(10_000) { RecordingStateCenter.snapshot.value.interruptionRecoverable }
+        val snapshot = RecordingStateCenter.snapshot.value
+        check(snapshot.state == RecordingState.PAUSED && snapshot.sessionId == id)
+        check(snapshot.pauses.last().type == com.recoveredfitness.core.domain.PauseType.MANUAL)
+        check(RecordingStateCenter.laps.value.size == 1)
+        rule.onNodeWithText("Resume").assertIsDisplayed()
+        capture("recovered-pause")
+        rule.onNodeWithText("Resume").performClick()
+        rule.waitUntil(5_000) { RecordingStateCenter.snapshot.value.state == RecordingState.RECORDING }
+        rule.onNodeWithText("Stop and save").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("rpe-skip").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("rpe-skip").performClick()
+        val app = instrumentation.targetContext.applicationContext as RecoveredFitnessApplication
+        val saved = checkNotNull(app.container.activities.loadActivity(id))
+        check(saved.laps.size == 1 && saved.points.size >= 4)
+    }
+
+    private fun shell(command: String) {
+        val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
     }
 
     private fun capture(name: String, routeTag: String? = null) {

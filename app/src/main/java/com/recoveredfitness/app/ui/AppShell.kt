@@ -76,6 +76,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 /** What the activity provides to the shell: recording commands, pickers, and a way to export one activity. */
 interface ShellHost : RecordActions, YouHost {
     /** Writes GPX, TCX and FIT files off the main thread and reports the message to show (null on failure) on the main thread. [hideEnds] removes the first and last 200 m of the route. */
+    fun recoverSession()
     fun exportActivity(id: String, hideEnds: Boolean, onDone: (String?) -> Unit)
     /** Writes one activity in [format] and opens the system share sheet. [hideEnds] removes the first and last 200 m of the route. */
     fun shareActivity(id: String, format: ExportFormat, hideEnds: Boolean)
@@ -156,6 +157,13 @@ fun AppShell(
         }
         val discardRequested by discardRequests.collectAsState()
         val resumes by resumeTick.collectAsState()
+        var interruptedSession by remember { mutableStateOf<String?>(null) }
+        val recordingNotices by RecordingStateCenter.notices.collectAsState()
+        LaunchedEffect(recording.state, resumes, recordingNotices) {
+            interruptedSession = if (isRecording) null else kotlinx.coroutines.withContext(container.io) {
+                com.recoveredfitness.app.data.RecordingCheckpointStore(container.database).activeSessionId()
+            }
+        }
         val recordingRequested by recordingRequests.collectAsState()
         LaunchedEffect(recordingRequested) {
             if (recordingRequested) { selectTab(Tab.RECORD); onRecordingHandled() }
@@ -183,6 +191,10 @@ fun AppShell(
                         if (isRecording) Button(onClick = { selectTab(Tab.RECORD) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                             Text("Return to recording")
                         }
+                        if (!isRecording && interruptedSession != null && tab != Tab.RECORD && tab != Tab.TODAY)
+                            Button(onClick = { selectTab(Tab.RECORD) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                Text("Open interrupted recording")
+                            }
                         FocusedTabs(tab, ::selectTab)
                     }
                 }
@@ -216,9 +228,9 @@ fun AppShell(
                     val workout = record.workouts.collectAsState().value.firstOrNull { it.id == reviewWorkout }
                     com.recoveredfitness.app.ui.screens.WorkoutPreview(workout, { reviewWorkout = null }, ::startWorkout, onReturnToRecording = if (isRecording) ({ selectTab(Tab.RECORD) }) else null)
                 } else tabState.SaveableStateProvider(tab.name) { when (tab) {
-                    Tab.TODAY -> TodayScreen(today.state.collectAsState().value.takeIf { it.documentOwner == owner } ?: TodayUi(), recording, { selectTab(Tab.RECORD) }, { openActivity = it }, { selectTab(Tab.TRAINING) }, today::moveMissed, today::skipMissed, onImport = { tool = Tool.IMPORT }, onWorkout = ::startWorkout, onViewWorkout = { reviewWorkout = it.id })
+                    Tab.TODAY -> TodayScreen(today.state.collectAsState().value.takeIf { it.documentOwner == owner } ?: TodayUi(), recording, { selectTab(Tab.RECORD) }, { openActivity = it }, { selectTab(Tab.TRAINING) }, today::moveMissed, today::skipMissed, onImport = { tool = Tool.IMPORT }, onWorkout = ::startWorkout, onViewWorkout = { reviewWorkout = it.id }, interrupted = interruptedSession != null)
                     Tab.ACTIVITIES -> ActivitiesScreen(activities.state.collectAsState().value, activities::setFilter, activities::setQuery, activities::setSort, { openActivity = it }, { manual.clear(); manualEntry = true }, onImport = { tool = Tool.IMPORT }, onRecord = if (isRecording) null else ({ selectTab(Tab.RECORD) }), onInsights = { selectTab(Tab.TRAINING); insightsFromActivities = true; insightsOpen = true })
-                    Tab.RECORD -> RecordScreen(record, host, heartRate, ticking, sensors, onMinimize = { selectTab(previousTab) }, onSensors = { tool = Tool.SENSORS }, locationRevision = resumes)
+                    Tab.RECORD -> RecordScreen(record, host, heartRate, ticking, sensors, onMinimize = { selectTab(previousTab) }, onSensors = { tool = Tool.SENSORS }, locationRevision = resumes, onRecover = if (interruptedSession != null) host::recoverSession else null)
                     Tab.TRAINING -> androidx.compose.runtime.key(owner) { TrainingScreen(training.state.collectAsState().value.takeIf { it.documentOwner == owner } ?: TrainingUi(), LocalDate.now(), training::saveWorkout, training::deleteWorkout, { w, d -> training.schedule(w, d) },
                         { p, e -> training.unschedule(p, e) }, training::saveWeeklyGoalKm, ::startWorkout, { insightsFromActivities = false; insightsOpen = true },
                         training::reschedule, training::skip, onOpenActivity = { openActivity = it },

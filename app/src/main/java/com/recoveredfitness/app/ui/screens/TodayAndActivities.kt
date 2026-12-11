@@ -75,7 +75,7 @@ import com.recoveredfitness.core.recording.RecordingState
 fun TodayScreen(
     ui: TodayUi, recording: RecordingSnapshot, onRecord: () -> Unit, onOpenActivity: (String) -> Unit, onOpenTraining: () -> Unit,
     onMoveMissed: (String, String, java.time.LocalDate) -> Unit = { _, _, _ -> }, onSkipMissed: (String, String) -> Unit = { _, _ -> },
-    onImport: (() -> Unit)? = null, onWorkout: ((Workout) -> Unit)? = null, onViewWorkout: ((Workout) -> Unit)? = null
+    onImport: (() -> Unit)? = null, onWorkout: ((Workout) -> Unit)? = null, onViewWorkout: ((Workout) -> Unit)? = null, interrupted: Boolean = false
 ) {
     val running = recording.state == RecordingState.RECORDING || recording.state == RecordingState.PAUSED
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("today"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -83,7 +83,12 @@ fun TodayScreen(
         if (!ui.loaded) { Text("Loading activities…"); return@Column }
         val upcoming = ui.todayWorkouts.firstOrNull()?.takeUnless { ui.todayDone }
         val firstLaunch = ui.latest == null && ui.goalMeters == null && ui.todayWorkouts.isEmpty() && ui.missed.isEmpty()
-        if (firstLaunch && !running) {
+        if (interrupted && !running) {
+            FocusPanel {
+                Text("Unfinished activity", style = MaterialTheme.typography.headlineLarge)
+                FilledTonalButton(onClick = onRecord, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open interrupted recording") }
+            }
+        } else if (firstLaunch && !running) {
             FocusPanel {
                 Text("Your first activity starts here.", style = MaterialTheme.typography.headlineLarge)
                 Text("Record a run, walk or ride.", style = MaterialTheme.typography.bodyLarge)

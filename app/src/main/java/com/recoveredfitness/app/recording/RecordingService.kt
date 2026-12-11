@@ -130,7 +130,7 @@ class RecordingService : Service(), LocationListener {
             ACTION_STOP -> stopRecording()
             ACTION_LAP -> worker.command { controller.markLap() }
             ACTION_DISCARD -> discardRecording(intent.getBooleanExtra(EXTRA_CONFIRMED, false))
-            null -> resumeAfterRestart()
+            null, ACTION_REATTACH -> resumeAfterRestart()
         }
         return START_STICKY
     }
@@ -435,6 +435,7 @@ class RecordingService : Service(), LocationListener {
         private val worker = RecordingWorker(onTaskFailure = { RecordingStateCenter.postNotice("Recording storage error: ${it.message}") })
         const val ACTION_START = "com.recoveredfitness.app.recording.START"
         const val ACTION_PAUSE = "com.recoveredfitness.app.recording.PAUSE"
+        const val ACTION_REATTACH = "com.recoveredfitness.app.recording.REATTACH"
         const val ACTION_RESUME = "com.recoveredfitness.app.recording.RESUME"
         const val ACTION_LAP = "com.recoveredfitness.record.LAP"
         const val ACTION_STOP = "com.recoveredfitness.app.recording.STOP"
