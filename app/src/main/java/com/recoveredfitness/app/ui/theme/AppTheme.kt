@@ -21,6 +21,9 @@ private val Light = lightColorScheme(
     secondaryContainer = Color(0xFFE6EBF1),
     onSecondaryContainer = Color(0xFF38475B),
     background = Color(0xFFFAF9F6), onBackground = Color(0xFF19232C),
+    surfaceTint = Color(0xFFAA391B),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAF9F6),
+    surfaceContainer = Color(0xFFF6F5F0), surfaceContainerHigh = Color(0xFFF4F3EE), surfaceContainerHighest = Color(0xFFF1F0EB),
     surface = Color.White, onSurface = Color(0xFF19232C),
     surfaceVariant = Color(0xFFF1F0EB), onSurfaceVariant = Color(0xFF4A5962),
     outline = Color(0xFF707D85), outlineVariant = Color(0xFFD4D6D3), error = Color(0xFFA1262D)
@@ -33,6 +36,9 @@ private val Dark = darkColorScheme(
     secondary = Color(0xFFBCD1EA), onSecondary = Color(0xFF233448),
     secondaryContainer = Color(0xFF233448), onSecondaryContainer = Color(0xFFBCD1EA),
     background = Color(0xFF131A20), onBackground = Color(0xFFF2F3F3),
+    surfaceTint = Color(0xFFFFB298),
+    surfaceContainerLowest = Color(0xFF10171D), surfaceContainerLow = Color(0xFF161F26),
+    surfaceContainer = Color(0xFF1B252E), surfaceContainerHigh = Color(0xFF222E38), surfaceContainerHighest = Color(0xFF25313B),
     surface = Color(0xFF1B252E), onSurface = Color(0xFFF2F3F3),
     surfaceVariant = Color(0xFF25313B), onSurfaceVariant = Color(0xFFBBC6CF),
     outline = Color(0xFF88949D), outlineVariant = Color(0xFF37434D), error = Color(0xFFFFACAA)
@@ -60,4 +66,15 @@ fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
         ),
         content = content
     )
+}
+
+// Focus panels keep their deep background in both themes. Actions inside
+// them need the corresponding high-contrast palette in both modes.
+@Composable
+internal fun OnFocusPanel(content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = colors.copy(
+        primary = Dark.primary, onPrimary = Dark.onPrimary,
+        secondaryContainer = Light.secondaryContainer, onSecondaryContainer = Light.onSecondaryContainer
+    ), content = content)
 }

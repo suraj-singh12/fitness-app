@@ -72,7 +72,7 @@ class FocusedTrainingInstrumentedTest {
         rule.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
-        instrumentation.waitForIdleSync()
+        rule.awaitCaptureFrame(instrumentation)
         val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         try {
             directory.resolve("$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }

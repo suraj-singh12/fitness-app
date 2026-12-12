@@ -30,6 +30,7 @@ class FocusedRecordingInstrumentedTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("emulatedLocation") == "true")
         rule.onNodeWithTag("tab-record").performClick()
         rule.onNodeWithTag("select-record-sport").performClick()
+        capture("sport-picker")
         rule.onNodeWithText("Ride").performScrollTo().performClick()
         rule.onNodeWithText("Outdoor ride").assertIsDisplayed()
         rule.onNodeWithText("Recording settings").performClick()
@@ -56,6 +57,7 @@ class FocusedRecordingInstrumentedTest {
         check(RecordingStateCenter.snapshot.value.sessionId == id)
         rule.onNodeWithText("Stop and save").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("rpe-skip").fetchSemanticsNodes().isNotEmpty() }
+        capture("post-activity-effort")
         rule.onNodeWithTag("rpe-skip").performClick()
         rule.onNodeWithTag("activity-detail").assertIsDisplayed()
         rule.onNodeWithText("Saved on this device").assertIsDisplayed()
@@ -70,6 +72,8 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithText("Full analysis").performScrollTo().performClick()
         rule.onNodeWithText("Charts").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Speed chart").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Later point")[0].performScrollTo().performClick()
+        rule.onNodeWithText("Show selected point on route").assertExists()
         capture("performance-chart")
         rule.onNodeWithText("Edit, export and share").performScrollTo().performClick()
         rule.onNodeWithTag("export-all").performScrollTo().assertIsDisplayed()
@@ -81,13 +85,21 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithTag("activity-$id").assertIsDisplayed()
         capture("activities-populated")
         rule.onNodeWithText("Search & filter").performClick()
+        rule.onNodeWithText("Run").performScrollTo().performClick()
         capture("history-filters")
+        rule.onNodeWithText("Show results").performScrollTo().performClick()
+        rule.onNodeWithText("No matching activities").assertIsDisplayed()
+        capture("filtered-empty")
+        rule.onNodeWithText("Clear filters").performClick()
+        rule.onNodeWithTag("activity-$id").assertIsDisplayed()
+        rule.onNodeWithText("Search & filter").performClick()
         rule.onNodeWithText("Show results").performScrollTo().performClick()
         rule.onNodeWithTag("tab-today").performClick()
         rule.onNodeWithText("Last 7 days").performScrollTo().assertIsDisplayed()
         capture("today-populated")
         rule.onNodeWithTag("tab-activities").performClick()
         rule.onNodeWithText("Add activity").performClick()
+        capture("add-activity")
         rule.onNodeWithTag("add-manual").performClick()
         rule.onNodeWithTag("manual-entry").assertIsDisplayed()
         capture("manual-entry")
@@ -153,7 +165,7 @@ class FocusedRecordingInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
         val route = routeTag?.let { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
-        instrumentation.waitForIdleSync()
+        rule.awaitCaptureFrame(instrumentation)
         // A dismissed platform dialog can still be fading over the composed detail.
         // Read screen pixels after the route is actually painted, retaining the same ink check.
         rule.waitUntil(5_000) {

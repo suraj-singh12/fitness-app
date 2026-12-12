@@ -88,9 +88,14 @@ interface RecordActions {
 
 data class LiveHr(val bpm: Int, val timestampMillis: Long)
 data class LiveCadencePower(val cadence: Int?, val cadenceAtMillis: Long, val powerWatts: Int?, val powerAtMillis: Long,
-    val speedReading: com.recoveredfitness.core.sensors.LiveSensorReading? = null) {
+    val speedReading: com.recoveredfitness.core.sensors.LiveSensorReading? = null,
+    val stepCadence: Boolean = false) {
     companion object { const val STALE_MILLIS = 5_000L }
     fun cadenceNow(now: Long): Int? = cadence?.takeIf { now - cadenceAtMillis in 0..STALE_MILLIS }
+    fun cadenceFor(now: Long, sport: ActivityType): Int? = cadenceNow(now)?.takeIf {
+        if (stepCadence) sport.family in listOf(ActivityType.RUN, ActivityType.WALK, ActivityType.HIKE)
+        else sport.family == ActivityType.RIDE
+    }
     fun powerNow(now: Long): Int? = powerWatts?.takeIf { now - powerAtMillis in 0..STALE_MILLIS }
 }
 
@@ -248,12 +253,12 @@ fun RecordScreen(
                     }
                 }
                 val hr = heartRate?.takeIf { now - it.timestampMillis in 0..10_000 }?.bpm
-                val cadence = sensors?.cadenceNow(now)
+                val cadence = sensors?.cadenceFor(now, currentSport)
                 val power = sensors?.powerNow(now)?.takeIf { currentSport.family == ActivityType.RIDE }
                 if (hr != null || cadence != null || power != null) {
                     SectionTitle("Sensors")
                     hr?.let { StatTile("Heart rate", it.toString(), "bpm") }
-                    cadence?.let { StatTile("Cadence", it.toString(), "rpm") }
+                    cadence?.let { StatTile("Cadence", it.toString(), if (sensors?.stepCadence == true) "spm" else "rpm") }
                     power?.let { StatTile("Power", it.toString(), "W") }
                 }
                 if (laps.isNotEmpty()) Text("${laps.size} marked ${if (laps.size == 1) "lap" else "laps"}", style = MaterialTheme.typography.bodySmall)

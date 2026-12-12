@@ -61,6 +61,8 @@ fun FocusPanel(content: @Composable () -> Unit) {
     androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer, shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        com.recoveredfitness.app.ui.theme.OnFocusPanel {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        }
     }
 }

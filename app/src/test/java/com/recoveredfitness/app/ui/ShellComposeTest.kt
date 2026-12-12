@@ -154,6 +154,19 @@ class ShellComposeTest {
         rule.onNodeWithText("88").assertExists(); rule.onNodeWithText("245").assertExists()
     }
 
+    @Test fun `footpod cadence is in steps and does not become cycling cadence`() {
+        val now = System.currentTimeMillis()
+        val reading = com.recoveredfitness.app.ui.screens.LiveCadencePower(172, now, null, 0, stepCadence = true)
+        assertNull(reading.cadenceFor(now, ActivityType.RIDE))
+        assertNull(reading.cadenceFor(now + 5_001, ActivityType.RUN))
+        assertNull(reading.copy(stepCadence = false).cadenceFor(now, ActivityType.RUN))
+        show(tab = Tab.RECORD, sensors = reading)
+        RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "rsc"), UiTestSupport.idleLive)
+        rule.onNodeWithText("172").assertExists()
+        rule.onNodeWithText("spm").assertExists()
+        rule.onNodeWithText("rpm").assertDoesNotExist()
+    }
+
     @Test fun `lap button records laps and options toggle`() {
         val c = show(tab = Tab.RECORD)
         rule.onNodeWithText("Recording settings").performClick()

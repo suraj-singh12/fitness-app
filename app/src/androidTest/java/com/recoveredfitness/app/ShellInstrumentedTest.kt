@@ -24,6 +24,7 @@ class ShellInstrumentedTest {
         val message = if (reason == "permission") "Allow precise location to record a route." else "Turn on location to record outdoors."
         rule.onNodeWithText(message).assertIsDisplayed()
         rule.onNodeWithTag("record-start").assertIsDisplayed()
+        rule.awaitCaptureFrame(instrumentation)
         val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
         try {
@@ -41,7 +42,7 @@ class ShellInstrumentedTest {
             rule.onNodeWithTag(tab).assertIsDisplayed()
             if (tab == "record") rule.onNodeWithTag("record-start").assertIsDisplayed()
             if (capture) {
-                rule.waitForIdle()
+                rule.awaitCaptureFrame(instrumentation)
                 val directory = instrumentation.targetContext.filesDir.resolve("acceptance").apply { mkdirs() }
                 val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
                 try {
