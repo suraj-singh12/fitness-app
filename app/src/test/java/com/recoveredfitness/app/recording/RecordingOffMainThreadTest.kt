@@ -140,7 +140,10 @@ class RecordingOffMainThreadTest {
         val gate = CountDownLatch(1)
         worker.command { gate.await(30, TimeUnit.SECONDS) }
         val start = System.nanoTime()
-        repeat(RecordingWorker.DEFAULT_MAX_PENDING_SAMPLES + 100) { service.onLocationChanged(fix(0, System.currentTimeMillis())) }
+        val receivedAt = System.currentTimeMillis()
+        repeat(RecordingWorker.DEFAULT_MAX_PENDING_SAMPLES + 100) { index ->
+            service.onLocationChanged(fix(0, receivedAt + index))
+        }
         service.onStartCommand(Intent(RecordingService.ACTION_STOP), 0, 2)
         val mainMillis = (System.nanoTime() - start) / 1_000_000
         assertTrue("main thread spent ${mainMillis}ms with the disk stalled", mainMillis < 5_000)

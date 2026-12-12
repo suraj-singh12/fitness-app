@@ -39,7 +39,7 @@ class InsightsRepository(private val c: AppContainer) {
             c.activities.loadTiming(s.id).pauses,
             { c.activities.loadActivity(s.id)?.points.orEmpty() },
             { c.sensors.heartRatesForSession(s.id).map { TimedReading(it.timestampMillis, it.beatsPerMinute.toDouble()) } },
-            { c.sensors.samplesFor(s.id).filter { it.sensorType == "power" }.map { TimedReading(it.timestampMillis, it.value) } })
+            { c.sensors.samplesFor(s.id).filter { it.sensorType == "power" }.map { TimedReading(it.timestampMillis, it.value) } }, c.activities.loadProvenance(s.id))
     }
 
     fun input(id: String): InsightInput? = inputs().firstOrNull { it.id == id }

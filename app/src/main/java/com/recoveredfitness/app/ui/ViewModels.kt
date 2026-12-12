@@ -18,7 +18,6 @@ import com.recoveredfitness.core.domain.PlanEntry
 import com.recoveredfitness.core.domain.RecordedActivity
 import com.recoveredfitness.core.domain.TrainingPlan
 import com.recoveredfitness.core.domain.Workout
-import com.recoveredfitness.core.recording.toActivityLap
 import com.recoveredfitness.core.sync.HttpSyncTransport
 import java.time.LocalDate
 import java.time.ZoneId
@@ -40,7 +39,8 @@ data class TodayUi(
     val goalMeters: Double? = null, val todayWorkouts: List<Workout> = emptyList(), val todayDone: Boolean = false,
     val latest: ActivitySummary? = null, val adherence: AdherenceSummary? = null,
     /** Sessions from the last 7 days that were planned and not done, with the plan that holds them, so the athlete can move or skip them. */
-    val missed: List<MissedSession> = emptyList(), val documentOwner: String = ""
+    val missed: List<MissedSession> = emptyList(), val documentOwner: String = "",
+    val dailyDistance: List<Pair<LocalDate, Double>> = emptyList()
 )
 
 data class MissedSession(val planId: String, val entryId: String, val date: LocalDate, val workoutName: String)
@@ -48,9 +48,8 @@ data class MissedSession(val planId: String, val entryId: String, val date: Loca
 private suspend fun <T> readDocuments(c: AppContainer, owner: String, read: () -> T): T? =
     withContext(c.io) { c.sync.withDocumentOwner(owner, read) }
 
-private suspend fun editDocuments(c: AppContainer, owner: String, edit: () -> Unit) {
-    readDocuments(c, owner, edit)
-}
+private suspend fun editDocuments(c: AppContainer, owner: String, edit: () -> Unit): Boolean =
+    readDocuments(c, owner, edit) != null
 
 class TodayViewModel(private val c: AppContainer, private val today: () -> LocalDate = LocalDate::now, private val zone: ZoneId = ZoneId.systemDefault(),
                      private val nowMillis: () -> Long = System::currentTimeMillis) : ViewModel() {
@@ -69,8 +68,12 @@ class TodayViewModel(private val c: AppContainer, private val today: () -> Local
         val owner = c.syncSettings.documentOwner()
         val ui = readDocuments(c, owner) {
             val all = c.activities.listActivities()
-            val weekStart = nowMillis() - 7L * 24 * 3_600_000
-            val week = all.filter { it.startedAtMillis >= weekStart }
+            val date = today()
+            val days = (6L downTo 0L).map { date.minusDays(it) }
+            val weekStart = days.first().atStartOfDay(zone).toInstant().toEpochMilli()
+            val week = all.filter { it.startedAtMillis in weekStart..nowMillis() }
+            val byDay = week.groupBy { java.time.Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
+            val dailyDistance = days.map { day -> day to byDay[day].orEmpty().sumOf { it.metrics.distanceMeters } }
             val workouts = c.training.workouts().associateBy { it.id }
             val adherence = PlanAdherence.evaluate(c.training.plans().flatMap { it.entries }, workouts, all, today(), zone)
             val todays = adherence.entries.filter { it.entry.date == today() }
@@ -79,7 +82,7 @@ class TodayViewModel(private val c: AppContainer, private val today: () -> Local
                 plans.firstOrNull { p -> p.entries.any { it.id == e.entry.id } }?.let { MissedSession(it.id, e.entry.id, e.entry.date, e.workout?.name ?: "Workout no longer exists") }
             }.sortedByDescending { it.date }
             TodayUi(true, week.size, week.sumOf { it.metrics.distanceMeters }, week.sumOf { it.metrics.movingMillis }, c.goals.weeklyDistanceGoal()?.targetValue,
-                todays.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() }, missed, owner)
+                todays.filter { it.status != AdherenceStatus.SKIPPED }.sortedBy { it.status == AdherenceStatus.COMPLETED }.mapNotNull { it.workout }, todays.isNotEmpty() && todays.all { it.status == AdherenceStatus.COMPLETED }, all.firstOrNull(), adherence.takeIf { it.entries.isNotEmpty() }, missed, owner, dailyDistance)
         }
         if (ui != null && owner == c.syncSettings.documentOwner()) mutable.value = ui
     }
@@ -116,7 +119,11 @@ class ActivityDetailViewModel(private val c: AppContainer, private val id: Strin
     fun load() = viewModelScope.launch {
         val (activity, charts) = withContext(c.io) {
             val a = c.activities.loadActivity(id)
-            a to a?.let { ChartSeriesBuilder.build(it.points, c.sensors.heartRatesForSession(id).map { s -> s.timestampMillis to s.beatsPerMinute }) }
+            a to a?.let {
+                val recorded = com.recoveredfitness.core.recording.RecordedMeasurements(it.summary.type, it.provenance)
+                ChartSeriesBuilder.build(it.points, c.sensors.heartRatesForSession(id).map { s -> s.timestampMillis to s.beatsPerMinute },
+                    policy = recorded.policy, breaks = recorded.breaks(it.points, it.timing.pauses))
+            }
         }
         mutable.update { it.copy(loaded = true, activity = activity, charts = charts) }
         if (activity == null) return@launch
@@ -194,10 +201,8 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
     val discardPrompt = MutableStateFlow(false)
     val workouts = MutableStateFlow<List<Workout>>(emptyList())
 
-    private val lapRecorder = com.recoveredfitness.core.recording.LapRecorder()
-    private var lapSession: String? = null
     val prefs = com.recoveredfitness.app.recording.RecordingPrefs(c.context)
-    val laps = MutableStateFlow<List<com.recoveredfitness.core.recording.Lap>>(emptyList())
+    val laps = com.recoveredfitness.app.recording.RecordingStateCenter.laps
     val autoPause = MutableStateFlow(prefs.autoPause)
     val keepScreenOn = MutableStateFlow(prefs.keepScreenOn)
     val cues = MutableStateFlow(prefs.cues)
@@ -208,33 +213,6 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
     fun setSpokenCues(v: Boolean) { prefs.spokenCues = v; spokenCues.value = v }
     fun documentOwner() = c.syncSettings.documentOwner()
     fun setCues(v: Boolean) { prefs.cues = v; cues.value = v }
-
-    /** Marks a lap on active time and distance. Returns false for a double tap or when nothing is recording. */
-    fun markLap(sessionId: String?, activeMillis: Long, meters: Double): Boolean {
-        if (sessionId == null) return false
-        if (lapSession != sessionId) { lapRecorder.reset(); lapSession = sessionId }
-        val lap = lapRecorder.mark(activeMillis, meters) ?: return false
-        laps.value = lapRecorder.laps
-        // Durable at once, so laps survive a process restart and are saved with the activity when the recording is finalized.
-        viewModelScope.launch(c.io) { runCatching { c.activities.saveRecordingLap(sessionId, lap.toActivityLap()) } }
-        return lap.index > 0
-    }
-
-    fun clearLapsIfNewSession(sessionId: String?) {
-        if (sessionId == null) { if (lapSession != null) { lapRecorder.reset(); lapSession = null; laps.value = emptyList() } }
-        else if (lapSession != sessionId) {
-            lapSession = sessionId
-            // A recording that survived a restart already has laps on disk; continue after them.
-            // The read runs off the main thread; laps marked meanwhile are kept and appended after the restored ones.
-            viewModelScope.launch {
-                val saved = withContext(c.io) { runCatching { c.activities.loadRecordingLaps(sessionId) }.getOrDefault(emptyList()) }
-                if (lapSession != sessionId || saved.isEmpty() || lapRecorder.laps.isNotEmpty()) return@launch
-                var start = 0L
-                lapRecorder.restore(saved.map { l -> com.recoveredfitness.core.recording.Lap(l.index, start, l.activeMillis, l.distanceMeters).also { start += l.activeMillis } })
-                laps.value = lapRecorder.laps
-            }
-        }
-    }
 
     /** The activity that was just saved and still needs its effort rating, or null. */
     val pendingRpe: StateFlow<String?> = com.recoveredfitness.app.recording.RecordingStateCenter.justSaved
@@ -265,6 +243,11 @@ class RecordViewModel(private val c: AppContainer) : ViewModel() {
         if (workouts.value.firstOrNull { it.id == selectedWorkoutId.value }?.sport != type) selectedWorkoutId.value = null
     }
 
+    fun selectWorkout(workout: Workout) {
+        selectedType.value = workout.sport
+        selectedWorkoutId.value = workout.id
+    }
+
     fun selectWorkout(id: String?) {
         selectedWorkoutId.value = id
         workouts.value.firstOrNull { it.id == id }?.let { selectedType.value = it.sport }
@@ -290,9 +273,9 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
         val owner = c.syncSettings.documentOwner()
         val ui = readDocuments(c, owner) {
             val workouts = c.training.workouts(); val plans = c.training.plans(); val all = c.activities.listActivities()
-            val weekStart = nowMillis() - 7L * 24 * 3_600_000
+            val weekStart = today().minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
             TrainingUi(true, workouts, plans, PlanAdherence.evaluate(plans.flatMap { it.entries }, workouts.associateBy { it.id }, all, today(), zone),
-                c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis >= weekStart }.sumOf { it.metrics.distanceMeters },
+                c.goals.weeklyDistanceGoal()?.targetValue, all.filter { it.startedAtMillis in weekStart..nowMillis() }.sumOf { it.metrics.distanceMeters },
                 activities = all, recoveryWeeks = plans.flatMap { it.recoveryWeekStarts }.toSet(), thresholds = loadThresholds(), documentOwner = owner)
         }
         if (ui != null && owner == c.syncSettings.documentOwner()) mutable.update { ui.copy(message = it.message) }
@@ -327,51 +310,59 @@ class TrainingViewModel(private val c: AppContainer, private val today: () -> Lo
         refresh()
     }
 
-    fun saveWorkout(w: Workout) = viewModelScope.launch { editDocuments(c, mutable.value.documentOwner) { c.training.saveWorkout(w); runCatching { c.sync.onDocumentsChanged() } }; say("Workout saved"); refresh() }
-    fun deleteWorkout(id: String) = viewModelScope.launch { editDocuments(c, mutable.value.documentOwner) { c.training.deleteWorkout(id); runCatching { c.sync.onDocumentsChanged() } }; say("Workout deleted"); refresh() }
+    fun saveWorkout(w: Workout) = change("Workout saved") { c.training.saveWorkout(w) }
 
-    /** Adds the workout to the plan named [planName], creating the plan on first use. */
-    fun schedule(workoutId: String, date: LocalDate, planId: String? = null) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) {
-            val plans = c.training.plans()
-            val plan = if (planId == null) plans.firstOrNull { it.name == "My plan" }
-                ?: TrainingPlan(UUID.randomUUID().toString(), "My plan", emptyList(), date)
-            else plans.firstOrNull { it.id == planId } ?: return@editDocuments
-            c.training.savePlan(plan.copy(entries = plan.entries + PlanEntry(UUID.randomUUID().toString(), date, workoutId)))
-            runCatching { c.sync.onDocumentsChanged() }
-        }
-        say("Scheduled for $date"); refresh()
+    fun deleteWorkout(id: String) = change("Workout deleted") { c.training.deleteWorkout(id) }
+
+    /** Adds the workout to a selected plan, creating the default plan on first use. */
+    fun schedule(workoutId: String, date: LocalDate, planId: String? = null) = change("Scheduled for $date") {
+        check(c.training.workouts().any { it.id == workoutId }) { "This workout is no longer available." }
+        val plans = c.training.plans()
+        val plan = if (planId == null) plans.firstOrNull { it.name == "My plan" }
+            ?: TrainingPlan(UUID.randomUUID().toString(), "My plan", emptyList(), date)
+        else checkNotNull(plans.firstOrNull { it.id == planId }) { "This plan is no longer available." }
+        c.training.savePlan(plan.copy(entries = plan.entries + PlanEntry(UUID.randomUUID().toString(), date, workoutId)))
     }
 
-    fun unschedule(planId: String, entryId: String) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) { c.training.plans().firstOrNull { it.id == planId }?.let { p -> c.training.savePlan(p.copy(entries = p.entries.filter { it.id != entryId })) }; runCatching { c.sync.onDocumentsChanged() } }
-        refresh()
+    fun unschedule(planId: String, entryId: String) = editPlan(planId, "Removed from plan") {
+        it.copy(entries = it.entries.filter { entry -> entry.id != entryId })
     }
 
-    /** Moves a session to another day. A skipped session that is moved becomes planned again. */
-    fun reschedule(planId: String, entryId: String, date: LocalDate) = editPlan(planId, "Moved to $date") { PlanEdits.reschedule(it, entryId, date) }
+    fun reschedule(planId: String, entryId: String, date: LocalDate) =
+        editPlan(planId, "Moved to $date") { PlanEdits.reschedule(it, entryId, date) }
 
-    fun skip(planId: String, entryId: String, skipped: Boolean) = editPlan(planId, if (skipped) "Session skipped" else "Session restored") { PlanEdits.setSkipped(it, entryId, skipped) }
+    fun skip(planId: String, entryId: String, skipped: Boolean) =
+        editPlan(planId, if (skipped) "Session skipped" else "Session restored") { PlanEdits.setSkipped(it, entryId, skipped) }
 
-    fun setRecoveryWeek(anyDay: LocalDate, recovery: Boolean, planId: String? = null) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) {
+    fun setRecoveryWeek(anyDay: LocalDate, recovery: Boolean, planId: String? = null) =
+        change(if (recovery) "Marked as a recovery week" else "Recovery week removed") {
             val plans = c.training.plans()
             val plan = if (planId == null) plans.firstOrNull { it.name == "My plan" }
                 ?: if (recovery) TrainingPlan(UUID.randomUUID().toString(), "My plan", emptyList(), anyDay) else null
             else plans.firstOrNull { it.id == planId }
-            plan?.let { c.training.savePlan(PlanEdits.setRecoveryWeek(it, anyDay, recovery)); c.sync.onDocumentsChanged() }
+            checkNotNull(plan) { "This plan is no longer available." }
+            c.training.savePlan(PlanEdits.setRecoveryWeek(plan, anyDay, recovery))
         }
-        say(if (recovery) "Marked as a recovery week" else "Recovery week removed")
+
+    private fun editPlan(planId: String, message: String, edit: (TrainingPlan) -> TrainingPlan) = change(message) {
+        val plan = checkNotNull(c.training.plans().firstOrNull { it.id == planId }) { "This plan is no longer available." }
+        c.training.savePlan(edit(plan))
+    }
+
+    fun saveWeeklyGoalKm(km: Double?) = if (km == null || !km.isFinite() || km <= 0.0 || !(km * 1000.0).isFinite()) {
+        viewModelScope.launch { say("Enter a positive number of kilometres") }
+    } else change("Weekly goal saved") {
+        c.goals.saveWeeklyDistanceGoal(km * 1000.0)
+    }
+
+    private fun change(success: String, write: () -> Unit) = viewModelScope.launch {
+        val result = runCatching {
+            check(editDocuments(c, mutable.value.documentOwner) { write(); runCatching { c.sync.onDocumentsChanged() } }) {
+                "Account changed. Open Training and try again."
+            }
+        }
+        say(result.fold({ success }, { it.message ?: "Could not save the change." }))
         refresh()
-    }
-
-    private fun editPlan(planId: String, message: String, edit: (TrainingPlan) -> TrainingPlan) = viewModelScope.launch {
-        editDocuments(c, mutable.value.documentOwner) { c.training.plans().firstOrNull { it.id == planId }?.let { c.training.savePlan(edit(it)) }; runCatching { c.sync.onDocumentsChanged() } }
-        say(message); refresh()
-    }
-
-    fun saveWeeklyGoalKm(km: Double?) = viewModelScope.launch {
-        if (km == null || km <= 0.0) { say("Enter a positive number of kilometres") } else { editDocuments(c, mutable.value.documentOwner) { c.goals.saveWeeklyDistanceGoal(km * 1000.0); runCatching { c.sync.onDocumentsChanged() } }; say("Weekly goal saved"); refresh() }
     }
 
     private fun say(m: String) = mutable.update { it.copy(message = m) }
@@ -624,13 +615,14 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
     }
 
     fun exportTo(write: (java.io.OutputStream) -> Unit, open: () -> java.io.OutputStream?) = viewModelScope.launch {
-        val message = withContext(c.io) { runCatching { open()?.use(write); "Export written" }.getOrElse { "Export failed: ${it.message}" } }
+        val message = withContext(c.io) { runCatching { checkNotNull(open()) { "The chosen destination couldn’t be opened." }.use(write); "Export written" }.getOrElse { "Export failed: ${it.message}" } }
         mutable.update { it.copy(dataMessage = message) }
     }
 
     fun backupTo(passphrase: CharArray, owner: String = c.syncSettings.documentOwner(), open: () -> java.io.OutputStream?) = viewModelScope.launch {
-        if (passphrase.size < 8) { mutable.update { it.copy(dataMessage = "Use a passphrase of at least 8 characters") }; return@launch }
-        val message = withContext(c.io) { runCatching { check(owner == c.syncSettings.documentOwner()) { "Account changed. Choose the backup file again." }; open()?.use { c.exporter.writeBackup(it, passphrase, activeOwner = owner) }; "Encrypted backup written. Keep the passphrase: it cannot be recovered." }.getOrElse { "Backup failed: ${it.message}" } }
+        if (passphrase.size < 8) { passphrase.fill('\u0000'); mutable.update { it.copy(dataMessage = "Use a passphrase of at least 8 characters") }; return@launch }
+        val message = withContext(c.io) { runCatching { check(owner == c.syncSettings.documentOwner()) { "Account changed. Choose the backup file again." }; checkNotNull(open()) { "The chosen destination couldn’t be opened." }.use { c.exporter.writeBackup(it, passphrase, activeOwner = owner) }; "Encrypted backup written. Keep the passphrase: it cannot be recovered." }.getOrElse { "Backup failed: ${it.message}" } }
+        passphrase.fill('\u0000')
         mutable.update { it.copy(dataMessage = message) }
     }
 
@@ -642,6 +634,7 @@ class YouViewModel(private val c: AppContainer, private val currentYear: Int = j
                 "Restored ${r.activitiesRestored} activities and ${r.routesRestored} routes; ${r.activitiesAlreadyPresent + r.routesAlreadyPresent} were already here and were left unchanged. Training documents restored: ${r.documentsRestored}; skipped: ${r.documentsSkipped}."
             }.getOrElse { "Restore failed: ${it.message}" }
         }
+        passphrase.fill('\u0000')
         mutable.update { it.copy(dataMessage = message) }
     }
 

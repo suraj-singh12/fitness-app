@@ -88,6 +88,7 @@ object GpxExchange {
         activity.name?.let { out.append("<name>").append(XmlSupport.escape(it)).append("</name>") }
         out.append("<type>").append(gpxType(activity.type)).append("</type><trkseg>\n")
         for (s in activity.samples) {
+            if (s.startsSegment) out.append("</trkseg><trkseg>")
             if (!s.hasPosition) continue // GPX track points require a position
             out.append("    <trkpt lat=\"").append(s.latitudeDegrees.toString()).append("\" lon=\"").append(s.longitudeDegrees.toString()).append("\">")
             s.altitudeMeters?.let { out.append("<ele>").append(it.toString()).append("</ele>") }
@@ -179,7 +180,8 @@ object TcxExchange {
                 out.append("<MaximumHeartRateBpm><Value>").append(hrs.max().toString()).append("</Value></MaximumHeartRateBpm>")
             }
             out.append("<Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>\n")
-            for (s in inLap) {
+            for ((index, s) in inLap.withIndex()) {
+                if (index > 0 && s.startsSegment) out.append("</Track><Track>")
                 out.append("      <Trackpoint><Time>").append(Instant.ofEpochMilli(s.timestampMillis).toString()).append("</Time>")
                 if (s.hasPosition) out.append("<Position><LatitudeDegrees>").append(s.latitudeDegrees.toString()).append("</LatitudeDegrees><LongitudeDegrees>").append(s.longitudeDegrees.toString()).append("</LongitudeDegrees></Position>")
                 s.altitudeMeters?.let { out.append("<AltitudeMeters>").append(it.toString()).append("</AltitudeMeters>") }

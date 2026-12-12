@@ -9,11 +9,14 @@ import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.LiveValues
 import com.recoveredfitness.core.domain.WorkoutCueProgress
 import com.recoveredfitness.core.recording.FinalizeOutcome
+import com.recoveredfitness.core.recording.Lap
+import com.recoveredfitness.core.recording.LapRecorder
 import com.recoveredfitness.core.recording.RecordingEvent
 import com.recoveredfitness.core.recording.RecordingFinalizer
 import com.recoveredfitness.core.recording.RecordingSnapshot
 import com.recoveredfitness.core.recording.RecordingState
 import com.recoveredfitness.core.recording.RecordingStateMachine
+import com.recoveredfitness.core.recording.toActivityLap
 
 sealed interface StopOutcome {
     data class Saved(val activityId: String) : StopOutcome
@@ -21,6 +24,7 @@ sealed interface StopOutcome {
     data class NotSaved(val reason: String) : StopOutcome
     /** Persistence failed; the recording is still intact and stop can be retried. */
     data class Failed(val error: Throwable) : StopOutcome
+    data object NeedsLocations : StopOutcome
 }
 
 /**
@@ -45,8 +49,10 @@ class RecordingController(
 ) {
     @Volatile private var machine = RecordingStateMachine()
     private var workout: WorkoutCheckpoint? = null
+    private val lapRecorder = LapRecorder()
     internal val hasWorkout: Boolean get() = workout != null
     val snapshot: RecordingSnapshot get() = machine.snapshot
+    fun accepts(point: GeoPoint) = machine.accepts(point)
     val isActive: Boolean get() = snapshot.state == RecordingState.RECORDING || snapshot.state == RecordingState.PAUSED
 
     /** Loads an interrupted recording, records the interruption with a discontinuity marker and persists that marker. */
@@ -68,6 +74,10 @@ class RecordingController(
                 workout = savedWorkout?.copy(cues = savedWorkout.cues.copy(outSince = null))
                 checkpointStore.save(restored.snapshot)
                 machine = restored
+                val savedLaps = activityStore.loadRecordingLaps(checkNotNull(snapshot.sessionId))
+                var start = 0L
+                lapRecorder.restore(savedLaps.map { lap -> Lap(lap.index, start, lap.activeMillis, lap.distanceMeters).also { start += lap.activeMillis } })
+                RecordingStateCenter.publishLaps(savedLaps)
                 publish()
             }
             is RecoveryResult.Failed -> notifier("An interrupted recording could not be restored and was set aside for inspection: ${result.reason}")
@@ -84,6 +94,8 @@ class RecordingController(
         val initial = guided?.let { WorkoutCheckpoint(it, cues = WorkoutCueProgress(lastStepIndex = 0)) }
         if (initial == null) checkpointStore.save(next.snapshot) else checkpointStore.start(next.snapshot, initial)
         machine = next
+        lapRecorder.reset()
+        RecordingStateCenter.publishLaps(emptyList())
         workout = initial
         publish()
         return true
@@ -143,9 +155,26 @@ class RecordingController(
         return durable
     }
 
+    /** Lap boundaries are read and committed on the same worker as finalization. */
+    @Synchronized
+    fun markLap(): Boolean {
+        val id = snapshot.sessionId ?: return false
+        if (snapshot.state != RecordingState.RECORDING) return false
+        val before = lapRecorder.laps.toList()
+        val lap = lapRecorder.mark(snapshot.activeMillisAt(clock.monotonicMillis()), machine.liveMetrics().distanceMeters) ?: return false
+        try {
+            check(activityStore.saveRecordingLap(id, lap.toActivityLap())) { "The recording is no longer available for this lap" }
+        } catch (error: Exception) {
+            lapRecorder.restore(before)
+            throw error
+        }
+        RecordingStateCenter.publishLaps(lapRecorder.laps.map { it.toActivityLap() })
+        return true
+    }
+
     /** Stops, calculates and persists in one transaction. Failure leaves the recording intact. */
     @Synchronized
-    fun stop(): StopOutcome {
+    fun stop(keepWithoutEnoughLocations: Boolean = false): StopOutcome {
         if (!isActive) return StopOutcome.NotSaved("no active recording")
         val before = machine
         val beforeSnapshot = machine.snapshot
@@ -153,6 +182,7 @@ class RecordingController(
         staged.transition(RecordingEvent.Stop(clock.wallMillis(), clock.monotonicMillis()))
         return when (val outcome = RecordingFinalizer.finalize(staged.snapshot)) {
             is FinalizeOutcome.Insufficient -> {
+                if (keepWithoutEnoughLocations) return StopOutcome.NeedsLocations
                 val reason = "Recording not saved: ${outcome.reason}."
                 try {
                     checkpointStore.discard(beforeSnapshot.sessionId!!)
@@ -196,7 +226,7 @@ class RecordingController(
     }
 
     private fun publish() {
-        val live = LiveRecording(machine.liveMetrics(), machine.liveRejectedPointCount, machine.snapshot.points.size)
+        val live = LiveRecording(machine.liveMetrics(), machine.liveRejectedPointCount, machine.snapshot.points.size, machine.liveAcceptedPointCount, machine.liveSpeed, snapshot.points.lastOrNull()?.timestampMillis, machine.routeBreaks)
         publisher(machine.snapshot, live)
     }
 }

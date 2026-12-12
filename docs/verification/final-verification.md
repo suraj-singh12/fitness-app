@@ -1,5 +1,9 @@
 # Final verification
 
+See [the current PR #22 verification record](athlete-acceptance.md) and [paired GPS replay](measurement-quality.md). Earlier candidates follow in chronological context.
+
+The [Focused Performance native candidate report](../design/focused-performance-native.md) records the later Android implementation and evidence for issues #19 and #20.
+
 ## Bounded pre-acceptance candidate, 9 December 2026
 
 Source revision `1b5e912e2e7679e674f2821ba65175969d208f7b`, [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17). Reused the warm Gradle and Android SDK installation and the prior candidate’s unaffected module, HTTP, release, and reference evidence.

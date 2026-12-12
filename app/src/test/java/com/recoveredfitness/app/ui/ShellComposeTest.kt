@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import com.recoveredfitness.app.recording.LiveRecording
 import com.recoveredfitness.app.recording.RecordingStateCenter
 import com.recoveredfitness.core.domain.ActivityMetrics
@@ -23,6 +24,7 @@ import com.recoveredfitness.core.recording.RecordingSnapshot
 import com.recoveredfitness.core.recording.RecordingState
 import java.time.LocalDate
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -43,7 +45,9 @@ class ShellComposeTest {
     @get:Rule val rule = createComposeRule()
     private val host = FakeHost()
 
-    @After fun tearDown() {
+    @Before
+    @After fun resetRecordingPublication() {
+        RecordingStateCenter.justSaved.value?.let(RecordingStateCenter::acknowledgeSaved)
         RecordingStateCenter.publishWorkout(null)
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.IDLE), UiTestSupport.idleLive)
     }
@@ -71,8 +75,10 @@ class ShellComposeTest {
 
     @Test fun `empty states say what to do instead of showing blank lists`() {
         show()
-        rule.onNodeWithText("Nothing planned").assertIsDisplayed()
-        rule.onNodeWithText("No activities yet").assertIsDisplayed()
+        rule.onNodeWithText("Your first activity starts here.").assertIsDisplayed()
+        rule.onNodeWithText("Record an activity").assertIsDisplayed()
+        rule.onNodeWithTag("tab-activities").performClick()
+        rule.onNodeWithText("Your activity library").assertIsDisplayed()
     }
 
     @Test fun `activities list opens a detail with charts and a cursor that selects a point`() {
@@ -81,7 +87,8 @@ class ShellComposeTest {
         show(c, tab = Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-a1").assertIsDisplayed().performClick()
         rule.onNodeWithTag("activity-detail").assertIsDisplayed()
-        rule.onNodeWithText("Elevation", substring = true).assertExists()
+        rule.onNodeWithText("Full analysis").performScrollTo().performClick()
+        rule.onNode(hasContentDescription("Elevation chart")).assertExists()
         rule.onAllNodesWithText("Later point")[0].performScrollTo().performClick()
         // The first press selects point 0 (elevation 100 m at 0.00 km), reported through the chart's state description.
         rule.onNode(hasContentDescription("Elevation chart")).assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "100.0 m at 0.00 km"))
@@ -96,7 +103,9 @@ class ShellComposeTest {
         c.activities.saveActivity(UiTestSupport.run("a2", startedAt = System.currentTimeMillis() - 7_200_000, name = "Evening hills"))
         show(c, tab = Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-a1").assertExists(); rule.onNodeWithTag("activity-a2").assertExists()
-        rule.onNodeWithText("Search name or notes").performTextInput("hills")
+        rule.onNodeWithText("Search & filter").performClick()
+        rule.onNodeWithTag("activity-query").performTextInput("hills")
+        rule.onNodeWithText("Show results").performScrollTo().performClick()
         rule.onNodeWithTag("activity-a1").assertDoesNotExist(); rule.onNodeWithTag("activity-a2").assertExists()
     }
 
@@ -105,6 +114,7 @@ class ShellComposeTest {
         c.activities.saveActivity(UiTestSupport.run("a1"))
         show(c, tab = Tab.ACTIVITIES)
         rule.onNodeWithTag("activity-a1").performClick()
+        rule.onNodeWithText("Edit, export and share").performScrollTo().performClick()
         rule.onNodeWithText("Notes").performScrollTo().performTextInput("felt good")
         rule.onNodeWithText("Save details").performScrollTo().performClick()
         assertEquals("felt good", c.activities.loadActivity("a1")!!.summary.notes)
@@ -123,8 +133,10 @@ class ShellComposeTest {
     @Test fun `record start sends the chosen sport and controls follow the published state`() {
         show(tab = Tab.RECORD)
         rule.onNodeWithText("GPS test status").assertIsDisplayed()
-        rule.onNodeWithText("Ride").performClick()
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.onNodeWithTag("select-record-sport").performClick()
+        rule.onNodeWithText("Ride").performScrollTo().performClick()
+        rule.onNodeWithText("Outdoor ride").assertIsDisplayed()
+        rule.onNodeWithText("Start").assertIsDisplayed().performClick()
         assertEquals(listOf("start:RIDE:null"), host.calls)
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RIDE, 1_000, sessionId = "s1"), LiveRecording(ActivityMetrics(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0), 0, 0))
         rule.waitForIdle()
@@ -142,10 +154,25 @@ class ShellComposeTest {
         rule.onNodeWithText("88").assertExists(); rule.onNodeWithText("245").assertExists()
     }
 
+    @Test fun `footpod cadence is in steps and does not become cycling cadence`() {
+        val now = System.currentTimeMillis()
+        val reading = com.recoveredfitness.app.ui.screens.LiveCadencePower(172, now, null, 0, stepCadence = true)
+        assertNull(reading.cadenceFor(now, ActivityType.RIDE))
+        assertNull(reading.cadenceFor(now + 5_001, ActivityType.RUN))
+        assertNull(reading.copy(stepCadence = false).cadenceFor(now, ActivityType.RUN))
+        show(tab = Tab.RECORD, sensors = reading)
+        RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "rsc"), UiTestSupport.idleLive)
+        rule.onNodeWithText("172").assertExists()
+        rule.onNodeWithText("spm").assertExists()
+        rule.onNodeWithText("rpm").assertDoesNotExist()
+    }
+
     @Test fun `lap button records laps and options toggle`() {
         val c = show(tab = Tab.RECORD)
+        rule.onNodeWithText("Recording settings").performClick()
         rule.onNodeWithText("Auto-pause when stationary").assertIsDisplayed()
         rule.onNodeWithText("Keep screen on while recording").assertIsDisplayed()
+        rule.onNodeWithText("Done").performClick()
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "lap-1", segments = listOf(com.recoveredfitness.core.domain.RecordingSegment(0, 1_000, 0))), UiTestSupport.idleLive)
         rule.waitForIdle()
         rule.onNodeWithTag("lap-button").assertIsDisplayed()
@@ -172,6 +199,7 @@ class ShellComposeTest {
 
     @Test fun `the record screen offers only sports the GPS recorder can start`() {
         show(tab = Tab.RECORD)
+        rule.onNodeWithTag("select-record-sport").performClick()
         rule.onNodeWithText("Trail run").assertExists(); rule.onNodeWithText("Mountain bike").assertExists()
         assertEquals(0, rule.onAllNodesWithText("Treadmill run").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithText("Workout").fetchSemanticsNodes().size)
@@ -179,6 +207,7 @@ class ShellComposeTest {
 
     @Test fun `a manual activity can be added from Activities and appears without a track`() {
         val c = show(tab = Tab.ACTIVITIES)
+        rule.onNodeWithText("Add activity").performClick()
         rule.onNodeWithTag("add-manual").performClick()
         rule.onNodeWithTag("manual-entry").assertIsDisplayed()
         rule.onNodeWithTag("manual-save").performScrollTo().performClick(); rule.waitForIdle()
@@ -241,7 +270,7 @@ class ShellComposeTest {
         rule.onNodeWithText("New workout").performScrollTo().performClick()
         rule.onNodeWithText("Save workout").assertIsDisplayed()
         rule.onNodeWithText("Name").performTextInput("Tempo 4x3")
-        rule.onNodeWithText("Save workout").performClick()
+        rule.onNodeWithTag("workout-save").performClick()
         rule.waitForIdle()
         assertEquals("Tempo 4x3", c.training.workouts().single().name)
     }
@@ -261,7 +290,7 @@ class ShellComposeTest {
         rule.onNodeWithTag("tab-training").performClick()
         rule.onNodeWithText("Record this").performScrollTo().performClick()
         rule.onNodeWithTag("record").assertIsDisplayed()
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.onNodeWithText("Start").assertIsDisplayed().performClick()
         assertEquals("start:RUN:w1", host.calls.single())
         RecordingStateCenter.publish(RecordingSnapshot(RecordingState.RECORDING, ActivityType.RUN, 1_000, sessionId = "s9"), UiTestSupport.idleLive)
         val guide = com.recoveredfitness.core.domain.WorkoutGuidance(c.training.workout("w1")!!.expandedSteps()).update(0.0, 0.0)
@@ -273,21 +302,28 @@ class ShellComposeTest {
 
     @Test fun `weekly goal rejects non numbers and saves a valid one`() {
         val c = show(tab = Tab.TRAINING)
+        rule.onNodeWithText("Set weekly distance goal").performScrollTo().performClick()
         rule.onNodeWithText("Goal in kilometres").performScrollTo().performTextInput("abc")
-        rule.onNodeWithText("Save goal").performClick()
+        rule.onNodeWithText("Save goal").performScrollTo().performClick()
         rule.onNodeWithText("Enter a positive number of kilometres").assertExists()
         assertNull(c.goals.weeklyDistanceGoal())
-        rule.onNodeWithText("Goal in kilometres").performTextInput("")
+        rule.onNodeWithText("Goal in kilometres").performScrollTo().performTextClearance()
+        rule.onNodeWithText("Goal in kilometres").performTextInput("25")
+        rule.onNodeWithText("Save goal").performScrollTo().performClick()
+        assertEquals(25_000.0, c.goals.weeklyDistanceGoal()?.targetValue)
     }
 
     @Test fun `you screen saves the profile, shows zones, and refuses an unsafe server address`() {
         val c = show(tab = Tab.YOU)
+        rule.onNodeWithText("View athlete profile").performScrollTo().performClick()
         rule.onNodeWithText("Maximum heart rate (bpm)").performScrollTo().performTextInput("190")
         rule.onNodeWithText("Save profile").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(190, c.profile.load().maxHeartRate)
         rule.onNodeWithText("Heart-rate zones").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Zone 1: under 95 bpm").assertExists()
+        rule.onNodeWithText("Back to You").performScrollTo().performClick()
+        rule.onNodeWithTag("you-open-sync").performScrollTo().performClick()
         rule.onNodeWithText("Server address (https)").performScrollTo().performTextInput("http://example.com")
         rule.onNodeWithText("Email").performTextInput("a@b.c")
         rule.onNodeWithText("Password").performTextInput("secret-secret")
@@ -298,7 +334,7 @@ class ShellComposeTest {
 
     @Test fun `backup requests go to the host`() {
         show(tab = Tab.YOU)
-        rule.onNodeWithText("Not verified with real sensors", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("you-open-data").performScrollTo().performClick()
         rule.onNodeWithText("Backup passphrase (8 or more characters)").performScrollTo().performTextInput("correct horse")
         rule.onNodeWithText("Create encrypted backup").performScrollTo().performClick()
         rule.onNodeWithText("Export all data as JSON").performScrollTo().performClick()

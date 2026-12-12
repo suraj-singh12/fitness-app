@@ -1,35 +1,80 @@
 package com.recoveredfitness.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-
-/**
- * Original palette for this app: deep teal as the brand colour and a warm amber accent for the cursor and highlights.
- * Contrast pairs were chosen to meet WCAG AA (4.5:1) for body text; see docs/design/design-system.md for the measured ratios.
- */
-object Palette {
-    val Teal700 = Color(0xFF0B5C63); val Teal200 = Color(0xFF7FD4DB); val Teal900 = Color(0xFF00363B)
-    val Amber600 = Color(0xFFB45F06); val Amber200 = Color(0xFFF2C07A)
-    val Ink = Color(0xFF14202A); val Paper = Color(0xFFF7F9FA); val Surface = Color(0xFFFFFFFF); val SurfaceVariant = Color(0xFFE4EBEE)
-    val NightPaper = Color(0xFF0F161B); val NightSurface = Color(0xFF182229); val NightSurfaceVariant = Color(0xFF26343D); val NightInk = Color(0xFFE8EEF1)
-    val Error = Color(0xFFB3261E); val NightError = Color(0xFFFFB4AB)
-}
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private val Light = lightColorScheme(
-    primary = Palette.Teal700, onPrimary = Color.White, primaryContainer = Palette.Teal200, onPrimaryContainer = Palette.Teal900,
-    secondary = Palette.Amber600, onSecondary = Color.White, background = Palette.Paper, onBackground = Palette.Ink,
-    surface = Palette.Surface, onSurface = Palette.Ink, surfaceVariant = Palette.SurfaceVariant, onSurfaceVariant = Color(0xFF3C4A53), error = Palette.Error)
+    tertiaryContainer = Color(0xFF203342), onTertiaryContainer = Color.White,
+    primary = Color(0xFFAA391B), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE5D9), onPrimaryContainer = Color(0xFFAA391B),
+    secondary = Color(0xFF38475B), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6EBF1),
+    onSecondaryContainer = Color(0xFF38475B),
+    background = Color(0xFFFAF9F6), onBackground = Color(0xFF19232C),
+    surfaceTint = Color(0xFFAA391B),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAF9F6),
+    surfaceContainer = Color(0xFFF6F5F0), surfaceContainerHigh = Color(0xFFF4F3EE), surfaceContainerHighest = Color(0xFFF1F0EB),
+    surface = Color.White, onSurface = Color(0xFF19232C),
+    surfaceVariant = Color(0xFFF1F0EB), onSurfaceVariant = Color(0xFF4A5962),
+    outline = Color(0xFF707D85), outlineVariant = Color(0xFFD4D6D3), error = Color(0xFFA1262D)
+)
 
 private val Dark = darkColorScheme(
-    primary = Palette.Teal200, onPrimary = Palette.Teal900, primaryContainer = Palette.Teal700, onPrimaryContainer = Color.White,
-    secondary = Palette.Amber200, onSecondary = Color(0xFF3A2000), background = Palette.NightPaper, onBackground = Palette.NightInk,
-    surface = Palette.NightSurface, onSurface = Palette.NightInk, surfaceVariant = Palette.NightSurfaceVariant, onSurfaceVariant = Color(0xFFB9C6CE), error = Palette.NightError)
+    tertiaryContainer = Color(0xFF273B4B), onTertiaryContainer = Color.White,
+    primary = Color(0xFFFFB298), onPrimary = Color(0xFF461808),
+    primaryContainer = Color(0xFF562B20), onPrimaryContainer = Color(0xFFFFB298),
+    secondary = Color(0xFFBCD1EA), onSecondary = Color(0xFF233448),
+    secondaryContainer = Color(0xFF233448), onSecondaryContainer = Color(0xFFBCD1EA),
+    background = Color(0xFF131A20), onBackground = Color(0xFFF2F3F3),
+    surfaceTint = Color(0xFFFFB298),
+    surfaceContainerLowest = Color(0xFF10171D), surfaceContainerLow = Color(0xFF161F26),
+    surfaceContainer = Color(0xFF1B252E), surfaceContainerHigh = Color(0xFF222E38), surfaceContainerHighest = Color(0xFF25313B),
+    surface = Color(0xFF1B252E), onSurface = Color(0xFFF2F3F3),
+    surfaceVariant = Color(0xFF25313B), onSurfaceVariant = Color(0xFFBBC6CF),
+    outline = Color(0xFF88949D), outlineVariant = Color(0xFF37434D), error = Color(0xFFFFACAA)
+)
+
+private val defaults = Typography()
+private val focused = Typography(
+    headlineLarge = defaults.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-1.1).sp),
+    headlineMedium = defaults.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp),
+    headlineSmall = defaults.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp),
+    titleLarge = defaults.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+    titleMedium = defaults.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = defaults.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+)
 
 @Composable
 fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+    MaterialTheme(
+        colorScheme = if (dark) Dark else Light,
+        typography = focused,
+        shapes = Shapes(
+            small = RoundedCornerShape(9.dp),
+            medium = RoundedCornerShape(12.dp),
+            large = RoundedCornerShape(16.dp)
+        ),
+        content = content
+    )
+}
+
+// Focus panels keep their deep background in both themes. Actions inside
+// them need the corresponding high-contrast palette in both modes.
+@Composable
+internal fun OnFocusPanel(content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = colors.copy(
+        primary = Dark.primary, onPrimary = Dark.onPrimary,
+        secondaryContainer = Light.secondaryContainer, onSecondaryContainer = Light.onSecondaryContainer
+    ), content = content)
 }

@@ -29,8 +29,10 @@ class InsightInput(
     val pauses: List<PauseInterval>,
     val points: () -> List<GeoPoint>,
     val heartRates: () -> List<TimedReading>,
-    val powers: () -> List<TimedReading>
+    val powers: () -> List<TimedReading>,
+    provenance: com.recoveredfitness.core.domain.CalculationProvenance? = null
 ) {
+    val measurements = com.recoveredfitness.core.recording.RecordedMeasurements(type, provenance)
     val elapsedSec: Double get() = (endedAtMillis - startedAtMillis) / 1000.0
     val activeSec: Double get() = activeMillis / 1000.0
     /** Pause intervals relative to the start, in seconds, for excluding from stream metrics. */
@@ -176,31 +178,24 @@ object Insights {
 
     /** Cumulative gated distance of a stored activity. Pauses become breaks, so a jump across a pause is not counted. */
     fun distanceSeries(a: InsightInput, points: List<GeoPoint>): List<DistancePoint> {
-        val breaks = HashSet<Int>()
-        a.pauses.forEach { p ->
-            val end = p.endedAtMillis ?: return@forEach
-            val i = points.indexOfFirst { it.timestampMillis >= end }
-            if (i > 0 && points[i - 1].timestampMillis <= p.startedAtMillis + 1000) breaks += i
-        }
-        return DistanceSeries.fromPoints(points, CalculationPolicy.forActivity(a.type), breaks)
+        return DistanceSeries.fromPoints(points, a.measurements.policy, a.measurements.breaks(points, a.pauses))
     }
 
     private fun speedSamples(a: InsightInput, points: List<GeoPoint>): List<Sample> {
-        val policy = CalculationPolicy.forActivity(a.type)
-        val out = ArrayList<Sample>()
-        var prev: GeoPoint? = null
-        for (p in points) {
-            val acc = p.horizontalAccuracyMeters
-            if (acc != null && acc > policy.maximumAcceptedAccuracyMeters) continue
-            val t = (p.timestampMillis - a.startedAtMillis) / 1000.0
-            if (prev != null && t > (prev.timestampMillis - a.startedAtMillis) / 1000.0) {
-                val dt = (p.timestampMillis - prev.timestampMillis) / 1000.0
-                val v = GeoMath.distanceMeters(prev, p) / dt
-                out += Sample((prev.timestampMillis - a.startedAtMillis) / 1000.0, if (v <= policy.maximumPlausibleSpeedMetersPerSecond) v else null)
+        val accumulator = com.recoveredfitness.core.recording.ActivityAccumulator(a.measurements.policy)
+        val breaks = a.measurements.breaks(points, a.pauses)
+        val readings = ArrayList<Sample>()
+        var previous: GeoPoint? = null
+        points.forEachIndexed { index, point ->
+            if (accumulator.add(point, index in breaks)) {
+                previous?.let {
+                    val start = (it.timestampMillis - a.startedAtMillis) / 1000.0
+                    if (start >= 0) readings += Sample(start, accumulator.intervalSpeedMetersPerSecond)
+                }
+                previous = point
             }
-            prev = p
         }
-        return out.filter { it.tSec >= 0 }.distinctBy { it.tSec }
+        return readings
     }
 
     private fun speedSegments(a: InsightInput, points: List<GeoPoint>): List<Seg> {

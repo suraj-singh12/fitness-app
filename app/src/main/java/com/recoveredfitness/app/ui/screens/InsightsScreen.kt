@@ -111,21 +111,22 @@ fun LoadTrendChart(acute: TrendSeries, chronic: TrendSeries, modifier: Modifier 
     val n = acute.points.size
     var cursor by rememberSaveable { mutableStateOf<Int?>(null) }
     val reading = cursor?.let { loadReading(acute, chronic, it) }
+    val observations = (acute.points + chronic.points).mapNotNull { if (it.status == DayStatus.UNKNOWN) null else it.value }
+    val maximum = (observations.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
     val description = "Training load trend over $n days. Acute load is the 7 day average, chronic load the 42 day average. Days with no known history are left blank."
     val primary = MaterialTheme.colorScheme.primary; val secondary = MaterialTheme.colorScheme.tertiary; val marker = MaterialTheme.colorScheme.error
     Column(modifier) {
+        Text("Load per day · 0 to ${"%.0f".format(Locale.ROOT, maximum)} AU", style = MaterialTheme.typography.labelMedium)
         Canvas(Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = description; stateDescription = reading ?: "no day selected" }.testTag("load-chart")
             .pointerInput(n) { detectTapGestures { cursor = indexAt(it.x, size.width.toFloat(), n) } }
             .pointerInput(n) { detectHorizontalDragGestures { change, _ -> cursor = indexAt(change.position.x, size.width.toFloat(), n) } }) {
-            val values = (acute.points + chronic.points).mapNotNull { if (it.status == DayStatus.UNKNOWN) null else it.value }
-            val max = (values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
             fun draw(series: TrendSeries, color: androidx.compose.ui.graphics.Color) {
                 val last = (series.points.size - 1).coerceAtLeast(1)
                 var path = Path(); var open = false
                 series.points.forEachIndexed { i, p ->
                     val v = p.value
                     if (p.status == DayStatus.UNKNOWN || v == null) { if (open) { drawPath(path, color, style = Stroke(3f)); path = Path(); open = false }; return@forEachIndexed }
-                    val x = size.width * i / last; val y = (size.height * (1 - v / max)).toFloat()
+                    val x = size.width * i / last; val y = (size.height * (1 - v / maximum)).toFloat()
                     if (!open) { path.moveTo(x, y); open = true } else path.lineTo(x, y)
                 }
                 if (open) drawPath(path, color, style = Stroke(3f))
@@ -133,11 +134,16 @@ fun LoadTrendChart(acute: TrendSeries, chronic: TrendSeries, modifier: Modifier 
             draw(chronic, secondary); draw(acute, primary)
             cursor?.let { val x = size.width * it / (n - 1).coerceAtLeast(1); drawLine(marker, Offset(x, 0f), Offset(x, size.height), 3f) }
         }
-        Text("Two lines: acute (7 day average) and chronic (42 day average). Touch the chart or use the day buttons to read exact values.", style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            OutlinedButton(onClick = { cursor = ((cursor ?: n) - 1).coerceIn(0, n - 1) }, modifier = Modifier.testTag("load-earlier")) { Text("Earlier day") }
-            Text(reading ?: "Touch the chart to read a day", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("load-readout"))
-            OutlinedButton(onClick = { cursor = ((cursor ?: -1) + 1).coerceIn(0, n - 1) }, modifier = Modifier.testTag("load-later")) { Text("Later day") }
+        Text("7-day average", color = primary, style = MaterialTheme.typography.labelMedium)
+        Text("42-day average", color = secondary, style = MaterialTheme.typography.labelMedium)
+        if (n > 1) Text("${acute.points.first().date} to ${acute.points.last().date}", style = MaterialTheme.typography.bodySmall)
+        Text(reading ?: "Touch the chart to read a day", style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 6.dp).testTag("load-readout"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { cursor = ((cursor ?: n) - 1).coerceIn(0, n - 1) },
+                enabled = n > 0 && cursor != 0, modifier = Modifier.weight(1f).testTag("load-earlier")) { Text("Earlier day") }
+            OutlinedButton(onClick = { cursor = ((cursor ?: -1) + 1).coerceIn(0, n - 1) },
+                enabled = n > 0 && cursor != n - 1, modifier = Modifier.weight(1f).testTag("load-later")) { Text("Later day") }
         }
     }
 }
@@ -163,11 +169,10 @@ fun ZoneBars(breakdown: ZoneBreakdown, tag: String) {
 fun powerDurationLabel(sec: Double): String = if (sec < 60) "${sec.toInt()} s" else "${(sec / 60).toInt()} min"
 
 @Composable
-fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) -> Unit) {
+fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, backLabel: String = "Back to training", onOpenActivity: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("insights"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = onBack) { Text("Back to training") }
+        TextButton(onClick = onBack) { Text(backLabel) }
         Text("Insights", style = MaterialTheme.typography.headlineMedium)
-        Text("Descriptive numbers from your own activities. They are not medical advice, a readiness score or an injury prediction.", style = MaterialTheme.typography.bodySmall)
         if (!ui.loaded) { Text("Calculating"); return@Column }
         var loadSource by rememberSaveable { mutableStateOf(LoadSource.SESSION_RPE) }
         val load = ui.loads.getValue(loadSource)
@@ -182,8 +187,12 @@ fun InsightsScreen(ui: InsightsUi, onBack: () -> Unit, onOpenActivity: (String) 
                         val cur = ui.weekly.last(); val prev = ui.weekly[ui.weekly.size - 2]
                         Text(weekComparison(cur, prev), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("weekly-comparison"))
                     }
-                    (ui.weekly + ui.monthly).forEach { p -> Text("${p.periodKey}: ${p.activityCount} activities, ${Fmt.kilometres(p.distanceMeters)} km, ${Fmt.duration(p.movingMillis)}", style = MaterialTheme.typography.bodySmall) }
-                    ui.recordsBySport.forEach { (type, n, longest) -> Text("${type.label}: $n activities, longest ${Fmt.kilometres(longest)} km", style = MaterialTheme.typography.bodySmall) }
+                    var history by rememberSaveable { mutableStateOf(false) }
+                    TextButton(onClick = { history = !history }) { Text(if (history) "Hide breakdown" else "Weekly and sport breakdown") }
+                    if (history) {
+                        (ui.weekly + ui.monthly).forEach { p -> Text("${p.periodKey}: ${p.activityCount} activities, ${Fmt.kilometres(p.distanceMeters)} km, ${Fmt.duration(p.movingMillis)}", style = MaterialTheme.typography.bodySmall) }
+                        ui.recordsBySport.forEach { (type, n, longest) -> Text("${type.label}: $n activities, longest ${Fmt.kilometres(longest)} km", style = MaterialTheme.typography.bodySmall) }
+                    }
                 }
             }
         }

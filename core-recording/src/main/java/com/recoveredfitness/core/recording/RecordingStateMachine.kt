@@ -52,7 +52,8 @@ data class RecordingSnapshot(
     val bootId: String? = null,
     /** Last event or sample seen, used to bound the gap when the process dies. */
     val anchorAtMillis: Long? = null,
-    val anchorMonotonicMillis: Long? = null
+    val anchorMonotonicMillis: Long? = null,
+    val measurementVersion: String = ActivityProvenance.METHOD_VERSION
 ) {
     private val openSegment: RecordingSegment? get() = segments.lastOrNull()?.takeIf { it.activeMillis == null }
     private val openPause: PauseInterval? get() = pauses.lastOrNull()?.takeIf { it.durationMillis == null }
@@ -78,6 +79,9 @@ data class RecordingSnapshot(
     }
 }
 
+internal fun RecordingSnapshot.calculationPolicy(): CalculationPolicy =
+    CalculationPolicy.forActivity(activityType ?: ActivityType.OTHER).copy(adaptive = measurementVersion == ActivityProvenance.METHOD_VERSION)
+
 class RecordingStateMachine(initial: RecordingSnapshot = RecordingSnapshot(RecordingState.IDLE)) {
     var snapshot: RecordingSnapshot = initial
         private set
@@ -85,6 +89,11 @@ class RecordingStateMachine(initial: RecordingSnapshot = RecordingSnapshot(Recor
 
     /** O(1) live metrics maintained incrementally per accepted sample. */
     fun liveMetrics(): ActivityMetrics = accumulator.metrics()
+    fun accepts(point: GeoPoint): Boolean = accumulator.accepts(point, snapshot.points.size in snapshot.breakBeforeSourceIndices)
+    val routeBreaks: Set<Int> get() = accumulator.routeBreaks
+    val liveSpeed: Double? get() = accumulator.liveSpeedMetersPerSecond.takeIf {
+        snapshot.state == RecordingState.RECORDING && snapshot.points.size !in snapshot.breakBeforeSourceIndices
+    }
     fun liveSplits(): List<Split> = accumulator.splits()
     val liveRejectedPointCount: Int get() = accumulator.rejectedCount
     val liveAcceptedPointCount: Int get() = accumulator.acceptedCount
@@ -219,7 +228,7 @@ class RecordingStateMachine(initial: RecordingSnapshot = RecordingSnapshot(Recor
 
     private companion object {
         fun rebuildAccumulator(snapshot: RecordingSnapshot): ActivityAccumulator {
-            val acc = ActivityAccumulator(CalculationPolicy.forActivity(snapshot.activityType ?: ActivityType.OTHER))
+            val acc = ActivityAccumulator(snapshot.calculationPolicy())
             snapshot.points.forEachIndexed { i, p -> acc.add(p, snapshot.breakBeforeSourceIndices.contains(i)) }
             return acc
         }

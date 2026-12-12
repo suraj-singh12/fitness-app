@@ -4,7 +4,7 @@ import com.recoveredfitness.core.domain.GeoPoint
 
 /** Platform-neutral contract of a track map (ADR 0013). Android views implement it; business logic never depends on a map SDK. */
 interface TrackMapRenderer {
-    fun setTrack(points: List<GeoPoint>, livePosition: Boolean = false)
+    fun setTrack(points: List<GeoPoint>, livePosition: Boolean = false, breaks: Set<Int> = emptySet())
     /** Marks one position on the track, for example the point under a chart cursor. Null removes the mark. Ignored while a live position is shown. */
     fun setCursor(point: GeoPoint?) {}
     /** Online tiles are off until the user opts in (ADR 0004 privacy rule). With them off the track still renders on a blank offline background. */
@@ -42,9 +42,12 @@ object TrackGeoJson {
     const val EMPTY = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
     /** Track as a FeatureCollection: one MultiLineString (split at the antimeridian) plus start and end points. Coordinates are [lon, lat]. */
-    fun track(points: List<GeoPoint>): String {
+    fun track(points: List<GeoPoint>, breaks: Set<Int> = emptySet()): String {
         if (points.isEmpty()) return EMPTY
-        val segments = TrackGeometry.splitAtAntimeridian(points).filter { it.size >= 2 }
+        val boundaries = listOf(0) + breaks.filter { it in 1 until points.size }.sorted() + points.size
+        val segments = boundaries.zipWithNext().flatMap { (start, end) ->
+            TrackGeometry.splitAtAntimeridian(points.subList(start, end)).filter { it.size >= 2 }
+        }
         val sb = StringBuilder("{\"type\":\"FeatureCollection\",\"features\":[")
         if (segments.isNotEmpty()) {
             sb.append("{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"MultiLineString\",\"coordinates\":[")

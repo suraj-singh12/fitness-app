@@ -13,6 +13,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -27,13 +28,15 @@ class MapLibreTrackMapView(context: Context) : FrameLayout(context), TrackMapVie
     private var style: Style? = null
     private var online = false
     private var points: List<GeoPoint> = emptyList()
+    private var breaks: Set<Int> = emptySet()
     private var live = false
     private var fitted = false
     private var cursor: GeoPoint? = null
 
     init {
         MapLibre.getInstance(context.applicationContext)
-        mapView = MapView(context)
+        mapView = MapView(context, MapLibreMapOptions.createFromAttributes(context, null).textureMode(true))
+        mapView.onCreate(null)
         addView(mapView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         mapView.getMapAsync { m -> map = m; m.uiSettings.isRotateGesturesEnabled = false; loadStyle() }
     }
@@ -47,7 +50,8 @@ class MapLibreTrackMapView(context: Context) : FrameLayout(context), TrackMapVie
 
     override fun setOnlineTilesEnabled(enabled: Boolean) { if (online != enabled) { online = enabled; loadStyle() } }
 
-    override fun setTrack(points: List<GeoPoint>, livePosition: Boolean) {
+    override fun setTrack(points: List<GeoPoint>, livePosition: Boolean, breaks: Set<Int>) {
+        this.breaks = breaks
         this.points = points; live = livePosition
         push()
     }
@@ -59,7 +63,7 @@ class MapLibreTrackMapView(context: Context) : FrameLayout(context), TrackMapVie
 
     private fun push() {
         val s = style ?: return
-        s.getSourceAs<GeoJsonSource>(MapStyles.TRACK_SOURCE)?.setGeoJson(TrackGeoJson.track(points))
+        s.getSourceAs<GeoJsonSource>(MapStyles.TRACK_SOURCE)?.setGeoJson(TrackGeoJson.track(points, breaks))
         s.getSourceAs<GeoJsonSource>(MapStyles.LIVE_SOURCE)?.setGeoJson(TrackGeoJson.position(if (live) points.lastOrNull() else cursor))
         val m = map ?: return
         val bounds = TrackGeometry.bounds(points) ?: return

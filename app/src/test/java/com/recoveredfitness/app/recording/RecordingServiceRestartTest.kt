@@ -111,6 +111,12 @@ class RecordingServiceRestartTest {
                     service.get().onStartCommand(action?.let { android.content.Intent(it) }, 0, 1)
                     service.get().settle()
                     assertTrue(RecordingStateCenter.snapshot.value.state == com.recoveredfitness.core.recording.RecordingState.PAUSED)
+                    if (type == auto) {
+                        service.get().onStartCommand(android.content.Intent(RecordingService.ACTION_RESUME), 0, 2)
+                        service.get().settle()
+                        assertEquals(com.recoveredfitness.core.recording.RecordingState.PAUSED, RecordingStateCenter.snapshot.value.state)
+                        if (action != null) prefs.autoPause = false
+                    }
                     val manager = shadowOf(context.getSystemService(LocationManager::class.java))
                     if (type == com.recoveredfitness.core.domain.PauseType.AUTO) assertTrue(manager.locationUpdateListeners.isNotEmpty())
                     for (secondsAgo in 2 downTo 0) {

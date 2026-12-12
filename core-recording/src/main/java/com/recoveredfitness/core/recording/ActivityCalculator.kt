@@ -16,7 +16,8 @@ data class CalculationPolicy(
     val maximumPlausibleSpeedMetersPerSecond: Double = 35.0,
     val movingSpeedThresholdMetersPerSecond: Double = 0.5,
     val elevationNoiseThresholdMeters: Double = 2.0,
-    val splitDistanceMeters: Double = 1000.0
+    val splitDistanceMeters: Double = 1000.0,
+    val adaptive: Boolean = true
 ) {
     companion object {
         fun forActivity(type: ActivityType): CalculationPolicy = when (type.family) {
@@ -50,6 +51,8 @@ object GeoMath {
  */
 class ActivityAccumulator(private val policy: CalculationPolicy, private val retainAcceptedPoints: Boolean = false) {
     private val accepted = mutableListOf<GeoPoint>()
+    private var trackBreaks = kotlinx.collections.immutable.persistentSetOf<Int>()
+    val routeBreaks: Set<Int> get() = trackBreaks
     private val completedSplits = mutableListOf<Split>()
     private var first: GeoPoint? = null
     private var last: GeoPoint? = null
@@ -69,51 +72,97 @@ class ActivityAccumulator(private val policy: CalculationPolicy, private val ret
         private set
     val acceptedPoints: List<GeoPoint> get() = accepted
 
-    /** Returns true when the point was accepted. [breakBefore] marks the first sample after a pause. */
+    private val trajectory = Trajectory(policy)
+    private var lastIntervalMillis: Long? = null
+    private var filteredAltitude: Double? = null
+    /** Unsmooth interval values for saved analysis. A segment start has no velocity. */
+    var intervalSpeedMetersPerSecond: Double? = null
+        private set
+    var intervalDistanceMeters = 0.0
+        private set
+    val analysisAltitudeMeters: Double? get() = filteredAltitude
+    val liveSpeedMetersPerSecond: Double? get() = if (policy.adaptive) trajectory.liveSpeed else intervalSpeedMetersPerSecond
+
+    var startsNewTrackSegment = false
+        private set
+
+    private fun outage(point: GeoPoint): Boolean {
+        val prior = last ?: return false
+        val cadence = lastIntervalMillis ?: return false
+        val gap = point.timestampMillis - prior.timestampMillis
+        return policy.adaptive && gap > maxOf(if (point.horizontalAccuracyMeters != null) 10_000L else 60_000L, cadence * 5)
+    }
+
+    fun accepts(point: GeoPoint, breakBefore: Boolean = false): Boolean =
+        accepts(point, breakBefore, last?.let { GeoMath.distanceMeters(it, point) } ?: 0.0)
+
+    private fun accepts(point: GeoPoint, breakBefore: Boolean, chord: Double): Boolean {
+        if ((point.horizontalAccuracyMeters ?: 0f) > policy.maximumAcceptedAccuracyMeters) return false
+        val prior = last ?: return true
+        val dt = (point.timestampMillis - prior.timestampMillis) / 1000.0
+        return dt > 0 && (breakBefore || pendingBreak || outage(point) ||
+            chord <= policy.maximumPlausibleSpeedMetersPerSecond * dt)
+    }
+
     fun add(point: GeoPoint, breakBefore: Boolean = false): Boolean {
         if (breakBefore) pendingBreak = true
         val prior = last
-        val invalidAccuracy = point.horizontalAccuracyMeters?.let { it > policy.maximumAcceptedAccuracyMeters } ?: false
-        val nonMonotonic = prior != null && point.timestampMillis <= prior.timestampMillis
-        val implausible = prior != null && !pendingBreak && !nonMonotonic && run {
-            val dt = (point.timestampMillis - prior.timestampMillis) / 1000.0
-            val speed = GeoMath.distanceMeters(prior, point) / dt
-            !speed.isFinite() || speed > policy.maximumPlausibleSpeedMetersPerSecond
-        }
-        if (invalidAccuracy || nonMonotonic || implausible) { rejectedCount++; return false }
+        val chord = prior?.let { GeoMath.distanceMeters(it, point) } ?: 0.0
+        if (!accepts(point, pendingBreak, chord)) { rejectedCount++; return false }
+        val gap = outage(point)
         acceptedCount++
         if (retainAcceptedPoints) accepted += point
-        if (prior == null) first = point else accumulate(prior, point)
-        point.altitudeMeters?.let { alt -> updateElevation(alt) }
-        if (pendingBreak) { referenceAltitude = point.altitudeMeters; pendingBreak = false }
+        startsNewTrackSegment = prior == null || pendingBreak || gap
+        if (prior == null || startsNewTrackSegment) {
+            if (prior != null) trackBreaks = trackBreaks.add(acceptedCount - 1)
+            trajectory.restart(point)
+            intervalSpeedMetersPerSecond = null
+            intervalDistanceMeters = 0.0
+            referenceAltitude = point.altitudeMeters
+            filteredAltitude = point.altitudeMeters
+            lastIntervalMillis = null
+            if (prior == null) first = point
+            else if (pendingBreak) pauseMillis += point.timestampMillis - prior.timestampMillis
+            else currentSplitMillis += point.timestampMillis - prior.timestampMillis
+        } else {
+            val interval = point.timestampMillis - prior.timestampMillis
+            accumulate(prior, point, chord)
+            point.altitudeMeters?.let { altitude ->
+                val verticalRate = prior.altitudeMeters?.let { kotlin.math.abs(altitude - it) * 1000 / interval }
+                val weight = if (policy.adaptive && interval < 8_000L && verticalRate != null && verticalRate > 1.0) 1.0 - kotlin.math.exp(-interval / 2500.0) else 1.0
+                filteredAltitude = filteredAltitude?.let { it + weight * (altitude - it) } ?: altitude
+                updateElevation(checkNotNull(filteredAltitude))
+            } ?: run { if (policy.adaptive) { referenceAltitude = null; filteredAltitude = null } }
+            lastIntervalMillis = interval
+        }
+        pendingBreak = false
         last = point
         return true
     }
 
-    private fun accumulate(a: GeoPoint, b: GeoPoint) {
+    private fun accumulate(a: GeoPoint, b: GeoPoint, chord: Double) {
         val dtMillis = (b.timestampMillis - a.timestampMillis).coerceAtLeast(0)
-        if (pendingBreak) {
-            pauseMillis += dtMillis
-            return
-        }
-        val segmentDistance = GeoMath.distanceMeters(a, b)
-        val dt = dtMillis / 1000.0
-        val speed = if (dt > 0) segmentDistance / dt else 0.0
+        val step = if (policy.adaptive) trajectory.step(a, b, chord) else null
+        val segmentDistance = step?.distance ?: chord
+        val span = step?.spanMillis ?: dtMillis
+        val speed = step?.speed ?: (segmentDistance / (dtMillis / 1000.0))
+        intervalSpeedMetersPerSecond = speed
+        intervalDistanceMeters = segmentDistance
         val segmentStartDistance = distance
         distance += segmentDistance
         maxSpeed = max(maxSpeed, speed)
-        if (speed >= policy.movingSpeedThresholdMetersPerSecond) movingMillis += dtMillis
-        var consumed = 0L
+        if (speed >= policy.movingSpeedThresholdMetersPerSecond) movingMillis += span
+        var consumed = (span - dtMillis).coerceAtLeast(0)
         while (nextSplitBoundary <= distance && segmentDistance > 0.0) {
             val fraction = ((nextSplitBoundary - segmentStartDistance) / segmentDistance).coerceIn(0.0, 1.0)
-            val boundaryOffset = (dtMillis * fraction).toLong()
+            val boundaryOffset = (span * fraction).toLong()
             val duration = (currentSplitMillis + boundaryOffset - consumed).coerceAtLeast(1)
             completedSplits += Split(completedSplits.size + 1, policy.splitDistanceMeters, duration, policy.splitDistanceMeters / (duration / 1000.0), true)
             currentSplitMillis = 0
             consumed = boundaryOffset
             nextSplitBoundary += policy.splitDistanceMeters
         }
-        currentSplitMillis += dtMillis - consumed
+        currentSplitMillis += span - consumed
     }
 
     private fun updateElevation(alt: Double) {

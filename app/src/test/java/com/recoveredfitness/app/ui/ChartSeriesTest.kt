@@ -2,6 +2,7 @@ package com.recoveredfitness.app.ui
 
 import com.recoveredfitness.app.ui.components.indexAt
 import com.recoveredfitness.app.ui.screens.WorkoutForm
+import com.recoveredfitness.app.ui.screens.paceSeconds
 import com.recoveredfitness.core.domain.ActivityType
 import com.recoveredfitness.core.domain.GeoPoint
 import com.recoveredfitness.core.domain.TargetKind
@@ -14,6 +15,19 @@ import org.junit.Test
 
 class ChartSeriesTest {
     private val points = (0..10).map { GeoPoint(it * 10_000L, 51.5 + it * 0.0009, 0.0, 10.0 * it, 5f, null) }
+
+    @Test fun `saved speed chart reflects validated distance during acceleration`() {
+        val positions = listOf(0, 2, 4, 8, 12).mapIndexed { index, meters ->
+            GeoPoint(index * 1000L, meters / 111194.92664, 0.0, horizontalAccuracyMeters = 1f)
+        }
+        val charts = ChartSeriesBuilder.build(positions, emptyList())
+        val speeds = charts.series.single { it.key == "speed" }.values
+        assertNull(speeds.first())
+        for (index in 1 until positions.size) {
+            val intervalKmh = (charts.distanceMeters[index] - charts.distanceMeters[index - 1]) * 3.6
+            assertEquals(intervalKmh, speeds[index]!!.toDouble(), 0.0001)
+        }
+    }
 
     @Test fun `distance grows monotonically and matches the haversine length`() {
         val c = ChartSeriesBuilder.build(points, emptyList())
@@ -48,6 +62,16 @@ class ChartSeriesTest {
 
     @Test fun `formatting never shows a missing value as zero`() {
         assertEquals(Fmt.NONE, Fmt.pace(null)); assertEquals(Fmt.NONE, Fmt.pace(0.0)); assertEquals("5:30", Fmt.pace(330.0)); assertEquals("1:01:05", Fmt.duration(3_665_000)); assertEquals("1.50", Fmt.kilometres(1500.0))
+    }
+
+    @Test fun `human paced fields preserve seconds and supported fractional targets`() {
+        assertEquals(315.0, paceSeconds("5:15"))
+        assertEquals(329.5, paceSeconds("5:29.5"))
+        assertEquals(329.5, paceSeconds("5:29,5"))
+        assertNull(paceSeconds("5:60"))
+        assertNull(paceSeconds("0:00"))
+        assertNull(paceSeconds("5:3"))
+        assertNull(paceSeconds("5:NaN"))
     }
 
     @Test fun `workout form builds blocks and rejects bad input`() {

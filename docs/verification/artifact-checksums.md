@@ -1,5 +1,16 @@
 # APK artifact checksums
 
+## Android athlete experience
+
+Source `08dac1e62635847232438f555eade1ee27cbd976` · [Workflow acceptance and installed-app review](athlete-acceptance.md) · [ARM64 debug ZIP](../../evidence/athlete-measurements/phone-debug.zip)
+
+| Artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `fitness-arm64-v8a-debug.apk` | 48,514,771 | `b8854656c2d01814b4491d3074a32327514ff76b9b9da8a593171eaa946112c1` |
+| `phone-debug.zip` | 16,880,147 | `a790e49a4d0dc066b14243afd4e03242319b92a947111fcf073fdb914b75a25d` |
+
+The archive includes the APK, source revision and checksum file. Run `sha256sum -c SHA256SUMS-ARM64.txt` inside the extracted directory before installing. [All review checksums](../../evidence/athlete-measurements/SHA256SUMS.txt). Older delivery and access notes below apply only to their named revisions.
+
 ## Bounded pre-acceptance candidate
 
 Source revision `1b5e912e2e7679e674f2821ba65175969d208f7b`, built with the existing Gradle cache. The universal debug APK uses the debug signing key. The pre-acceptance packages are staged in the private Cloud workspace at `/workspace/fitness-delivery/1b5e912/`.

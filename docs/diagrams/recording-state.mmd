@@ -7,6 +7,9 @@ stateDiagram-v2
   RECORDING --> RECORDING: Accepted sample moves anchor, O(1) live metrics
   RECORDING --> RECORDING: Restore interval and cue state, add SYSTEM pause and discontinuity
   PAUSED --> PAUSED: Restore pause type, AUTO monitors fresh fixes
+  RECORDING --> RECORDING: Keep recording when save fails or needs more locations
+  PAUSED --> PAUSED: Keep paused recording when save fails or needs more locations
+  RECORDING --> RECORDING: Mark lap on recording worker and persist boundary
   RECORDING --> STOPPED: Stop closes segment, finalize in one transaction
   PAUSED --> STOPPED: Stop closes pause interval, finalize in one transaction
   RECORDING --> STOPPED: Discard needs explicit confirmation

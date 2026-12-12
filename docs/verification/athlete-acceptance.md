@@ -1,0 +1,75 @@
+# Android athlete experience and measurement qualification
+
+Source `08dac1e62635847232438f555eade1ee27cbd976` on [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22), stacked on #17. Compare with Android source `34df3d9d2dad18549fadf957109c74f5d4609678`. The [workflow revision](https://github.com/suraj-singh12/fitness-app/commit/99e4b63b22d58e5d042d8641f2e8cdfa894203f5) changes only plugin resolution in CI. The verification job checks out the exact application revision and writes its ID into each package archive. Review evidence is committed separately.
+
+Install the [ARM64 debug package](../../evidence/athlete-measurements/README.md) on a disposable Android 12L or later phone. Verify the APK SHA-256 before installation. Debug signing keys can differ between CI runs. The upgrade test builds both versions with the same ephemeral key.
+
+**ARM64 APK SHA-256** `b8854656c2d01814b4491d3074a32327514ff76b9b9da8a593171eaa946112c1`
+
+[Walkthrough, comparisons and original Android screenshots](../../evidence/athlete-measurements/README.md) · [Exact-source Android run](https://github.com/suraj-singh12/fitness-app/actions/runs/48912626248) · [Measurement contract](../algorithms/activity-calculations.md) · [Quantitative validation](measurement-quality.md)
+
+The stationary trace produced 240 m of travel, 120 s of movement and 132 m of climbing on the previous engine. All three fell to zero on the candidate. The 60 m slow walk and steady 40 m climb retained their reference values. On screen, the athlete sees a sport-specific current reading during recording, elapsed and active time in their appropriate contexts, and analysis and editing through separate actions on the saved activity.
+
+The candidate came within 0.65% of device distance on five longer recordings. Elevation disagreements were mixed. On the 9 km Fenix 2 run, the device reported 64 m of ascent, the baseline calculated 143.4 m and the candidate calculated 149 m. Surveyed routes are required to establish physical accuracy.
+
+## What the review establishes
+
+| Journey and visible actions | Backing operation | Evidence on this revision |
+|---|---|---|
+| Today, recent activity, seven-day history, goal, scheduled workout | Read actual dated activity summaries and scoped plan entries. Open the saved object or hand the scheduled workout to Record. | Emulator empty and populated Today, open workout preview and select Start workout. Robolectric goal validation and planned-workout handoff. |
+| Activities, search, filters, sorting and manual entry | Local indexed activity store, form validation and transactional manual save. Manual entries have no location stream. | Emulator filters out a saved ride, verifies the empty state, clears the filter and saves a manual entry. `ShellComposeTest` covers search, saving manual activity, RPE and no-track details. |
+| Recorder preparation, sport, workout, settings and location recovery | Request precise location through Android, open device/app settings where needed, hand the chosen sport/workout to the foreground service. | Emulator selects Ride, checks recording preferences and workout selection. Missing permission and a disabled provider are tested in separate app launches. |
+| Active statistics, map, lap, pause, resume, stop and save | One foreground session, ordered worker, accepted trajectory, durable lap and atomic finalization. BLE speed expires and falls back to a fresh track estimate. The recorder labels footpod steps per minute and cycling revolutions per minute separately. | Installed app records with injected GPS, verifies visible offline route pixels, marks a lap, pauses and resumes the same session, saves and opens the activity. Stored lap count and timing are checked. `MeasurementCompatibilityTest` covers sensor selection, out-of-date samples and old checkpoints. |
+| Recovery, retry and discard | Durable checkpoints, typed manual/automatic pauses, saved workout state and retryable storage failures. | On Android the tests collect further fixes with the app backgrounded, mark a lap, manually pause, force-stop the app, reopen the interrupted recording, assert that it is still manually paused, and explicitly resume and save it under the original ID. They also verify the checkpoint round trip and in-place APK upgrade. `RecordingLifecycleTest`, `RecordingServiceRestartTest`, `WorkoutRecoveryTest` and `RecordingPersistenceFaultTest` exercise process/service and fault paths. OEM task management and reboot remain device gates. |
+| Detail, splits, laps, charts, athlete effort, saved route, edit and delete | The stored activity supplies summary, measurements, boundary-aware geometry and analysis. Metadata edits preserve samples. Delete requires confirmation. | Emulator saved detail, chart point selection and options. Compose tests select a chart point, edit metadata, adjust effort and confirm deletion. Trace tests cover split timing and breaks. |
+| Export, share, import and backup | Explicit document/share intents, GPX/TCX/FIT subset codecs, route-end privacy controls and encrypted archive. | Emulator exports to three nonempty GPX/TCX/FIT files and opens import. `ActivityExportFlowTest`, `ImportViewModelTest`, codec, privacy and `AppBackupTest` suites cover data behavior. Downstream app handoffs depend on installed receivers. |
+| Structured workouts, plans, adherence and goals | Persisted sport-specific steps, targets, calendar scheduling, checkpoints and scoped training documents. | Emulator creates and saves a workout, schedules it, opens the preview from Today, hands it to Record and opens the month calendar. Plan editing, guidance, repeat blocks, recovery and goal validation have JVM/Compose coverage. |
+| Insights and achievements | Load models, best efforts and zones consume recorded data with explicit coverage and insufficiency states. | Emulator opens Insights. Deterministic model, golden, chart and Compose tests check results and missing inputs. Longer histories and physiology use synthetic fixtures. |
+| Athlete profile, recording preferences, routes, devices, privacy and files | Scoped profile, preferences, route store, BLE client, provider adapters and activity exchange. | Emulator opens each settings destination. Store/Compose and parser tests cover routes, preference changes and sensor validation. Radio pairing and real Health Connect grants remain open. |
+| Optional account and sync | Explicit sign-in/consent, account-and-server scoping, token storage and retrying outbox. | Emulator opens the signed-out settings. Integration suites and a disposable local PostgreSQL-backed HTTP service cover authentication, isolation, restart, backup and recovery. External deployment remains open. |
+| Layout and offline use | Adaptive Compose shell, scalable typography, touch and semantic controls, local storage and tile-free geometry. | Five tabs checked on API 36 at 390 dp light, 360 dp dark and 320 dp dark with 2× font. The workflow disables emulator Wi-Fi and mobile data before native journeys. Screen-reader speech, switch access and physical outdoor legibility require device review. |
+
+## Consolidated results
+
+**Passed.** The exact candidate passed 590 JVM, Robolectric and PostgreSQL-backed tests, with zero failures, errors or skips. The debug, unsigned release and test APKs, backend, reference server and benchmark distributions built. Release R8 and component checks passed. The final consolidated check used a clean clone and an initially empty Gradle user home, Java 17 and SDK 36. The [backend HTTP evidence](../../evidence/athlete-measurements/backend-http.md) records 114 further checks against a disposable PostgreSQL 16.2 service.
+
+| Module | Executed | Failures | Errors | Skipped |
+|---|---:|---:|---:|---:|
+| app | 260 | 0 | 0 | 0 |
+| backend | 50 | 0 | 0 | 0 |
+| core-analytics | 49 | 0 | 0 | 0 |
+| core-domain | 20 | 0 | 0 | 0 |
+| core-export | 61 | 0 | 0 | 0 |
+| core-maps | 10 | 0 | 0 | 0 |
+| core-recording | 56 | 0 | 0 | 0 |
+| core-sensors | 23 | 0 | 0 | 0 |
+| core-sync | 61 | 0 | 0 | 0 |
+
+The hosted workflow passed 12 instrumented invocations on a disposable Android 16/API 36 installation. The review contains 47 original PNGs and a four-chapter walkthrough. All 47 captures were reviewed, including the permission cases, empty results, live and recovered sessions and dark layouts. The Android crash buffer was empty at collection. The video shows the automated primary journeys. The separate gallery also covers permission failures and alternative display configurations. The independent FIT corpus check loaded 36 files and rejected the two deliberately damaged fixtures for invalid CRC and truncated input.
+
+**Failed during investigation.** The first replay exposed false movement and ascent, and a first-pass altitude filter undercounted a steady climb. Both have regression coverage. In Android review, the test initially attempted to scroll a fixed dialog button and later sampled the map during a dialog fade. The corrected test waits for actual route pixels. [Two hosted attempts](https://github.com/suraj-singh12/fitness-app/actions/runs/48911900850) rejected the Kotlin Android marker POM from the Gradle Plugin Portal. The clean local cache and both Maven Central endpoints matched the checked-in SHA-256. The workflow now requests the three Kotlin markers from the second Central endpoint first, keeping the original verification hashes. The baseline and candidate use the same resolution rules. Two attempts at the earlier recovery candidate stopped in the previous APK’s upgrade seed process with empty crash logs. The qualification workflow now builds the fixture against the previous app, launches that version, then installs the candidate and its matching instrumentation. The original cause remains undetermined. A later recovery test completed the pause and recovery assertions but failed in ActivityScenario teardown after starting a second activity. The final test stops and resumes the original activity and verifies additional fixes while stopped. Captures allow the platform to finish compositing transitions. A development test also hit an invalid JAR header while another build was replacing the library. An isolated rerun passed.
+
+The Compose control inventory in the review ZIP locates Compose callbacks by file and line. It supplements the runtime and unit tests. A callback match alone cannot establish hardware behavior or exhaustive interaction coverage.
+
+The API 36 run includes a baseline APK install, synthetic activity save, an in-place candidate update and verification of retained data. Fresh app data then exercises the native shell and SQLite. Screenshots and video come from Android instrumentation and screenrecord. The injected track proves state transitions and rendering. It cannot establish physical location accuracy, battery draw or OEM reliability.
+
+## Visual review
+
+Primary actions share a fixed destination in the recorder. The statistics and route modes preserve the same controls and session. Settings, history filters and detailed analysis each open when requested. The same typography, surfaces and action colors carry through Today, Training and You. The dark information panels use a lighter action palette in both themes. The narrow 2× text shell places the five destinations in two rows.
+
+## Reference and design decisions
+
+The retained owner XAPK investigation established Android component families for recording, sensor and recording settings, activity detail, analysis, training, and recovery. These are static findings. The independent implementation uses a prominent action per destination, sport-specific live values, explicit recording state, local map geometry, and separate analysis and activity-management controls. The owner mandate supersedes the previous R5 constraint. [REA scope and provenance](../reference/reference-derived-understanding.md)
+
+The comparison viewer links to an activity-summary capture from a Pixel 9a user and a historical speed-chart report from a Pixel 3a user. The reporters identify their Android devices and label the Strava images. The image hosts restricted retrieval here, so the content of these two images is unverified. The supplemental recording, pause and chart references were visually inspected in a public iOS capture set and are marked iOS. They show map-led recording, a compact live-stat band, distinct pause/resume controls and analysis below the summary. Reference images load from their original publishers only when requested. The paired screens from our two Android builds are included offline. [Pixel 3a report](https://github.com/cagnulein/qdomyos-zwift/issues/549) · [Pixel 9a report](https://github.com/cagnulein/qdomyos-zwift/issues/5836) · [Mobile capture inventory](https://github.com/BuhDuy256/ui-design-pa01/blob/b541035e48b2c42566550e91491dd22e05626f47/strava-screenshot-inventory.md)
+
+Strava’s current proprietary estimator, thresholds and sensor fusion remain unknown. The linked source material and observed interfaces informed requirements. The filter and measurement rules in this repository are independently specified and replay-tested. Android 16 source documentation confirms the boot-local monotonic time base, the uncertainty conventions and the potential benefit of provider velocity. The three supplied Strava support pages and Android reference site were inaccessible from this workspace. [Android 16 source](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-16.0.0_r1/core/java/android/location/Location.java) [Distance](https://support.strava.com/en-us/articles/15401893-how-distance-is-calculated) · [Moving time, speed and pace](https://support.strava.com/en-us/articles/15401804-moving-time-speed-and-pace-calculations) · [Recording](https://support.strava.com/en-us/articles/15402137-how-do-i-record-an-activity-on-strava) · [Android Location](https://developer.android.com/reference/android/location/Location)
+
+## Remaining acceptance
+
+| Class | Scope |
+|---|---|
+| Hardware-dependent | Surveyed courses, urban multipath and switchbacks, calibrated wheel/footpod comparison, ascent and battery, OEM background operation, physical accessibility, BLE peripherals and Health Connect. Follow the [short field protocol](measurement-quality.md#field-acceptance) and [device checklist](../testing/physical-device-acceptance.md). |
+| Environmentally blocked | Direct inspection of the Pixel issue images and the named support web pages from this workspace. The Android 16 Location source documentation was obtained from AOSP. Paired real-life user-owned Strava/GPS course measurements were unavailable. |
+| Not executed | Production sync/TLS host, every OEM/receiver/accessibility configuration, phone battery/thermal profiling, and store distribution. The corpus includes three short watch activities, five longer device files and synthetic ground truth. |
+| Awaiting owner | Product/visual review on the intended phone, production signing and service acceptance. Draft PRs and acceptance issues stay open. |

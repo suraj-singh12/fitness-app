@@ -4,9 +4,11 @@ This is the current-state entry point. Read it after `README.md` and `START_HERE
 
 ## Product continuation tracker
 
-Resume from [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch `codex/product-continuation`, targeting `product/integration`. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c` recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.
+Continue on [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22), stacked on #17. The [expanded owner mandate](https://github.com/suraj-singh12/fitness-app/issues/21#issuecomment-7621433718) supersedes the earlier R5 design constraint. New recordings use the versioned measurement engine described in [activity calculations](docs/algorithms/activity-calculations.md). Use the [candidate qualification](docs/verification/athlete-acceptance.md) for installation, review material, test results and outstanding acceptance work. The [previous native review](evidence/focused-performance-native/README.md) is retained for comparison.
 
-The bounded pre-acceptance candidate is `1b5e912e2e7679e674f2821ba65175969d208f7b`. [Final verification](docs/verification/final-verification.md) records checks and [artifact checksums](docs/verification/artifact-checksums.md) records the staged files and private delivery blocker. The prior candidate `58f863f40db864a94af3e907953c7b1b876a24e3` passed 570 tests and 114 backend HTTP checks. Its staged packages and private draft release were preserved.
+The engineering baseline is [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch `codex/product-continuation`, targeting `product/integration`. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c` recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.
+
+The earlier bounded pre-acceptance candidate was `1b5e912e2e7679e674f2821ba65175969d208f7b`. [Final verification](docs/verification/final-verification.md) records checks and [artifact checksums](docs/verification/artifact-checksums.md) records the staged files and private delivery blocker. The prior candidate `58f863f40db864a94af3e907953c7b1b876a24e3` passed 570 tests and 114 backend HTTP checks. Its staged packages and private draft release were preserved.
 
 | Work | Current implementation |
 |---|---|
@@ -72,7 +74,7 @@ Offline-first Android app (Compose, schema v17), pure Kotlin core modules, a per
 ## Verification status and truth about evidence
 
 - Automated: passing, see above. Each check is in one of six classes (Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner) in `docs/verification/final-verification.md`. Requirement view: `docs/verification/traceability-matrix.md`. Evidence list: `docs/verification/evidence-index.md`.
-- Device: none. No physical device or accelerated emulator was available (no `/dev/kvm`). Every hardware-dependent item is `awaiting device` in `docs/verification/acceptance-status.md`. Do not move an item to accepted without the evidence record in `docs/testing/physical-device-acceptance.md`.
+- Earlier local device environment: no physical device or accelerated emulator. The current branch uses hosted API 36 verification. Every hardware-dependent item is `awaiting device` in `docs/verification/acceptance-status.md`. Do not move an item to accepted without the evidence record in `docs/testing/physical-device-acceptance.md`.
 - Containers: the backend image was built and run under rootless podman. An unmodified `docker compose up` was environmentally blocked (`docs/verification/container-probe.md`).
 - Security and privacy: static assessment and OSV, trivy, gitleaks and lint scans (`docs/security/`). No penetration test.
 - Performance: JVM benchmark (`benchmarks/results/2026-12-07-calculation.txt`) and backend load test (`evidence/backend-load/result.md`). No battery or thermal data.
