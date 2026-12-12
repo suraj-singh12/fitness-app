@@ -87,7 +87,11 @@ jobs:
           if [[ "$VIDEO_ONLY" != true ]]; then
             previous="$RUNNER_TEMP/previous-candidate"
             git worktree add --detach "$previous" 34df3d9d2dad18549fadf957109c74f5d4609678
-            (cd "$previous" && ./gradlew --no-daemon --max-workers=4 :app:assembleDebug)
+            # Compile the seed fixture against the APK it runs in. The baseline production tree stays intact.
+            fixture=app/src/androidTest/java/com/recoveredfitness/app/CandidateUpgradeTest.kt
+            cp "$fixture" "$previous/$fixture"
+            (cd "$previous" && ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest)
+            cp "$previous"/app/build/outputs/apk/androidTest/debug/*.apk "$output/seed-tests.apk"
             cp "$previous/app/build/outputs/apk/debug/app-x86_64-debug.apk" "$output/previous.apk"
           fi
           cd "$output"
@@ -130,10 +134,11 @@ jobs:
           adb shell wm dismiss-keyguard
           if [[ "$VIDEO_ONLY" != true ]]; then
             adb install -g "$output/previous.apk"
+            adb install -g "$output/seed-tests.apk"
           else
             adb install -g "$output/fitness-universal-debug.apk"
+            adb install -g "$output/instrumentation.apk"
           fi
-          adb install -g "$output/instrumentation.apk"
           adb shell getprop ro.build.fingerprint > "$output/android-build.txt"
           runner='com.recoveredfitness.app.test/androidx.test.runner.AndroidJUnitRunner'
           pkg='com.recoveredfitness.app'
@@ -146,9 +151,18 @@ jobs:
           adb shell pm list instrumentation > "$output/instrumentation-packages.txt"
           status=0
           if [[ "$VIDEO_ONLY" != true ]]; then
-            capture upgrade-before -e class 'com.recoveredfitness.app.CandidateUpgradeTest#seedPreviousApk' -e upgradePhase before
+            # Complete first launch and package broadcasts before starting instrumentation.
+            adb shell am start -W -n "$pkg/.ui.AppActivity" > "$output/previous-startup.txt"
+            timeout 45 adb shell am wait-for-broadcast-idle || echo "Broadcast queue still busy"
+            adb shell am force-stop "$pkg"
+            if ! capture upgrade-before -e class 'com.recoveredfitness.app.CandidateUpgradeTest#seedPreviousApk' -e upgradePhase before; then
+              adb logcat -d -s AndroidRuntime:E ActivityManager:W > "$output/seed-failure.txt"
+              status=1
+            fi
             adb install -r -g "$output/fitness-universal-debug.apk"
-            capture upgrade-after -e class 'com.recoveredfitness.app.CandidateUpgradeTest#verifyRetainedActivity' -e upgradePhase after
+            adb install -r -g "$output/instrumentation.apk"
+            timeout 45 adb shell am wait-for-broadcast-idle || echo "Broadcast queue still busy"
+            capture upgrade-after -e class 'com.recoveredfitness.app.CandidateUpgradeTest#verifyRetainedActivity' -e upgradePhase after || status=1
             adb shell pm clear "$pkg"
             adb shell am start -W -n "$pkg/.ui.AppActivity" > "$output/startup.txt"
             adb shell am force-stop "$pkg"
