@@ -4,9 +4,7 @@ This is the current-state entry point. Read it after `README.md` and `START_HERE
 
 ## Product continuation tracker
 
-For the native Focused Performance candidate, use [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22) and the [offline review](evidence/focused-performance-native/README.md). PR #22 depends on the engineering work in draft PR #17. Keep both PRs open through the owner acceptance gate.
-
-The Focused Performance native branch is stacked on PR #17 at `8a3d4ee30629f19059275863f53ac2b44d0b8374` and uses the [approved R5 design](https://github.com/suraj-singh12/fitness-app/tree/2462b970f01775b22c1ef07163cd5c883a9f9071/design/focused-performance). See [native implementation and acceptance](docs/design/focused-performance-native.md) for scope and evidence. [#21](https://github.com/suraj-singh12/fitness-app/issues/21) remains the owner acceptance gate.
+Continue on [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22), stacked on #17. The [expanded owner mandate](https://github.com/suraj-singh12/fitness-app/issues/21#issuecomment-7621433718) supersedes the earlier R5 design constraint. New recordings use the versioned measurement engine described in [activity calculations](docs/algorithms/activity-calculations.md). Use the [candidate qualification](docs/verification/athlete-acceptance.md) for installation, review material, test results and outstanding acceptance work. The [previous native review](evidence/focused-performance-native/README.md) is retained for comparison.
 
 The engineering baseline is [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17), branch `codex/product-continuation`, targeting `product/integration`. [Issue #16](https://github.com/suraj-singh12/fitness-app/issues/16) is the master tracker. Verification of the earlier application revision `d90e882c7c4f74f80d0c3c9104bb1d9a297d403c` recorded 562 passes, one optional skip and 114 backend HTTP checks. The candidate report and artifact checksums identify the revisions to which evidence applies.
 
@@ -76,7 +74,7 @@ Offline-first Android app (Compose, schema v17), pure Kotlin core modules, a per
 ## Verification status and truth about evidence
 
 - Automated: passing, see above. Each check is in one of six classes (Passed, Failed, Not executed, Environmentally blocked, Hardware-dependent, Awaiting owner) in `docs/verification/final-verification.md`. Requirement view: `docs/verification/traceability-matrix.md`. Evidence list: `docs/verification/evidence-index.md`.
-- Device: none. No physical device or accelerated emulator was available (no `/dev/kvm`). Every hardware-dependent item is `awaiting device` in `docs/verification/acceptance-status.md`. Do not move an item to accepted without the evidence record in `docs/testing/physical-device-acceptance.md`.
+- Earlier local device environment: no physical device or accelerated emulator. The current branch uses hosted API 36 verification. Every hardware-dependent item is `awaiting device` in `docs/verification/acceptance-status.md`. Do not move an item to accepted without the evidence record in `docs/testing/physical-device-acceptance.md`.
 - Containers: the backend image was built and run under rootless podman. An unmodified `docker compose up` was environmentally blocked (`docs/verification/container-probe.md`).
 - Security and privacy: static assessment and OSV, trivy, gitleaks and lint scans (`docs/security/`). No penetration test.
 - Performance: JVM benchmark (`benchmarks/results/2026-12-07-calculation.txt`) and backend load test (`evidence/backend-load/result.md`). No battery or thermal data.

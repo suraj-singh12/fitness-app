@@ -2,15 +2,15 @@
 
 ## Current truth
 
-Continue from `codex/product-continuation` in [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17). See `docs/verification/final-verification.md` for candidate evidence.
+Continue from `codex/focused-performance` in [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22), stacked on #17. The [current qualification and handoff](docs/verification/athlete-acceptance.md) identifies the tested source and open gates.
 
 This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application with its own backend. It is not a clone of any reference package, does not use a reference identity, and does not claim proprietary functional equivalence.
 
-Implemented and verified by automated tests (552 tests, 0 failures, also from a fresh clone; see `docs/verification/final-verification.md` and, per requirement, `docs/verification/traceability-matrix.md`):
+Earlier baseline verified by automated tests (552 tests, 0 failures, also from a fresh clone; see `docs/verification/final-verification.md` and, per requirement, `docs/verification/traceability-matrix.md`):
 
 - Multi-module Kotlin build with committed Gradle wrapper.
 - Authoritative foreground recording service with a single ordered persistence worker (no database work on the main thread), pure state machine, quality gate, pause, auto-pause, laps, interruption recovery, twelve sports, manual entry and session RPE.
-- Incremental SQLite persistence, transactional storage and explicit migrations through schema v16.
+- Incremental SQLite persistence, transactional storage and explicit migrations through schema v17.
 - Compose five-tab UI (Today, Activities, Record, Training, You) with sensors, routes, import, Health Connect and settings screens. The old View `MainActivity` is gone; the launcher is `ui/AppActivity`.
 - Activity detail with charts and a map cursor, Insights (separate RPE, Edwards and Banister load trends, grade-adjusted running pace, personal bests, critical speed and power, zones, race estimates, drift, decoupling) with insufficiency states.
 - Workouts, plans, month calendar, adherence and recovery weeks, with step guidance and cues.
@@ -21,7 +21,7 @@ Implemented and verified by automated tests (552 tests, 0 failures, also from a 
 - Persistent backend (`backend/`: Ktor, PostgreSQL, Flyway; 114 of 114 end to end checks) and an Android sync client (outbox scoped per account and server, consent before uploading local data, WorkManager, Keystore token vault, document change feed).
 - Release build minified with R8 (unsigned), Gradle dependency verification, OSV, trivy and gitleaks scans.
 
-Not accepted: everything that needs a device or a deployment. No physical device or accelerated emulator was available. Unverified: real recording, permissions, process death and reboot recovery, GPS accuracy, BLE sensors, Health Connect provider, map rendering, accessibility, battery and thermal behaviour, Keystore and WorkManager, release signing, Docker image and production backend deployment. See `docs/verification/acceptance-status.md`.
+Hosted Android verification covers recording, installed-app navigation, upgrade and recovery. Field accuracy, physical peripherals, battery/thermal behavior, OEM policies, production hosting and release signing remain open. See the [candidate matrix](docs/verification/athlete-acceptance.md).
 
 Not built: social features, route planning, offline map packs. Database encryption was evaluated and not implemented (ADR 0016). The privacy policy is a draft with items for the owner.
 

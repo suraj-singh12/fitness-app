@@ -1,5 +1,7 @@
 # Final verification
 
+See [the current PR #22 verification record](athlete-acceptance.md) and [paired GPS replay](measurement-quality.md). Earlier candidates follow in chronological context.
+
 The [Focused Performance native candidate report](../design/focused-performance-native.md) records the later Android implementation and evidence for issues #19 and #20.
 
 ## Bounded pre-acceptance candidate, 9 December 2026

@@ -1,13 +1,13 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>START_HERE.md</title><style>
 body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}nav{background:#102a43;color:white;padding:1rem}nav a{color:#d9e8f6;margin-right:1rem}main{max-width:1100px;margin:auto;padding:1.5rem}table{border-collapse:collapse;width:100%;font-size:.9rem}td{border:1px solid #ccd6dd;padding:.4rem;vertical-align:top}pre{background:#111827;color:#e5e7eb;padding:1rem;overflow:auto}code{font-family:ui-monospace,monospace}h1,h2,h3{color:#123c63}</style></head><body><nav><strong>Recovered Fitness engineering portal</strong><br></nav><main><h1>START HERE: independent fitness application</h1>
 <h2>Current truth</h2>
-<p>Continue from <code>codex/product-continuation</code> in [draft PR #17](https://github.com/suraj-singh12/fitness-app/pull/17). See <code>docs/verification/final-verification.md</code> for candidate evidence.</p>
+<p>Continue from <code>codex/focused-performance</code> in [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22), stacked on #17. The [current qualification and handoff](docs/verification/athlete-acceptance.md) identifies the tested source and open gates.</p>
 <p>This repository contains an independently implemented Kotlin/Android fitness and activity-tracking application with its own backend. It is not a clone of any reference package, does not use a reference identity, and does not claim proprietary functional equivalence.</p>
-<p>Implemented and verified by automated tests (552 tests, 0 failures, also from a fresh clone; see <code>docs/verification/final-verification.md</code> and, per requirement, <code>docs/verification/traceability-matrix.md</code>):</p>
+<p>Earlier baseline verified by automated tests (552 tests, 0 failures, also from a fresh clone; see <code>docs/verification/final-verification.md</code> and, per requirement, <code>docs/verification/traceability-matrix.md</code>):</p>
 <ul>
 <li>Multi-module Kotlin build with committed Gradle wrapper.</li>
 <li>Authoritative foreground recording service with a single ordered persistence worker (no database work on the main thread), pure state machine, quality gate, pause, auto-pause, laps, interruption recovery, twelve sports, manual entry and session RPE.</li>
-<li>Incremental SQLite persistence, transactional storage and explicit migrations through schema v16.</li>
+<li>Incremental SQLite persistence, transactional storage and explicit migrations through schema v17.</li>
 <li>Compose five-tab UI (Today, Activities, Record, Training, You) with sensors, routes, import, Health Connect and settings screens. The old View <code>MainActivity</code> is gone; the launcher is <code>ui/AppActivity</code>.</li>
 <li>Activity detail with charts and a map cursor, Insights (separate RPE, Edwards and Banister load trends, grade-adjusted running pace, personal bests, critical speed and power, zones, race estimates, drift, decoupling) with insufficiency states.</li>
 <li>Workouts, plans, month calendar, adherence and recovery weeks, with step guidance and cues.</li>
@@ -18,7 +18,7 @@ body{font-family:system-ui,sans-serif;margin:0;color:#17202a;background:#f6f8fa}
 <li>Persistent backend (<code>backend/</code>: Ktor, PostgreSQL, Flyway; 114 of 114 end to end checks) and an Android sync client (outbox scoped per account and server, consent before uploading local data, WorkManager, Keystore token vault, document change feed).</li>
 <li>Release build minified with R8 (unsigned), Gradle dependency verification, OSV, trivy and gitleaks scans.</li>
 </ul>
-<p>Not accepted: everything that needs a device or a deployment. No physical device or accelerated emulator was available. Unverified: real recording, permissions, process death and reboot recovery, GPS accuracy, BLE sensors, Health Connect provider, map rendering, accessibility, battery and thermal behaviour, Keystore and WorkManager, release signing, Docker image and production backend deployment. See <code>docs/verification/acceptance-status.md</code>.</p>
+<p>Hosted Android verification covers recording, installed-app navigation, upgrade and recovery. Field accuracy, physical peripherals, battery/thermal behavior, OEM policies, production hosting and release signing remain open. See the [candidate matrix](docs/verification/athlete-acceptance.md).</p>
 <p>Not built: social features, route planning, offline map packs. Database encryption was evaluated and not implemented (ADR 0016). The privacy policy is a draft with items for the owner.</p>
 <h2>Build and test</h2>
 <p>Requirements: Java 17, Android SDK platform 36, <code>ANDROID_HOME</code> set.</p>

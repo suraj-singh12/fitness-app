@@ -1,5 +1,7 @@
 # Acceptance status
 
+See [current software qualification and remaining gates](athlete-acceptance.md) for PR #22. The historical table below describes earlier testing.
+
 Status words:
 
 - **accepted**: criteria met with evidence of the kind the criteria require.
@@ -8,7 +10,7 @@ Status words:
 - **awaiting owner**: needs an owner decision, key, host or review.
 - **not built**: not implemented.
 
-Rule: nothing that depends on hardware is marked accepted. No row below is `accepted` for device behaviour, because no physical device or accelerated emulator was available (no `/dev/kvm`). Evidence for each row is in `FEATURE_MATRIX.md`, the tests named there, and `docs/verification/final-verification.md`.
+Rule: nothing that depends on hardware is marked accepted. The original local environment had no accelerated emulator. Subsequent instrumented Android results are reported per candidate. Evidence for each row is in `FEATURE_MATRIX.md`, the tests named there, and `docs/verification/final-verification.md`.
 
 ## Product areas
 

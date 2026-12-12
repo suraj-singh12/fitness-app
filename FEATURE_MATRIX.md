@@ -1,5 +1,12 @@
 # Feature matrix
 
+## Current athlete workflows
+
+| Capability | Implementation and qualification |
+|---|---|
+| Athlete dashboard, history, recording, workouts and profile | Five native destinations. History search, sport and sort filters, workout editor and plan, live/pause/map controls, and activity analysis have task-specific entry points. [Workflow evidence](docs/verification/athlete-acceptance.md). |
+| Distance, movement, climb and speed | Versioned accepted-observation stream with optional BLE speed for live presentation and workout guidance. Historical and restored activities keep their method. [Measured results and field gates](docs/verification/measurement-quality.md). |
+
 This matrix tracks the independent engineering application only. Status categories are explicit: **implemented+automatically verified**, **implemented+runtime verified**, **implemented awaiting hardware/runtime**, **partial**, **externally blocked**, **outside scope**, or **not implemented**.
 
 Requirement-level traceability: `docs/verification/traceability-matrix.md`. Latest consolidated results: `docs/verification/final-verification.md`.
@@ -91,7 +98,7 @@ The first table below ("Implementation status") records only our implementation 
 | Security/privacy hardening | backup/extraction/cleartext disabled, scoped permissions, OSV/lint/trivy/gitleaks scans, dependency upgrades, checksum-verified Gradle build, R8 release build, ADR 0016 (no DB encryption), privacy policy draft | implemented+automatically verified where static; minified build and Keystore not run on a device (OI-143) |
 | Dependency vulnerability/license review | licence inventory; OSV, trivy, gitleaks and lint results (`docs/security/dependency-scan.md`); OSV rescan of the shipped SBOM 2026-12-08: no issues | implemented+automatically verified (manual, no CI gate, OI-114) |
 | Release signing/distribution | guide only; no owner key authorized | externally blocked |
-| Runtime emulator/device acceptance | bounded emulator attempt failed environmentally; no runtime evidence exists | implemented awaiting runtime |
+| Runtime emulator/device acceptance | Hosted API 36 installation, upgrade, recording, training and UI journeys. See [candidate matrix](docs/verification/athlete-acceptance.md) for scope. | implemented and verified on emulator, awaiting physical qualification |
 | Long-duration battery/field accuracy | no hardware measurement | implemented awaiting hardware / not accepted |
 | Shared pure-Kotlin analytics module `core-analytics` (ADR 0007) | Golden tests against an independent Python generator (`tools/golden`) | implemented+automatically verified; used by the Insights, Analysis and Training screens |
 | Sport taxonomy (trail run, gravel, mountain bike, e-bike, indoor run and ride, workout), manual activity entry, session RPE at finish and on the detail screen, laps saved with the activity | `ManualActivityAndTaxonomyTest`, `ManualRpeLapStoreTest`, `ManualEntryFormTest`, schema v12 fixture test, `ShellComposeTest`; `docs/algorithms/sport-taxonomy.md` | implemented+automatically verified; device acceptance pending. Session RPE and marked laps sync (OI-140) |

@@ -1,6 +1,8 @@
 # Traceability matrix
 
-Revision of the product code when written: see `MASTER_PROJECT_HANDOFF.md` (final commit). Branch `product/integration`, pull request [#14](https://github.com/suraj-singh12/fitness-app/pull/14).
+The [current PR #22 workflow matrix](athlete-acceptance.md) traces the expanded product and measurement mandate.
+
+Original baseline revision when this matrix was written: see `MASTER_PROJECT_HANDOFF.md` (final commit). Branch `product/integration`, pull request [#14](https://github.com/suraj-singh12/fitness-app/pull/14).
 
 ## How to read this
 

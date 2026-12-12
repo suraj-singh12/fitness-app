@@ -1,0 +1,9 @@
+# Android candidate review
+
+Source `08dac1e62635847232438f555eade1ee27cbd976` · [draft PR #22](https://github.com/suraj-singh12/fitness-app/pull/22) · [hosted verification](https://github.com/suraj-singh12/fitness-app/actions/runs/48912626248)
+
+- [Installable ARM64 debug APK and checksum ZIP](phone-debug.zip). Extract the APK and verify SHA-256 `b8854656c2d01814b4491d3074a32327514ff76b9b9da8a593171eaa946112c1`. Android 12L or later. Use a disposable installation for testing.
+- [Download the offline review](android-review.zip). Extract and open `comparisons.html` for 47 Android captures, paired previous-candidate screens and links to source-hosted Strava references. The ZIP includes the device test results, control inventory and analytic replay data.
+- [Watch the running app](walkthrough.mp4). The four chapters cover navigation, recording through export and manual entry, structured training and settings, and process interruption/recovery. Duration 88.6 s. The video uses Android screenrecord frames. Chapter pacing approximates the instrumentation durations because the raw H.264 stream omits presentation timestamps.
+- [Exact-source emulator APK and checksum](https://github.com/suraj-singh12/fitness-app/actions/runs/48912626248/artifacts/16589431539) · [Original phone build artifact](https://github.com/suraj-singh12/fitness-app/actions/runs/48912626248/artifacts/16590221148) · [Original PNGs and runtime logs](https://github.com/suraj-singh12/fitness-app/actions/runs/48912626248/artifacts/16589656432) · [Original screenrecord streams](https://github.com/suraj-singh12/fitness-app/actions/runs/48912626248/artifacts/16589581531). The Actions artifacts have a 30-day retention window.
+- [Functional acceptance and open gates](../../docs/verification/athlete-acceptance.md) · [Paired measurements and phone acceptance procedure](../../docs/verification/measurement-quality.md) · [Artifact checksums](SHA256SUMS.txt).

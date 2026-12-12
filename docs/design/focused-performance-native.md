@@ -1,6 +1,8 @@
 # Focused Performance native implementation
 
-The [owner-approved R5 design](https://github.com/suraj-singh12/fitness-app/tree/2462b970f01775b22c1ef07163cd5c883a9f9071/design/focused-performance) guides the Android presentation. The implementation branch starts at PR #17 revision `8a3d4ee30629f19059275863f53ac2b44d0b8374`. Keep the stacked base through implementation review.
+This is the historical baseline for revision `34df3d9`. The [current candidate](../verification/athlete-acceptance.md) implements the expanded owner mandate.
+
+The [owner-approved R5 design](https://github.com/suraj-singh12/fitness-app/tree/2462b970f01775b22c1ef07163cd5c883a9f9071/design/focused-performance) guided this earlier Android presentation. The implementation branch starts at PR #17 revision `8a3d4ee30629f19059275863f53ac2b44d0b8374`. Keep the stacked base through implementation review.
 
 ## Issue #19
 
