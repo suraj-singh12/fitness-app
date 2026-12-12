@@ -40,7 +40,10 @@ fun indexAt(x: Float, width: Float, count: Int): Int = if (count <= 1 || width <
 fun InteractiveChart(series: Series, charts: ActivityCharts, cursor: Int?, onCursor: (Int?) -> Unit, modifier: Modifier = Modifier) {
     val line = MaterialTheme.colorScheme.primary; val marker = MaterialTheme.colorScheme.secondary; val grid = MaterialTheme.colorScheme.surfaceVariant
     val known = series.values.filterNotNull()
-    val lo = known.minOrNull() ?: 0f; val hi = (known.maxOrNull() ?: 1f).let { if (it - lo < 1e-3f) lo + 1f else it }
+    val lo = known.minOrNull() ?: 0f
+    val hi = known.maxOrNull() ?: 0f
+    val flat = hi - lo < 1e-3f
+    val range = if (flat) "%.1f".format(lo) else "%.1f to %.1f".format(lo, hi)
     val n = series.values.size
     val timeline = remember(charts) {
         val origin = charts.points.firstOrNull()?.timestampMillis ?: 0L
@@ -59,7 +62,7 @@ fun InteractiveChart(series: Series, charts: ActivityCharts, cursor: Int?, onCur
     }
     val reading = cursor?.let { i -> series.values.getOrNull(i)?.let { "%.1f %s at %s".format(it, series.unit, charts.formatDistance(i)) } ?: "no reading at ${charts.formatDistance(i)}" }
     Column(modifier) {
-        Text(series.label + (if (known.isNotEmpty()) " (${"%.0f".format(lo)} to ${"%.0f".format(hi)} ${series.unit})" else ""), style = MaterialTheme.typography.labelLarge)
+        Text("${series.label} ($range ${series.unit})", style = MaterialTheme.typography.labelLarge)
         Canvas(Modifier.fillMaxWidth().height(120.dp)
             .semantics { contentDescription = "${series.label} chart"; stateDescription = reading ?: "no point selected" }
             .pointerInput(timeline) { detectTapGestures { onCursor(nearest(it.x, size.width.toFloat())) } }
@@ -69,7 +72,9 @@ fun InteractiveChart(series: Series, charts: ActivityCharts, cursor: Int?, onCur
             series.values.forEachIndexed { i, v ->
                 if (i in charts.breaks) pen = false
                 if (v == null) { pen = false } else {
-                    val x = size.width * fraction(i); val y = size.height - (v - lo) / (hi - lo) * size.height
+                    val x = size.width * fraction(i)
+                    val heightFraction = if (flat) 0.5f else (v - lo) / (hi - lo)
+                    val y = size.height - 2f - heightFraction * (size.height - 4f)
                     if (pen) path.lineTo(x, y) else { path.moveTo(x, y); pen = true }
                 }
             }

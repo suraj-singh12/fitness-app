@@ -30,6 +30,19 @@ def traces():
             observation(t, 2 * t, speed=2, split=pause and t == 100) for t in times if t <= 20 or t >= 100]
     yield "isolated-jump", "RUN", [observation(t, 3 * t, 300 if t == 90 else 0, 3) for t in times]
 
+    for speed in (None, 0):
+        yield f"slow-drift-{speed}", "WALK", [
+            observation(t, 0.05 * t, 1.2 * math.sin(0.2 * t), speed) for t in range(301)]
+    for sport, speed in (("WALK", 0), ("WALK", 1.4), ("RIDE", 7)):
+        yield f"correlated-{sport}-{speed}", sport, [
+            observation(t, speed * t + 1.7 * math.sin(0.3 * t) + 0.6 * math.cos(0.7 * t),
+                        2.1 * math.cos(0.2 * t), speed) for t in range(301)]
+    yield "walk-after-dwell", "WALK", [observation(t, 0.5 * max(0, t - 120)) for t in range(241)]
+    yield "stop-restart", "RUN", [
+        observation(t, 1.2 * min(t, 100) + 3 * max(0, t - 200), speed=1.2 if t <= 100 else (0 if t <= 200 else 3))
+        for t in range(301)]
+    yield "out-and-back", "RUN", [observation(t, 3 * min(t, 300 - t), speed=3) for t in range(301)]
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

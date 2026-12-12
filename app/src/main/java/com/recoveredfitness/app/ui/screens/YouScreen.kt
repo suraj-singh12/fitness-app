@@ -287,7 +287,7 @@ private fun DataSection(ui: YouUi, host: YouHost, onDeleteAll: () -> Unit) {
     SectionTitle("Your data")
     var passphrase by remember { mutableStateOf("") }
     AppCard(Modifier.testTag("data")) {
-        Text("Export everything as a portable file, or keep an encrypted backup. Importing files is under Devices and files.", style = MaterialTheme.typography.bodySmall)
+        Text("Export a portable copy or create an encrypted backup.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = host::exportJson) { Text("Export all data as JSON") }
         Text("Writes unencrypted data to the place you choose.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Backup passphrase (8 or more characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())

@@ -9,6 +9,7 @@ import kotlin.math.max
 internal class Trajectory(private val policy: CalculationPolicy) {
     data class Step(val distance: Double, val spanMillis: Long, val speed: Double)
     private var anchor: GeoPoint? = null
+    private var movementStart: GeoPoint? = null
     private var previousNorth = 0.0
     private var previousEast = 0.0
     var liveSpeed: Double? = null
@@ -16,6 +17,7 @@ internal class Trajectory(private val policy: CalculationPolicy) {
 
     fun restart(point: GeoPoint) {
         anchor = point
+        movementStart = null
         previousNorth = 0.0
         previousEast = 0.0
         liveSpeed = null
@@ -40,7 +42,29 @@ internal class Trajectory(private val policy: CalculationPolicy) {
         }
         val moving = policy.movingSpeedThresholdMetersPerSecond
         val supported = reported?.let { it >= moving } ?: (aligned && rawSpeed >= moving)
-        val resolved = displacement >= threshold || supported
+        // While displacement is unresolved, remember the beginning of consecutive
+        // moving steps. A restart must not credit the preceding dwell as moving time.
+        if ((reported ?: rawSpeed) < moving) movementStart = null
+        else if (movementStart == null) movementStart = previous
+        val recent = movementStart
+        val legOrigin = when {
+            recent == null || recent === origin -> origin
+            reported != null && reported >= moving -> recent
+            displacement >= threshold && displacement * 1000 / spanMillis < moving -> recent
+            else -> origin
+        }
+        val legDistance = when (legOrigin) {
+            origin -> displacement
+            previous -> chord
+            else -> GeoMath.distanceMeters(legOrigin, point)
+        }
+        val legMillis = point.timestampMillis - legOrigin.timestampMillis
+        val crossesRadius = legDistance >= threshold
+        // A slowly wandering fix eventually crosses even a large uncertainty radius.
+        // Rebase when both longer-term displacement and the latest step indicate rest.
+        val drift = threshold > 0 && crossesRadius && !supported && spanMillis > dtMillis &&
+            displacement * 1000 / spanMillis < moving / 2 && rawSpeed < moving
+        val resolved = !drift && (crossesRadius || supported)
         val previousSpeed = previous.sensorSpeedMetersPerSecond?.toDouble()
         // At short intervals a noisy position chord can greatly exceed travel. Use
         // two consistent speed observations only within the positional uncertainty.
@@ -49,24 +73,26 @@ internal class Trajectory(private val policy: CalculationPolicy) {
             dt * (previousSpeed + reported) / 2 else null
         val distance = when {
             !resolved -> 0.0
-            integrated != null && abs(displacement - integrated) in (0.5 * dt)..uncertainty -> integrated
-            else -> displacement
+            integrated != null && abs(legDistance - integrated) in (0.5 * dt)..uncertainty -> integrated
+            else -> legDistance
         }
-        val speed = if (resolved) distance / (spanMillis / 1000.0) else 0.0
-        if (resolved) anchor = point
+        val speed = if (resolved) distance / (legMillis / 1000.0) else 0.0
+        if (resolved || drift) {
+            anchor = point
+            movementStart = null
+        }
         previousNorth = if (speed >= moving) north else 0.0
         previousEast = if (speed >= moving) east else 0.0
-        // Parked time before the first resolvable displacement is unknown. Limit the
-        // interval attributed to that displacement by the slowest reportable motion.
-        val movingSpan = if (distance > 0) minOf(spanMillis, (1000 * distance / moving).toLong().coerceAtLeast(dtMillis)) else dtMillis
+        // Never raise a sub-threshold interval to the moving threshold by shortening it.
+        val movingSpan = if (distance > 0) legMillis else dtMillis
         val estimate = reported ?: when {
-            resolved -> distance / (movingSpan / 1000.0)
+            resolved -> speed
             liveSpeed == null && spanMillis < 8_000 -> return Step(distance, movingSpan, speed)
             else -> 0.0
         }
         val weight = 1.0 - exp(-dt / 1.8)
         liveSpeed = liveSpeed?.let { it + weight * (estimate - it) } ?: estimate
-        return Step(distance, movingSpan, if (resolved) distance / (movingSpan / 1000.0) else 0.0)
+        return Step(distance, movingSpan, speed)
     }
 }
 

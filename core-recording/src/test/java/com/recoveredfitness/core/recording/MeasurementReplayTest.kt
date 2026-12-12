@@ -48,6 +48,31 @@ class MeasurementReplayTest {
         trace("manual-pause", ActivityType.RUN, 80.0, interrupted, setOf(21))
         trace("isolated-jump", ActivityType.RUN, 360.0, t.map { fix(it, 3.0 * it, if (it == 90) 300.0 else 0.0, 3f) })
     }
+    @Test fun gradualBiasAndRestartDoNotCreditStoppedTime() {
+        for (provider in listOf(null, 0f)) {
+            val parked = ActivityAccumulator(CalculationPolicy.forActivity(ActivityType.WALK))
+            for (t in 0..300) parked.add(fix(t, 0.05 * t, 1.2 * sin(0.2 * t), provider))
+            assertEquals(0.0, parked.metrics().distanceMeters, 0.01)
+            assertEquals(0L, parked.metrics().movingMillis)
+        }
+        val walk = ActivityAccumulator(CalculationPolicy.forActivity(ActivityType.WALK))
+        for (t in 0..240) walk.add(fix(t, 0.5 * maxOf(0, t - 120), 0.0, null))
+        assertEquals(60.0, walk.metrics().distanceMeters, 0.01)
+        assertEquals(120_000L, walk.metrics().movingMillis)
+
+        val run = ActivityAccumulator(CalculationPolicy.forActivity(ActivityType.RUN))
+        for (t in 0..300) {
+            val speed = when {
+                t <= 100 -> 1.2f
+                t <= 200 -> 0f
+                else -> 3f
+            }
+            run.add(fix(t, 1.2 * minOf(t, 100) + 3 * maxOf(0, t - 200), 0.0, speed))
+        }
+        assertEquals(420.0, run.metrics().distanceMeters, 0.01)
+        assertEquals(200_000L, run.metrics().movingMillis)
+    }
+
     @Test fun liveSpeedResponseAndRecovery() {
         val acc = ActivityAccumulator(CalculationPolicy.forActivity(ActivityType.RUN))
         var east = 0.0

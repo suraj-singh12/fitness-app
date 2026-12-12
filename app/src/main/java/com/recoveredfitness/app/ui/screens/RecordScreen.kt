@@ -210,10 +210,20 @@ fun RecordScreen(
                 val cycling = currentSport.family == ActivityType.RIDE
                 val speed = if (paused) null else live.speedAt(now, currentSport, sensors?.speedReading)
                 FocusPanel {
-                    Text(if (cycling) "Current speed" else "Current pace", style = MaterialTheme.typography.titleMedium)
-                    val value = if (cycling) speed?.let(Fmt::speedKmh) ?: Fmt.NONE
-                        else Fmt.pace(speed?.takeIf { it >= 0.3 }?.let { 1000.0 / it })
-                    Text("$value ${if (cycling) "km/h" else "/km"}", style = MaterialTheme.typography.displaySmall.copy(
+                    val label = when {
+                        paused -> "Elapsed time"
+                        cycling -> "Current speed"
+                        else -> "Current pace"
+                    }
+                    val value = when {
+                        paused -> Fmt.duration(snapshot.elapsedMillisAt(now, mono))
+                        speed == null -> Fmt.NONE
+                        cycling -> "${Fmt.speedKmh(speed)} km/h"
+                        speed >= 0.3 -> "${Fmt.pace(1000.0 / speed)} /km"
+                        else -> Fmt.NONE
+                    }
+                    Text(label, style = MaterialTheme.typography.titleMedium)
+                    Text(value, style = MaterialTheme.typography.displaySmall.copy(
                         fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -221,7 +231,7 @@ fun RecordScreen(
                     StatTile("Active time", Fmt.duration(snapshot.activeMillisAt(mono)), modifier = Modifier.weight(1.3f))
                 }
                 HorizontalDivider()
-                if (paused || snapshot.pauses.isNotEmpty()) Text("Elapsed time  ${Fmt.duration(snapshot.elapsedMillisAt(now, mono))}", style = MaterialTheme.typography.bodyMedium)
+                if (!paused && snapshot.pauses.isNotEmpty()) Text("Elapsed time  ${Fmt.duration(snapshot.elapsedMillisAt(now, mono))}", style = MaterialTheme.typography.bodyMedium)
                 visibleWorkout?.guidance?.let { guide ->
                     AppCard {
                         Text("Workout guidance", style = MaterialTheme.typography.labelLarge)
