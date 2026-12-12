@@ -77,7 +77,23 @@ jobs:
       - name: Build and checksum Android packages
         id: package
         run: |
-          ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
+          # The Gradle Plugin Portal can return different marker POMs when
+          # Central's primary endpoint is unavailable. Use Central's second
+          # endpoint for these three markers with the same checked-in hashes.
+          markers="$RUNNER_TEMP/kotlin-markers.gradle"
+          cat > "$markers" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories.maven {
+                  url = 'https://repo1.maven.org/maven2/'
+                  content {
+                      includeGroup 'org.jetbrains.kotlin.android'
+                      includeGroup 'org.jetbrains.kotlin.jvm'
+                      includeGroup 'org.jetbrains.kotlin.plugin.compose'
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew --init-script "$markers" --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
           output="$RUNNER_TEMP/acceptance"
           mkdir -p "$output/screenshots"
           cp app/build/outputs/apk/debug/app-universal-debug.apk "$output/fitness-universal-debug.apk"
@@ -90,7 +106,7 @@ jobs:
             # Compile the seed fixture against the APK it runs in. The baseline production tree stays intact.
             fixture=app/src/androidTest/java/com/recoveredfitness/app/CandidateUpgradeTest.kt
             cp "$fixture" "$previous/$fixture"
-            (cd "$previous" && ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest)
+            (cd "$previous" && ./gradlew --init-script "$markers" --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest)
             cp "$previous"/app/build/outputs/apk/androidTest/debug/*.apk "$output/seed-tests.apk"
             cp "$previous/app/build/outputs/apk/debug/app-x86_64-debug.apk" "$output/previous.apk"
           fi
