@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import com.recoveredfitness.app.recording.RecordingStateCenter
 import com.recoveredfitness.app.ui.AppActivity
@@ -101,10 +102,15 @@ class FocusedRecordingInstrumentedTest {
         rule.onNodeWithTag("tab-record").performClick()
         rule.onNodeWithTag("record-start").performClick()
         rule.waitUntil(30_000) { RecordingStateCenter.live.value.acceptedCount >= 4 }
+        // Stop and restore the same activity. Starting a second AppActivity leaves
+        // ActivityScenario tracking a different lifecycle during teardown.
+        val scenario = rule.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        check(scenario.state == Lifecycle.State.CREATED)
         val countBeforeBackground = RecordingStateCenter.live.value.acceptedCount
-        shell("input keyevent KEYCODE_HOME")
         rule.waitUntil(15_000) { RecordingStateCenter.live.value.acceptedCount >= countBeforeBackground + 2 }
-        shell("am start -W -n com.recoveredfitness.app/.ui.AppActivity")
+        check(scenario.state == Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
         rule.onNodeWithText("Pause").assertIsDisplayed()
         rule.onNodeWithTag("lap-button").performClick()
         rule.waitUntil(5_000) { RecordingStateCenter.laps.value.size == 1 }
@@ -140,11 +146,6 @@ class FocusedRecordingInstrumentedTest {
         val app = instrumentation.targetContext.applicationContext as RecoveredFitnessApplication
         val saved = checkNotNull(app.container.activities.loadActivity(id))
         check(saved.laps.size == 1 && saved.points.size >= 4)
-    }
-
-    private fun shell(command: String) {
-        val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
     }
 
     private fun capture(name: String, routeTag: String? = null) {
