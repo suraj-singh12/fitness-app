@@ -29,7 +29,7 @@ Run focused tests first for small changes. Run the full command before opening a
 - Open an appropriately scoped pull request back to `main`.
 - Do not merge without explicit owner approval.
 - Keep documentation, feature matrix and issue register current in the same change when behavior or acceptance status changes.
-- Avoid unnecessary GitHub Actions or paid services. No CI workflow is currently configured.
+- Avoid unnecessary GitHub Actions or paid services. The [manual pre-acceptance workflow](../../.github/workflows/pre-acceptance.yml) is candidate-specific. Check its inputs before considering a separate authorized run.
 
 ## Commit conventions
 

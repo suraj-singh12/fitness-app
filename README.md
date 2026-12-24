@@ -1,5 +1,7 @@
 # Recovered Fitness
 
+[Owner guides](user-docs/README.md) · [Tracker](RECOVERY_STATE.md) · [Handoff](MASTER_PROJECT_HANDOFF.md) · [SOP](docs/SOP.md)
+
 An independently engineered, offline-first Android fitness and activity-tracking application.
 
 This repository is an engineering baseline, not a production release. It does not claim equivalence with any proprietary fitness application and does not use a proprietary application identity, private backend, copied proprietary assets, copied proprietary implementation, or embedded third-party credentials.
