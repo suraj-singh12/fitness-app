@@ -1,5 +1,7 @@
 # Master project handoff
 
+Start with the [live tracker](RECOVERY_STATE.md) for current branch and acceptance boundaries. Follow the [SOP](docs/SOP.md) and [owner guide](user-docs/README.md). The original baseline below remains historical.
+
 ## Canonical repository and baseline
 
 Canonical development repository: `https://github.com/suraj-singh12/fitness-app`
